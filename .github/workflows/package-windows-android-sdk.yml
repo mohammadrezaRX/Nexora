@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   package-windows-sdk:
-    if: \${{ inputs.accept_android_sdk_license }}
+    if: inputs.accept_android_sdk_license
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
