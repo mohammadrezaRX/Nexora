@@ -71,14 +71,20 @@ jobs:
           $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
           $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
 
-          # This job runs only after the workflow input explicitly confirms license acceptance.
-          $licenseResponses = @('y') * 100
+          # The prompt order is verified against command-line tools 15859902.
+          # Accept ONLY android-sdk-license (4th license in this pinned tool's current list).
+          # Decline Google TV, Google XR, ARM DBT, preview, Google GDK, MicroXR and MIPS add-on terms.
+          $licenseResponses = @('y', 'n', 'n', 'n', 'y', 'n', 'n', 'n', 'n')
           $licenseResponses | & $sdkManager "--sdk_root=$sdkRoot" --licenses
-          if ($LASTEXITCODE -ne 0) {
-            throw "Android SDK license acceptance failed (exit code $LASTEXITCODE)."
-          }
+          $licenseCommandExitCode = $LASTEXITCODE
 
-          $packages = @('platform-tools', 'platforms;android-37', 'build-tools;36.0.0')
+          $coreLicense = Join-Path $sdkRoot 'licenses\android-sdk-license'
+          if (-not (Test-Path -LiteralPath $coreLicense -PathType Leaf)) {
+            throw "The Android SDK license was not accepted. sdkmanager exit code: $licenseCommandExitCode"
+          }
+          Write-Host 'Accepted only android-sdk-license. Optional vendor and emulator licenses were declined.'
+
+          $packages = @('platform-tools', 'platforms;android-36', 'build-tools;36.0.0')
           & $sdkManager "--sdk_root=$sdkRoot" --install $packages
           if ($LASTEXITCODE -ne 0) {
             throw "Android SDK package installation failed (exit code $LASTEXITCODE)."
@@ -96,7 +102,7 @@ jobs:
           $requiredFiles = @(
             'cmdline-tools\latest\bin\sdkmanager.bat',
             'platform-tools\adb.exe',
-            'platforms\android-37\android.jar',
+            'platforms\android-36\android.jar',
             'build-tools\36.0.0\aapt.exe',
             'build-tools\36.0.0\apksigner.bat',
             'build-tools\36.0.0\zipalign.exe'
@@ -192,7 +198,7 @@ jobs:
           CONTENTS
           - Android SDK Command-line Tools: 15859902
           - Android SDK Platform Tools: latest stable package at build time
-          - Android SDK Platform: API 37 (Android 17)
+          - Android SDK Platform: API 36 (Android 16)
           - Android SDK Build Tools: 36.0.0
 
           NOT INCLUDED
