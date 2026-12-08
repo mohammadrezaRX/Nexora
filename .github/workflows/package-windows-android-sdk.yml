@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       accept_android_sdk_license:
-        description: "Confirm that you agree to Google's Android SDK License Agreement"
+        description: "Confirm only the core Android SDK license (android-sdk-license); optional vendor/emulator licenses will be declined."
         required: true
         type: boolean
         default: false
@@ -71,18 +71,33 @@ jobs:
           $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
           $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
 
-          # The prompt order is verified against command-line tools 15859902.
-          # Accept ONLY android-sdk-license (4th license in this pinned tool's current list).
-          # Decline Google TV, Google XR, ARM DBT, preview, Google GDK, MicroXR and MIPS add-on terms.
+          # For command-line tools 15859902, sdkmanager presents these 8 licenses in this order.
+          # Answer Y only for the core Android SDK license (item 4); answer N for every optional add-on.
           $licenseResponses = @('y', 'n', 'n', 'n', 'y', 'n', 'n', 'n', 'n')
           $licenseResponses | & $sdkManager "--sdk_root=$sdkRoot" --licenses
           $licenseCommandExitCode = $LASTEXITCODE
 
           $coreLicense = Join-Path $sdkRoot 'licenses\android-sdk-license'
           if (-not (Test-Path -LiteralPath $coreLicense -PathType Leaf)) {
-            throw "The Android SDK license was not accepted. sdkmanager exit code: $licenseCommandExitCode"
+            throw "The core Android SDK license was not accepted. sdkmanager exit code: $licenseCommandExitCode"
           }
-          Write-Host 'Accepted only android-sdk-license. Optional vendor and emulator licenses were declined.'
+
+          $optionalLicenses = @(
+            'android-googletv-license',
+            'android-googlexr-license',
+            'android-sdk-arm-dbt-license',
+            'android-sdk-preview-license',
+            'google-gdk-license',
+            'microxr-sysimage-license',
+            'mips-android-sysimage-license'
+          )
+          foreach ($licenseId in $optionalLicenses) {
+            $licenseFile = Join-Path (Join-Path $sdkRoot 'licenses') $licenseId
+            if (Test-Path -LiteralPath $licenseFile) {
+              throw "Refusing to bundle optional license acceptance: $licenseId"
+            }
+          }
+          Write-Host 'Accepted only android-sdk-license. All optional vendor, preview and emulator licenses remain declined.'
 
           $packages = @('platform-tools', 'platforms;android-36', 'build-tools;36.0.0')
           & $sdkManager "--sdk_root=$sdkRoot" --install $packages
