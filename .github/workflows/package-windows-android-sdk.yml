@@ -1,0 +1,254 @@
+name: Package Windows Android SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_android_sdk_license:
+        description: "Confirm that you agree to Google's Android SDK License Agreement"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows-sdk:
+    if: \${{ inputs.accept_android_sdk_license }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Set up temporary Java for sdkmanager
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download and verify official Windows command-line tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
+          $downloadDir = Join-Path $env:RUNNER_TEMP 'nexora-sdk-download'
+          $bundleDir = Join-Path $env:RUNNER_TEMP 'nexora-sdk-bundle'
+
+          New-Item -ItemType Directory -Force -Path $sdkRoot, $downloadDir, $bundleDir | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $sdkRoot 'cmdline-tools') | Out-Null
+
+          $version = '15859902'
+          $url = 'https://dl.google.com/android/repository/commandlinetools-win-' + $version + '_latest.zip'
+          $zip = Join-Path $downloadDir 'commandlinetools-win.zip'
+          $expectedSha256 = '90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a'
+
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actualSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Command-line tools SHA-256 mismatch. Expected $expectedSha256, got $actualSha256"
+          }
+
+          $extractDir = Join-Path $downloadDir 'extracted'
+          Expand-Archive -LiteralPath $zip -DestinationPath $extractDir -Force
+          $commandLineSource = Join-Path $extractDir 'cmdline-tools'
+          if (-not (Test-Path -LiteralPath (Join-Path $commandLineSource 'bin\sdkmanager.bat'))) {
+            throw 'The downloaded command-line tools archive has an unexpected layout.'
+          }
+
+          Move-Item -LiteralPath $commandLineSource -Destination (Join-Path $sdkRoot 'cmdline-tools\latest')
+          $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
+
+          "ANDROID_HOME=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ANDROID_SDK_ROOT=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$sdkRoot\cmdline-tools\latest\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$sdkRoot\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+          "Downloaded command-line tools version: $version"
+          "SHA-256 verified: $actualSha256"
+
+      - name: Accept Android SDK licenses and install Windows SDK packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
+          $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
+
+          # This job runs only after the workflow input explicitly confirms license acceptance.
+          $licenseResponses = @('y') * 100
+          $licenseResponses | & $sdkManager "--sdk_root=$sdkRoot" --licenses
+          if ($LASTEXITCODE -ne 0) {
+            throw "Android SDK license acceptance failed (exit code $LASTEXITCODE)."
+          }
+
+          $packages = @('platform-tools', 'platforms;android-37', 'build-tools;36.0.0')
+          & $sdkManager "--sdk_root=$sdkRoot" --install $packages
+          if ($LASTEXITCODE -ne 0) {
+            throw "Android SDK package installation failed (exit code $LASTEXITCODE)."
+          }
+
+      - name: Verify the Windows tools and prepare installer package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
+          $bundleDir = Join-Path $env:RUNNER_TEMP 'nexora-sdk-bundle'
+          $bundleSdk = Join-Path $bundleDir 'android-sdk'
+          $outputZip = Join-Path $env:GITHUB_WORKSPACE 'NEXORA-Android-SDK-Windows.zip'
+
+          $requiredFiles = @(
+            'cmdline-tools\latest\bin\sdkmanager.bat',
+            'platform-tools\adb.exe',
+            'platforms\android-37\android.jar',
+            'build-tools\36.0.0\aapt.exe',
+            'build-tools\36.0.0\apksigner.bat',
+            'build-tools\36.0.0\zipalign.exe'
+          )
+
+          foreach ($relativePath in $requiredFiles) {
+            $fullPath = Join-Path $sdkRoot $relativePath
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+              throw "Required SDK file is missing: $relativePath"
+            }
+          }
+
+          & (Join-Path $sdkRoot 'platform-tools\adb.exe') version
+          if ($LASTEXITCODE -ne 0) {
+            throw 'ADB verification failed.'
+          }
+
+          New-Item -ItemType Directory -Force -Path $bundleSdk | Out-Null
+          Copy-Item -Path (Join-Path $sdkRoot '*') -Destination $bundleSdk -Recurse -Force
+
+          $installScript = @'
+          $ErrorActionPreference = 'Stop'
+          $sourceSdk = Join-Path $PSScriptRoot 'android-sdk'
+          if (-not (Test-Path -LiteralPath (Join-Path $sourceSdk 'platform-tools\adb.exe'))) {
+            throw 'android-sdk folder is missing or incomplete. Extract the full ZIP before running this script.'
+          }
+
+          $defaultDestination = Join-Path $env:LOCALAPPDATA 'NEXORA\Android-SDK'
+          $typedDestination = Read-Host "Install location (press Enter for $defaultDestination)"
+          if ([string]::IsNullOrWhiteSpace($typedDestination)) {
+            $destination = $defaultDestination
+          } else {
+            $destination = [System.IO.Path]::GetFullPath($typedDestination.Trim('"'))
+          }
+
+          if (Test-Path -LiteralPath $destination) {
+            $existingItem = Get-ChildItem -LiteralPath $destination -Force -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -ne $existingItem) {
+              throw "Refusing to overwrite a non-empty folder: $destination. Choose a new empty folder."
+            }
+          } else {
+            New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          }
+
+          Copy-Item -Path (Join-Path $sourceSdk '*') -Destination $destination -Recurse -Force
+          Write-Host "Android SDK files copied to: $destination"
+
+          $configure = Read-Host 'Set ANDROID_HOME, ANDROID_SDK_ROOT and user PATH entries? (Y/N)'
+          if ($configure -match '^(?i:y|yes)$') {
+            [Environment]::SetEnvironmentVariable('ANDROID_HOME', $destination, 'User')
+            [Environment]::SetEnvironmentVariable('ANDROID_SDK_ROOT', $destination, 'User')
+
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            $pathParts = @()
+            if (-not [string]::IsNullOrWhiteSpace($userPath)) {
+              $pathParts = @($userPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            }
+
+            $newEntries = @(
+              (Join-Path $destination 'platform-tools'),
+              (Join-Path $destination 'cmdline-tools\latest\bin')
+            )
+
+            foreach ($entry in $newEntries) {
+              $alreadyPresent = $false
+              foreach ($part in $pathParts) {
+                if ($part.TrimEnd('\') -ieq $entry.TrimEnd('\')) {
+                  $alreadyPresent = $true
+                  break
+                }
+              }
+              if (-not $alreadyPresent) {
+                $pathParts += $entry
+              }
+            }
+
+            [Environment]::SetEnvironmentVariable('Path', ($pathParts -join ';'), 'User')
+            Write-Host 'User environment variables configured. Open a NEW terminal for them to take effect.'
+          } else {
+            Write-Host 'Environment variables were not changed.'
+            Write-Host "SDK location: $destination"
+            Write-Host 'You can configure ANDROID_HOME and ANDROID_SDK_ROOT later if needed.'
+          }
+
+          Write-Host 'Installation completed. No Java, Gradle or Android Studio files were changed.'
+          '@
+
+          Set-Content -LiteralPath (Join-Path $bundleDir 'INSTALL-WINDOWS.ps1') -Value $installScript -Encoding utf8
+
+          $readme = @'
+          NEXORA - Android SDK tools for Windows x64
+
+          CONTENTS
+          - Android SDK Command-line Tools: 15859902
+          - Android SDK Platform Tools: latest stable package at build time
+          - Android SDK Platform: API 37 (Android 17)
+          - Android SDK Build Tools: 36.0.0
+
+          NOT INCLUDED
+          - Android Studio
+          - Gradle
+          - JDK / Java
+          - Android Emulator or emulator system images
+
+          INSTALL
+          1. Extract this ZIP completely to a normal folder.
+          2. Open PowerShell in that extracted folder.
+          3. Run: powershell -ExecutionPolicy Bypass -File .\INSTALL-WINDOWS.ps1
+          4. Press Enter to use the suggested install location, or type another empty folder.
+          5. Choose Y only if you want the installer to configure ANDROID_HOME,
+             ANDROID_SDK_ROOT and add platform-tools / cmdline-tools to your USER PATH.
+          6. Open a new terminal after the installation.
+
+          SAFETY
+          - The installer refuses to copy into a non-empty destination folder.
+          - Environment variables are changed only if you explicitly answer Y.
+          - The installer does not change Java/JDK, Gradle, Android Studio or project files.
+          - The SDK license confirmation was requested explicitly when starting this workflow.
+
+          CHECKSUMS
+          SHA256SUMS.txt contains hashes for the files inside android-sdk.
+          '@
+
+          Set-Content -LiteralPath (Join-Path $bundleDir 'INSTALL.txt') -Value $readme -Encoding utf8
+
+          $hashLines = Get-ChildItem -LiteralPath $sdkRoot -File -Recurse |
+            Sort-Object FullName |
+            ForEach-Object {
+              $relative = $_.FullName.Substring($sdkRoot.Length).TrimStart('\')
+              $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $relative"
+            }
+          $hashLines | Set-Content -LiteralPath (Join-Path $bundleDir 'SHA256SUMS.txt') -Encoding ascii
+
+          if (Test-Path -LiteralPath $outputZip) {
+            Remove-Item -LiteralPath $outputZip -Force
+          }
+          Compress-Archive -Path (Join-Path $bundleDir '*') -DestinationPath $outputZip -CompressionLevel Optimal
+
+          if (-not (Test-Path -LiteralPath $outputZip -PathType Leaf)) {
+            throw 'The SDK archive was not created.'
+          }
+
+          $sizeMB = [math]::Round((Get-Item -LiteralPath $outputZip).Length / 1MB, 1)
+          "Created Windows SDK bundle: $outputZip"
+          "Archive size: $sizeMB MB"
+
+      - name: Upload Windows SDK bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: NEXORA-Android-SDK-Windows
+          path: NEXORA-Android-SDK-Windows.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
