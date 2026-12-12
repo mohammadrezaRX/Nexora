@@ -642,21 +642,40 @@ public final class MainActivity extends Activity {
     }
 
     private String drawerDrawable(String title) {
+        if (title.contains("دریافت و ذخیره فایل")) return "ic_save";
+        if (title.contains("ارسال فایل")) return "ic_export";
+        if (title.contains("انتخاب فایل پروژه") || title.contains("فایل‌های پروژه")) return "ic_open";
+        if (title.contains("اطلاعات فایل") || title.contains("فهرست فایل")) return "ic_blocks";
+        if (title.contains("بررسی وجود فایل")) return "ic_logic";
+        if (title.contains("حذف فایل")) return "ic_storage";
         if (title.contains("صفحه‌کلید")) return "ic_keypad";
-        if (title.contains("پیام")) return "ic_message";
+        if (title.contains("پیام") || title.contains("دریافت پاسخ")) return "ic_message";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "ic_support";
         if (title.contains("شرط")) return "ic_logic";
         if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
-        if (title.contains("مکث")) return "ic_flow";
-        return "";
+        if (title.contains("تکرار") || title.contains("تا وقتی")
+                || title.contains("یک‌باره") || title.contains("پایان") || title.contains("مکث"))
+            return "ic_flow";
+        return "ic_blocks";
     }
 
     private String drawerGlyph(String title) {
+        if (title.contains("دریافت و ذخیره فایل")) return "↓";
+        if (title.contains("ارسال فایل")) return "↑";
+        if (title.contains("انتخاب فایل پروژه")) return "▱";
+        if (title.contains("اطلاعات فایل")) return "⌕";
+        if (title.contains("بررسی وجود فایل")) return "✓";
+        if (title.contains("حذف فایل")) return "×";
+        if (title.contains("فهرست فایل")) return "☷";
         if (title.contains("صفحه‌کلید")) return "▦";
-        if (title.contains("پیام")) return "✉";
+        if (title.contains("پیام") || title.contains("دریافت پاسخ")) return "✉";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "◎";
         if (title.contains("شرط")) return "◇";
         if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "▤";
+        if (title.contains("تکرار")) return "⟳";
+        if (title.contains("تا وقتی")) return "↻";
+        if (title.contains("یک‌باره")) return "◷";
+        if (title.contains("پایان")) return "■";
         if (title.contains("مکث")) return "Ⅱ";
         return "✦";
     }
