@@ -166,6 +166,7 @@ class PreviewBridgeServer:
         self._session_lock = threading.RLock()
         self._async_loop = _AsyncLoopThread()
         self._started = False
+        self._closed = False
         self._serve_thread: threading.Thread | None = None
 
         bridge = self
@@ -408,6 +409,8 @@ class PreviewBridgeServer:
         return self.host, self.port
 
     def start(self) -> None:
+        if self._closed:
+            raise RuntimeError("The Test Lab bridge is closed.")
         if self._started:
             return
         self._started = True
@@ -418,14 +421,24 @@ class PreviewBridgeServer:
         )
         self._serve_thread.start()
 
+    def wait(self) -> None:
+        """Block the calling thread until the HTTP service is stopped."""
+        if not self._started:
+            self.start()
+        if self._serve_thread is not None:
+            self._serve_thread.join()
+
     def close(self) -> None:
+        if self._closed:
+            return
         if self._started:
             self._httpd.shutdown()
-            self._httpd.server_close()
             if self._serve_thread is not None:
                 self._serve_thread.join(timeout=5.0)
             self._started = False
+        self._httpd.server_close()
         self._async_loop.close()
+        self._closed = True
 
     def __enter__(self) -> "PreviewBridgeServer":
         self.start()
