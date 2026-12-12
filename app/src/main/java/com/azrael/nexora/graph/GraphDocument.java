@@ -937,6 +937,7 @@ public final class GraphDocument {
                 if (preferred.equals(edge.output)) { continuation = edge; break; }
         }
         if (continuation == null && outbound.size() == 1
+                && outputsFor(node.kind).length <= 1
                 && !"logic.condition".equals(node.kind)) continuation = outbound.get(0);
         if (continuation != null) {
             for (Edge incoming : inbound)
