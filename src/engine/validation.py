@@ -110,7 +110,10 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an unsupported variable operation.")
         if not isinstance(value, (str, int, float)) or isinstance(value, bool):
             raise GraphValidationError(f"Node {node.node_id} operation value must be numeric.")
-        if isinstance(value, float):
+        if isinstance(value, str) and ("{{" in value or "}}" in value):
+            # VariableRegistry performs the strict single-variable-template and type check.
+            pass
+        elif isinstance(value, float):
             import math
             if not math.isfinite(value):
                 raise GraphValidationError(f"Node {node.node_id} operation value must be finite.")
