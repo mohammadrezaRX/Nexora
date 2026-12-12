@@ -45,6 +45,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 
@@ -59,6 +61,7 @@ public final class MainActivity extends Activity {
     private static final String DARK_MODE = "dark_mode";
     private static final String OPERATOR_CHAT = "support_operator_chat";
     private static final String OPERATOR_SENDER = "support_operator_sender";
+    private static final String AUTOSAVE_GRAPH = "autosave_graph";
 
     private GraphDocument graph;
     private GraphCanvasView canvas;
@@ -69,6 +72,13 @@ public final class MainActivity extends Activity {
     private boolean darkMode;
     private Typeface bundledTypeface;
     private Uri supportProjectUri;
+    private Button undoButton;
+    private Button redoButton;
+    private final Deque<String> undoHistory = new ArrayDeque<>();
+    private final Deque<String> redoHistory = new ArrayDeque<>();
+    private String historySnapshot;
+    private boolean preserveHistoryOnRebuild;
+    private String currentProjectName = "";
 
     private static final String[] VARIABLE_LABELS = {
             "متن پیام (message_text)", "شناسه دکمه (button_id)", "شناسه گفتگو (chat_id)",
@@ -153,11 +163,14 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
 
         graph = new GraphDocument();
-        if (state != null) {
-            String saved = state.getString("graph_json");
-            if (saved != null) {
-                try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
-                catch (Exception ignored) { graph = new GraphDocument(); }
+        String saved = state == null ? null : state.getString("graph_json");
+        if (saved == null)
+            saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(AUTOSAVE_GRAPH, null);
+        if (saved != null) {
+            try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
+            catch (Exception error) {
+                graph = new GraphDocument();
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(AUTOSAVE_GRAPH).apply();
             }
         }
         buildScreen();
@@ -202,9 +215,10 @@ public final class MainActivity extends Activity {
             }
         });
         canvas.setConnectionListener((success, message) -> {
-            status.setText(message == null ? "اتصال انجام نشد." : message);
-            if (success) canvas.invalidate();
+            if (success) changed(message == null ? "اتصال گراف تغییر کرد." : message);
+            else status.setText(message == null ? "اتصال انجام نشد." : message);
         });
+        canvas.setGraphChangedListener(() -> changed("موقعیت بلوک تغییر کرد."));
         canvas.setNodeActionListener(this::showNodeMenu);
         workArea.addView(canvas, new FrameLayout.LayoutParams(-1, -1));
         workArea.addView(buildZoomControls(), frameEndTop());
@@ -243,6 +257,12 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 darkMode ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         canvas.post(() -> canvas.fitToContent());
+        if (!preserveHistoryOnRebuild) {
+            undoHistory.clear();
+            redoHistory.clear();
+        }
+        historySnapshot = captureGraphSnapshot();
+        updateHistoryButtons();
     }
 
     private View buildHeader() {
@@ -267,6 +287,19 @@ public final class MainActivity extends Activity {
         titles.addView(title);
         titles.addView(subtitle);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        undoButton = compactButton("↶");
+        undoButton.setTextSize(20);
+        undoButton.setContentDescription("بازگردانی تغییر قبلی");
+        undoButton.setOnClickListener(v -> undoGraph());
+        header.addView(undoButton, new LinearLayout.LayoutParams(dp(38), dp(40)));
+        redoButton = compactButton("↷");
+        redoButton.setTextSize(20);
+        redoButton.setContentDescription("انجام دوباره تغییر");
+        redoButton.setOnClickListener(v -> redoGraph());
+        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(38), dp(40));
+        redoParams.setMargins(dp(4), 0, dp(4), 0);
+        header.addView(redoButton, redoParams);
 
         Button settings = button("تنظیمات", false);
         int settingsIcon = getResources().getIdentifier("ic_settings", "drawable", getPackageName());
@@ -2536,7 +2569,78 @@ public final class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorMuted());
     }
 
+    private String captureGraphSnapshot() {
+        try {
+            return graph == null ? null : graph.toProjectJson().toString();
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private void updateHistoryButtons() {
+        if (undoButton != null) {
+            undoButton.setEnabled(!undoHistory.isEmpty());
+            undoButton.setAlpha(undoHistory.isEmpty() ? 0.38f : 1f);
+        }
+        if (redoButton != null) {
+            redoButton.setEnabled(!redoHistory.isEmpty());
+            redoButton.setAlpha(redoHistory.isEmpty() ? 0.38f : 1f);
+        }
+    }
+
+    private void undoGraph() {
+        if (undoHistory.isEmpty()) return;
+        String current = captureGraphSnapshot();
+        String target = undoHistory.pop();
+        if (current != null) redoHistory.push(current);
+        restoreHistorySnapshot(target, "آخرین تغییر بازگردانده شد.");
+    }
+
+    private void redoGraph() {
+        if (redoHistory.isEmpty()) return;
+        String current = captureGraphSnapshot();
+        String target = redoHistory.pop();
+        if (current != null) undoHistory.push(current);
+        restoreHistorySnapshot(target, "تغییر دوباره اعمال شد.");
+    }
+
+    private void restoreHistorySnapshot(String snapshot, String message) {
+        boolean previous = preserveHistoryOnRebuild;
+        preserveHistoryOnRebuild = true;
+        try {
+            graph = GraphDocument.fromProjectJson(new JSONObject(snapshot));
+            buildScreen();
+            historySnapshot = captureGraphSnapshot();
+            saveAutosave(historySnapshot);
+            if (status != null) status.setText(message);
+        } catch (Exception error) {
+            toast("بازگردانی تغییر انجام نشد: " + error.getMessage());
+        } finally {
+            preserveHistoryOnRebuild = previous;
+            updateHistoryButtons();
+        }
+    }
+
+    private void saveAutosave(String snapshot) {
+        if (snapshot == null) return;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(AUTOSAVE_GRAPH, snapshot)
+                .apply();
+    }
+
     private void changed(String message) {
+        String current = captureGraphSnapshot();
+        if (current != null) {
+            if (!preserveHistoryOnRebuild && historySnapshot != null
+                    && !historySnapshot.equals(current)) {
+                undoHistory.push(historySnapshot);
+                while (undoHistory.size() > 50) undoHistory.removeLast();
+                redoHistory.clear();
+            }
+            historySnapshot = current;
+            saveAutosave(current);
+        }
+        updateHistoryButtons();
         if (canvas != null) {
             canvas.clearSelection();
             canvas.invalidate();
