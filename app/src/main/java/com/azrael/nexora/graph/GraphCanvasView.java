@@ -377,8 +377,8 @@ public final class GraphCanvasView extends View {
             case "waiting": return "انتظار";
             case "invalid": return "نامعتبر";
             case "exhausted": return "اتمام تلاش";
-            case "body": return "تکرار";
-            case "done": return "پایان";
+            case "body": return "بدنه";
+            case "done": return "خروج";
             case "proceed": return "اجرا";
             case "skipped": return "رد شد";
             case "success": return "موفق";
