@@ -1,0 +1,106 @@
+"""Allow-listed block types and their contracts."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+class UnknownBlockTypeError(ValueError):
+    pass
+
+
+CONDITION_OPERATORS = frozenset({
+    "eq",
+    "ne",
+    "contains",
+    "not_contains",
+    "starts_with",
+    "ends_with",
+    "is_empty",
+    "not_empty",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+})
+
+MAX_DELAY_SECONDS = 5.0
+MAX_MESSAGE_CHARS = 4096
+
+
+@dataclass(frozen=True, slots=True)
+class BlockSpec:
+    kind: str
+    required_config: frozenset[str]
+    outputs: frozenset[str]
+    required_outputs: frozenset[str] = frozenset()
+
+
+class BlockRegistry:
+    def __init__(self) -> None:
+        self._specs: dict[str, BlockSpec] = {}
+
+    def register(self, spec: BlockSpec) -> None:
+        if spec.kind in self._specs:
+            raise ValueError(f"Block type already registered: {spec.kind}")
+        self._specs[spec.kind] = spec
+
+    def get(self, kind: str) -> BlockSpec:
+        try:
+            return self._specs[kind]
+        except KeyError:
+            raise UnknownBlockTypeError(f"Unknown block type: {kind}") from None
+
+    def kinds(self) -> frozenset[str]:
+        return frozenset(self._specs)
+
+
+def build_builtin_registry() -> BlockRegistry:
+    registry = BlockRegistry()
+    registry.register(BlockSpec(
+        kind="trigger.message",
+        required_config=frozenset(),
+        outputs=frozenset({"next"}),
+        required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="message.send_text",
+        required_config=frozenset({"text"}),
+        outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="data.set_variable",
+        required_config=frozenset({"name", "value"}),
+        outputs=frozenset({"next"}),
+        required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="data.set_conversation",
+        required_config=frozenset({"key", "value", "ttl_seconds"}),
+        outputs=frozenset({"next"}),
+        required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="data.delete_conversation",
+        required_config=frozenset({"key"}),
+        outputs=frozenset({"next"}),
+        required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="logic.condition",
+        required_config=frozenset({"variable", "operator", "value"}),
+        outputs=frozenset({"true", "false"}),
+        required_outputs=frozenset({"true", "false"}),
+    ))
+    registry.register(BlockSpec(
+        kind="flow.delay",
+        required_config=frozenset({"seconds"}),
+        outputs=frozenset({"next"}),
+        required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="flow.end",
+        required_config=frozenset(),
+        outputs=frozenset(),
+    ))
+    return registry
