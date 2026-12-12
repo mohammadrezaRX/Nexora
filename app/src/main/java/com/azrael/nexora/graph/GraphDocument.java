@@ -128,6 +128,8 @@ public final class GraphDocument {
             case "flow.repeat":
             case "flow.while": return "done";
             case "flow.once": return "proceed";
+            case "logic.condition":
+            case "flow.end": return null;
             default:
                 String[] outputs = outputsFor(kind);
                 return outputs.length == 0 ? null : outputs[0];
@@ -927,7 +929,8 @@ public final class GraphDocument {
             for (Edge edge : outbound)
                 if (preferred.equals(edge.output)) { continuation = edge; break; }
         }
-        if (continuation == null && outbound.size() == 1) continuation = outbound.get(0);
+        if (continuation == null && outbound.size() == 1
+                && !"logic.condition".equals(node.kind)) continuation = outbound.get(0);
         if (continuation != null) {
             for (Edge incoming : inbound)
                 edges.add(new Edge(incoming.from, incoming.output, continuation.to));
