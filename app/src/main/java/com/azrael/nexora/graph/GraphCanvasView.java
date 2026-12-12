@@ -27,6 +27,7 @@ public final class GraphCanvasView extends View {
     public interface ConnectionListener { void onConnectionResult(boolean success, String message); }
     public interface OutputSelectionListener { void onOutputSelected(GraphDocument.Node node, String output); }
     public interface NodeActionListener { void onNodeAction(GraphDocument.Node node); }
+    public interface GraphChangedListener { void onGraphChanged(); }
 
     private static final float NODE_W = 260f;
     private static final float NODE_H = 112f;
@@ -49,6 +50,7 @@ public final class GraphCanvasView extends View {
     private ConnectionListener connectionListener;
     private OutputSelectionListener outputSelectionListener;
     private NodeActionListener nodeActionListener;
+    private GraphChangedListener graphChangedListener;
     private float panX;
     private float panY;
     private float zoom = 0.88f;
@@ -113,6 +115,7 @@ public final class GraphCanvasView extends View {
     public void setConnectionListener(ConnectionListener value) { connectionListener = value; }
     public void setOutputSelectionListener(OutputSelectionListener value) { outputSelectionListener = value; }
     public void setNodeActionListener(NodeActionListener value) { nodeActionListener = value; }
+    public void setGraphChangedListener(GraphChangedListener value) { graphChangedListener = value; }
     public GraphDocument.Node getSelected() { return selected; }
 
     public void clearSelection() {
@@ -897,6 +900,7 @@ public final class GraphCanvasView extends View {
                 return true;
             }
             case MotionEvent.ACTION_UP: {
+                boolean nodePositionChanged = draggingNode && moved;
                 if (connectingFrom != null) {
                     GraphDocument.Node target = hitInput(x, y);
                     try {
@@ -931,6 +935,8 @@ public final class GraphCanvasView extends View {
                 }
                 draggingNode = false;
                 panning = false;
+                if (nodePositionChanged && graphChangedListener != null)
+                    graphChangedListener.onGraphChanged();
                 performClick();
                 invalidate();
                 return true;
