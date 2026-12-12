@@ -280,6 +280,24 @@ public final class GraphDocument {
         catch (RuntimeException error) { snapshot.restore(this); throw error; }
     }
 
+    private boolean isInsideLoopBody(String candidateId) {
+        for (Node loop : nodes) {
+            if (!"flow.repeat".equals(loop.kind) && !"flow.while".equals(loop.kind)) continue;
+            ArrayDeque<String> pending = new ArrayDeque<>();
+            Set<String> visited = new HashSet<>();
+            for (Edge edge : edges)
+                if (edge.from.equals(loop.id) && "body".equals(edge.output)) pending.push(edge.to);
+            while (!pending.isEmpty()) {
+                String current = pending.pop();
+                if (current.equals(loop.id) || !visited.add(current)) continue;
+                if (current.equals(candidateId)) return true;
+                for (Edge edge : edges)
+                    if (edge.from.equals(current)) pending.push(edge.to);
+            }
+        }
+        return false;
+    }
+
     public Node addEndAtCursor() {
         Snapshot snapshot = new Snapshot(this);
         try {
@@ -299,6 +317,9 @@ public final class GraphDocument {
                     ? defaultInsertionOutput(source) : insertionOutputKey;
             if (output == null || !supportsOutput(source.kind, output))
                 throw new IllegalStateException("برای قراردادن پایان، یک خروجی آزاد انتخاب کن.");
+            if ((("flow.repeat".equals(source.kind) || "flow.while".equals(source.kind))
+                    && "body".equals(output)) || isInsideLoopBody(source.id))
+                throw new IllegalStateException("داخل بدنهٔ حلقه پایان قرار نده؛ آخرین بلوک بدنه را به ورودی حلقه وصل کن و پایان را در مسیر خروج بگذار.");
             for (int i = edges.size() - 1; i >= 0; i--) {
                 Edge edge = edges.get(i);
                 if (edge.from.equals(source.id) && edge.output.equals(output)) {
