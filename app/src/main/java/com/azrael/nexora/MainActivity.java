@@ -31,6 +31,7 @@ import android.widget.Toast;
 
 import com.azrael.nexora.graph.GraphCanvasView;
 import com.azrael.nexora.graph.GraphDocument;
+import com.azrael.nexora.graph.GraphHistory;
 import com.azrael.nexora.graph.GraphValidator;
 import com.azrael.nexora.graph.NxbCompiler;
 import com.azrael.nexora.graph.VariableRegistry;
@@ -45,8 +46,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 
@@ -74,10 +73,7 @@ public final class MainActivity extends Activity {
     private Uri supportProjectUri;
     private Button undoButton;
     private Button redoButton;
-    private final Deque<String> undoHistory = new ArrayDeque<>();
-    private final Deque<String> redoHistory = new ArrayDeque<>();
-    private String historySnapshot;
-    private boolean preserveHistoryOnRebuild;
+    private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
 
     private static final String[] VARIABLE_LABELS = {
@@ -272,12 +268,9 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 darkMode ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         canvas.post(() -> canvas.fitToContent());
-        if (!preserveHistoryOnRebuild) {
-            undoHistory.clear();
-            redoHistory.clear();
-        }
-        historySnapshot = captureGraphSnapshot();
-        saveAutosave(historySnapshot);
+        String initialSnapshot = captureGraphSnapshot();
+        history.reset(initialSnapshot);
+        saveAutosave(initialSnapshot);
         updateHistoryButtons();
     }
 
@@ -304,18 +297,31 @@ public final class MainActivity extends Activity {
         titles.addView(subtitle);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        undoButton = compactButton("↶");
-        undoButton.setTextSize(20);
+        LinearLayout historyControls = new LinearLayout(this);
+        historyControls.setOrientation(LinearLayout.HORIZONTAL);
+        historyControls.setGravity(Gravity.CENTER);
+        historyControls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        historyControls.setPadding(dp(3), dp(3), dp(3), dp(3));
+        historyControls.setBackground(roundRect(colorCard(), colorBorder(), 12));
+
+        undoButton = compactButton("←");
+        undoButton.setTextSize(19);
         undoButton.setContentDescription("بازگردانی تغییر قبلی");
         undoButton.setOnClickListener(v -> undoGraph());
-        header.addView(undoButton, new LinearLayout.LayoutParams(dp(38), dp(40)));
-        redoButton = compactButton("↷");
-        redoButton.setTextSize(20);
-        redoButton.setContentDescription("انجام دوباره تغییر");
+        historyControls.addView(undoButton,
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        redoButton = compactButton("→");
+        redoButton.setTextSize(19);
+        redoButton.setContentDescription("اجرای دوباره تغییر");
         redoButton.setOnClickListener(v -> redoGraph());
-        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(38), dp(40));
-        redoParams.setMargins(dp(4), 0, dp(4), 0);
-        header.addView(redoButton, redoParams);
+        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        redoParams.leftMargin = dp(3);
+        historyControls.addView(redoButton, redoParams);
+
+        LinearLayout.LayoutParams historyParams = new LinearLayout.LayoutParams(-2, dp(44));
+        historyParams.setMargins(dp(5), 0, dp(5), 0);
+        header.addView(historyControls, historyParams);
 
         Button settings = button("تنظیمات", false);
         int settingsIcon = getResources().getIdentifier("ic_settings", "drawable", getPackageName());
@@ -2790,41 +2796,34 @@ public final class MainActivity extends Activity {
         }
     }
 
+
     private void updateHistoryButtons() {
         if (undoButton != null) {
-            undoButton.setEnabled(!undoHistory.isEmpty());
-            undoButton.setAlpha(undoHistory.isEmpty() ? 0.38f : 1f);
+            undoButton.setEnabled(history.canUndo());
+            undoButton.setAlpha(history.canUndo() ? 1f : 0.38f);
         }
         if (redoButton != null) {
-            redoButton.setEnabled(!redoHistory.isEmpty());
-            redoButton.setAlpha(redoHistory.isEmpty() ? 0.38f : 1f);
+            redoButton.setEnabled(history.canRedo());
+            redoButton.setAlpha(history.canRedo() ? 1f : 0.38f);
         }
     }
 
     private void undoGraph() {
-        if (undoHistory.isEmpty()) return;
+        String target = history.peekUndo();
+        if (target == null) return;
         String current = captureGraphSnapshot();
-        String target = undoHistory.peek();
         if (!restoreHistorySnapshot(target, "آخرین تغییر بازگردانده شد.")) return;
-        undoHistory.pop();
-        if (current != null) redoHistory.push(current);
-        trimHistory(redoHistory);
+        history.completeUndo(current);
         updateHistoryButtons();
     }
 
     private void redoGraph() {
-        if (redoHistory.isEmpty()) return;
+        String target = history.peekRedo();
+        if (target == null) return;
         String current = captureGraphSnapshot();
-        String target = redoHistory.peek();
         if (!restoreHistorySnapshot(target, "تغییر دوباره اعمال شد.")) return;
-        redoHistory.pop();
-        if (current != null) undoHistory.push(current);
-        trimHistory(undoHistory);
+        history.completeRedo(current);
         updateHistoryButtons();
-    }
-
-    private void trimHistory(Deque<String> history) {
-        while (history.size() > 50) history.removeLast();
     }
 
     private boolean restoreHistorySnapshot(String snapshot, String message) {
@@ -2835,8 +2834,7 @@ public final class MainActivity extends Activity {
                 canvas.setGraph(graph);
                 canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
             }
-            historySnapshot = captureGraphSnapshot();
-            saveAutosave(historySnapshot);
+            saveAutosave(snapshot);
             if (status != null) status.setText(message);
             return true;
         } catch (Exception error) {
@@ -2900,13 +2898,7 @@ public final class MainActivity extends Activity {
     private void changed(String message) {
         String current = captureGraphSnapshot();
         if (current != null) {
-            if (!preserveHistoryOnRebuild && historySnapshot != null
-                    && !historySnapshot.equals(current)) {
-                undoHistory.push(historySnapshot);
-                trimHistory(undoHistory);
-                redoHistory.clear();
-            }
-            historySnapshot = current;
+            history.record(current);
             saveAutosave(current);
         }
         updateHistoryButtons();
