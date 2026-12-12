@@ -54,6 +54,7 @@ public final class TestLabActivity extends Activity {
     private static final int BOT_BUBBLE = 0xFF142131;
 
     private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final Object lifecycleLock = new Object();
 
     private File snapshotFile;
     private byte[] snapshot;
@@ -71,7 +72,7 @@ public final class TestLabActivity extends Activity {
     private ProgressBar progress;
     private boolean connected;
     private boolean busy;
-    private boolean destroyed;
+    private volatile boolean destroyed;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -192,6 +193,18 @@ public final class TestLabActivity extends Activity {
         setComposerEnabled(false);
     }
 
+    private void adoptOrDisposeSession(String candidate, String host, String token) {
+        boolean dispose;
+        synchronized (lifecycleLock) {
+            dispose = destroyed;
+            if (!dispose) sessionId = candidate;
+        }
+        if (dispose) {
+            try { deleteSession(host, token, candidate); }
+            catch (Exception ignored) { }
+        }
+    }
+
     private void connectPreview() {
         if (snapshot == null || snapshot.length == 0) return;
         final String host;
@@ -221,6 +234,7 @@ public final class TestLabActivity extends Activity {
             }
             final String resultSession = newSession;
             final String errorMessage = failure;
+            if (resultSession != null) adoptOrDisposeSession(resultSession, host, token);
             runOnUiThread(() -> {
                 if (destroyed) return;
                 if (errorMessage != null) {
@@ -229,7 +243,6 @@ public final class TestLabActivity extends Activity {
                     showConnectionSettings(false);
                     return;
                 }
-                sessionId = resultSession;
                 connected = true;
                 updateStatus("Preview آماده است · نشست مستقل و آفلاین", false);
                 setComposerEnabled(true);
@@ -540,13 +553,13 @@ public final class TestLabActivity extends Activity {
             }
             String resultSession = newSession;
             String errorMessage = failure;
+            if (resultSession != null) adoptOrDisposeSession(resultSession, host, token);
             runOnUiThread(() -> {
                 if (destroyed) return;
                 if (errorMessage != null) {
                     updateStatus("اتصال ناموفق", false);
                     addSystemMessage("اتصال به سرویس Preview برقرار نشد: " + errorMessage);
                 } else {
-                    sessionId = resultSession;
                     connected = true;
                     updateStatus("Preview آماده است · نشست تازه", false);
                     setComposerEnabled(true);
@@ -823,8 +836,12 @@ public final class TestLabActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        destroyed = true;
-        final String oldSession = sessionId;
+        final String oldSession;
+        synchronized (lifecycleLock) {
+            destroyed = true;
+            oldSession = sessionId;
+            sessionId = null;
+        }
         final String host = baseUrl;
         final String token = bearerToken;
         if (oldSession != null && !network.isShutdown()) {
@@ -834,7 +851,8 @@ public final class TestLabActivity extends Activity {
             });
         }
         network.shutdown();
-        if (snapshotFile != null && snapshotFile.exists()) {
+        if (isFinishing() && !isChangingConfigurations()
+                && snapshotFile != null && snapshotFile.exists()) {
             // The NXB snapshot is private to this preview launch and is removed on exit.
             //noinspection ResultOfMethodCallIgnored
             snapshotFile.delete();
