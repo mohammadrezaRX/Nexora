@@ -304,8 +304,8 @@ public final class GraphDocument {
             Node source = insertionTargetId == null ? null : findNode(insertionTargetId);
             if (source == null) {
                 float[] position = nextFreePosition();
-                Node detached = addNode(id("end"), "flow.end", new JSONObject(),
-                        position[0], position[1]);
+                Node detached = addNode(id("end"), "flow.end",
+                        config("editor_explicit", true), position[0], position[1]);
                 insertionTargetId = detached.id;
                 insertionOutputKey = null;
                 GraphValidator.validate(this);
@@ -332,8 +332,8 @@ public final class GraphDocument {
                     edges.remove(i);
                 }
             }
-            Node end = addNode(id("end"), "flow.end", new JSONObject(),
-                    source.x, source.y + 174f);
+            Node end = addNode(id("end"), "flow.end",
+                    config("editor_explicit", true), source.x, source.y + 174f);
             edges.add(new Edge(source.id, output, end.id));
             GraphValidator.validate(this);
             insertionTargetId = end.id;
@@ -1048,6 +1048,23 @@ public final class GraphDocument {
         graph.edges.add(new Edge(from, output, to));
     }
 
+    private void normalizeLegacyEndNodes() {
+        Set<String> legacyEnds = new HashSet<>();
+        for (Node node : nodes) {
+            if ("flow.end".equals(node.kind)
+                    && !node.config.optBoolean("editor_explicit", false))
+                legacyEnds.add(node.id);
+        }
+        if (legacyEnds.isEmpty()) return;
+        for (int i = edges.size() - 1; i >= 0; i--) {
+            Edge edge = edges.get(i);
+            if (legacyEnds.contains(edge.from) || legacyEnds.contains(edge.to))
+                edges.remove(i);
+        }
+        for (int i = nodes.size() - 1; i >= 0; i--)
+            if (legacyEnds.contains(nodes.get(i).id)) nodes.remove(i);
+    }
+
     public static GraphDocument createSupportBlueprint() {
         GraphDocument graph = new GraphDocument();
         graph.nodes.clear();
@@ -1191,6 +1208,7 @@ public final class GraphDocument {
         connect(graph, "handoff_reply", "next", "handoff_end");
         connect(graph, "handoff_unconfigured_reply", "next", "handoff_unconfigured_end");
 
+        graph.normalizeLegacyEndNodes();
         GraphValidator.validate(graph);
         return graph;
     }
@@ -1255,6 +1273,9 @@ public final class GraphDocument {
             graph.edges.add(new Edge(item.optString("from"),
                     item.optString("output"), item.optString("to")));
         }
+        // Older editor versions generated flow.end after every branch. Those
+        // nodes had no explicit user intent; open outputs already terminate naturally.
+        graph.normalizeLegacyEndNodes();
         graph.loadProjectFiles(root.optJSONArray("projectFiles"));
         GraphValidator.validate(graph);
         graph.selectDefaultInsertionTarget();
