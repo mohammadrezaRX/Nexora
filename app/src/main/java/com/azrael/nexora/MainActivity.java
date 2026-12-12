@@ -550,7 +550,8 @@ public final class MainActivity extends Activity {
                 () -> addOnce());
         addDrawerItem(items, "مکث کوتاه", "اجرای این مسیر را چند لحظه متوقف می‌کند.",
                 () -> addDelay());
-        addDrawerItem(items, "پایان مسیر", "این شاخه را در همین نقطه متوقف می‌کند؛ فقط هرجا واقعاً لازم است اضافه کن.",
+        addDrawerSection(items, "پایان مسیر");
+        addDrawerItem(items, "پایان مسیر", "فقط در انتهای شاخه‌های واقعی قرار بده؛ بدنهٔ حلقه پایان جداگانه ندارد.",
                 () -> addEnd());
 
         scroll.addView(items);
