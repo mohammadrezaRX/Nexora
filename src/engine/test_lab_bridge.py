@@ -99,10 +99,14 @@ def _event_payload(event) -> dict[str, Any]:
     }
 
 
-def _turn_payload(session_id: str, turn: PreviewTurn) -> dict[str, Any]:
+def _turn_payload(
+    session_id: str, turn: PreviewTurn,
+    variables: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     result = turn.result
     return {
         "session_id": session_id,
+        "variables": variables or {},
         "input_event": _event_payload(turn.input_event),
         "output_events": [
             _event_payload(event) for event in turn.output_events
@@ -369,7 +373,7 @@ class PreviewBridgeServer:
                         turn = bridge._async_loop.submit(
                             session.submit_message(text, button_id=button_id)
                         )
-                        self._respond(200, _turn_payload(session_id, turn))
+                        self._respond(200, _turn_payload(session_id, turn, session.variable_snapshot()))
                         return
 
                     if action == "reset":
