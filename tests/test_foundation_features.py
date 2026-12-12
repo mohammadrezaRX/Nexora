@@ -168,6 +168,124 @@ class FoundationRuntimeTests(unittest.IsolatedAsyncioTestCase):
                          f"status={result.status} error={result.error_code} node={result.failed_node_id} trace={result.trace}")
         self.assertEqual([m[2] for m in sender.messages], ["one pass"])
 
+    async def test_repeat_runs_nested_loops_and_returns_to_outer_loop(self):
+        sender = Sender()
+        definition = graph(
+            [
+                Node("start", "trigger.message"),
+                Node("outer", "flow.repeat", {"iterations": 2}),
+                Node("inner", "flow.repeat", {"iterations": 3}),
+                Node("tick", "message.send_text", {"text": "tick"}),
+                Node("end", "flow.end"),
+            ],
+            [
+                Edge("start", "next", "outer"),
+                Edge("outer", "body", "inner"),
+                Edge("outer", "done", "end"),
+                Edge("inner", "body", "tick"),
+                Edge("inner", "done", "outer"),
+                Edge("tick", "next", "inner"),
+            ],
+        )
+        result = await BotEngine(sender).execute(definition, chat_id="nested", message_text="")
+        self.assertEqual(result.status, "succeeded",
+                         f"status={result.status} error={result.error_code} node={result.failed_node_id}")
+        self.assertEqual([item[2] for item in sender.messages], ["tick"] * 6)
+        self.assertEqual(
+            sum(step.node_id == "inner" for step in result.trace), 8,
+            "The inner loop should be checked once for each pass plus its terminal check.",
+        )
+
+    async def test_variable_increment_inside_repeat_updates_counter(self):
+        sender = Sender()
+        definition = graph(
+            [
+                Node("start", "trigger.message"),
+                Node("init", "data.set_variable", {
+                    "name": "counter", "value": "0", "value_type": "number",
+                    "scope": "temporary", "only_if_unset": True,
+                }),
+                Node("repeat", "flow.repeat", {"iterations": 3}),
+                Node("increment", "data.modify_variable", {
+                    "name": "counter", "operation": "increment", "value": "1",
+                    "scope": "temporary",
+                }),
+                Node("show", "message.send_text", {"text": "{{counter}}"}),
+                Node("end", "flow.end"),
+            ],
+            [
+                Edge("start", "next", "init"),
+                Edge("init", "next", "repeat"),
+                Edge("repeat", "body", "increment"),
+                Edge("repeat", "done", "show"),
+                Edge("increment", "next", "repeat"),
+                Edge("show", "next", "end"),
+            ],
+        )
+        result = await BotEngine(sender).execute(definition, chat_id="counter", message_text="")
+        self.assertEqual(result.status, "succeeded",
+                         f"status={result.status} error={result.error_code} node={result.failed_node_id}")
+        self.assertEqual([item[2] for item in sender.messages], ["3"])
+        self.assertEqual(
+            sum(step.node_id == "repeat" for step in result.trace), 4,
+            "A three-pass Repeat is entered a fourth time to take the done output.",
+        )
+
+    async def test_numeric_variable_operation_persists_across_preview_turns(self):
+        state = State()
+        sender = Sender()
+        definition = graph(
+            [
+                Node("start", "trigger.message"),
+                Node("init", "data.set_variable", {
+                    "name": "score", "value": "0", "value_type": "number",
+                    "scope": "conversation", "only_if_unset": True,
+                }),
+                Node("add", "data.modify_variable", {
+                    "name": "score", "operation": "add", "value": "2",
+                    "scope": "conversation",
+                }),
+                Node("show", "message.send_text", {"text": "{{score}}"}),
+                Node("end", "flow.end"),
+            ],
+            [
+                Edge("start", "next", "init"),
+                Edge("init", "next", "add"),
+                Edge("add", "next", "show"),
+                Edge("show", "next", "end"),
+            ],
+        )
+        engine = BotEngine(sender, conversation_store=state)
+        first = await engine.execute(definition, chat_id="persistent", message_text="")
+        second = await engine.execute(definition, chat_id="persistent", message_text="")
+        self.assertEqual((first.status, second.status), ("succeeded", "succeeded"))
+        self.assertEqual([item[2] for item in sender.messages], ["2", "4"])
+        self.assertEqual(state.load("foundation-bot", "persistent")["score"], 4)
+
+    async def test_variable_operation_rejects_division_by_zero(self):
+        sender = Sender()
+        definition = graph(
+            [
+                Node("start", "trigger.message"),
+                Node("init", "data.set_variable", {
+                    "name": "counter", "value": "8", "value_type": "number",
+                    "only_if_unset": True,
+                }),
+                Node("divide", "data.modify_variable", {
+                    "name": "counter", "operation": "divide", "value": "0",
+                    "scope": "temporary",
+                }),
+            ],
+            [
+                Edge("start", "next", "init"),
+                Edge("init", "next", "divide"),
+            ],
+        )
+        result = await BotEngine(sender).execute(definition, chat_id="divide", message_text="")
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(result.failed_node_id, "divide")
+        self.assertEqual(result.error_code, "BLOCK_EXECUTION_FAILED")
+
     async def test_once_gate_is_per_user_and_persists(self):
         state = State()
         sender = Sender()
