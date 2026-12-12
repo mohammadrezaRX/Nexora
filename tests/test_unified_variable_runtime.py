@@ -4,6 +4,8 @@ from pathlib import Path
 
 from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
+from src.engine.registry import build_builtin_registry
+from src.engine.validation import validate_definition
 from src.storage.conversation_state import SQLiteConversationStateStore
 from src.storage.database import initialize_database
 
@@ -28,6 +30,27 @@ class UnifiedVariableRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         self.temp.cleanup()
+
+    def assert_graph_valid(self, graph):
+        try:
+            validate_definition(graph, build_builtin_registry())
+        except Exception as error:
+            self.fail(f"Graph validation failed: {type(error).__name__}: {error}")
+
+    async def execute_with_diagnostics(self, graph):
+        original = self.engine._execute_node
+
+        async def traced(node, context):
+            try:
+                return await original(node, context)
+            except Exception as error:
+                print(f"DEBUG node={node.node_id} kind={node.kind}: {type(error).__name__}: {error}")
+                raise
+
+        self.engine._execute_node = traced
+        return await self.engine.execute(
+            graph, chat_id="chat-variables", message_text="start"
+        )
 
     async def test_persistent_number_variable_supports_ttl_and_arithmetic(self):
         graph = BotDefinition(
@@ -62,11 +85,13 @@ class UnifiedVariableRuntimeTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
-        result = await self.engine.execute(
-            graph, chat_id="chat-variables", message_text="start"
-        )
+        self.assert_graph_valid(graph)
+        result = await self.execute_with_diagnostics(graph)
 
-        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(
+            result.status, "succeeded",
+            f"failed_node={result.failed_node_id} code={result.error_code} trace={result.trace}",
+        )
         self.assertEqual(self.sender.messages, ["3"])
         self.assertEqual(
             self.store.load("bot-variables", "chat-variables")["counter"], 3
