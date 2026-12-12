@@ -301,12 +301,12 @@ public final class MainActivity extends Activity {
         titles.addView(subtitle);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        undoButton = compactButton("↶");
+        undoButton = compactButton("←");
         undoButton.setTextSize(20);
         undoButton.setContentDescription("بازگردانی تغییر قبلی");
         undoButton.setOnClickListener(v -> undoGraph());
         header.addView(undoButton, new LinearLayout.LayoutParams(dp(38), dp(40)));
-        redoButton = compactButton("↷");
+        redoButton = compactButton("→");
         redoButton.setTextSize(20);
         redoButton.setContentDescription("انجام دوباره تغییر");
         redoButton.setOnClickListener(v -> redoGraph());
@@ -2763,7 +2763,10 @@ public final class MainActivity extends Activity {
         if (undoHistory.isEmpty()) return;
         String current = captureGraphSnapshot();
         String target = undoHistory.pop();
-        if (current != null) redoHistory.push(current);
+        if (current != null) {
+            redoHistory.push(current);
+            while (redoHistory.size() > 50) redoHistory.removeLast();
+        }
         restoreHistorySnapshot(target, "آخرین تغییر بازگردانده شد.");
     }
 
@@ -2771,7 +2774,10 @@ public final class MainActivity extends Activity {
         if (redoHistory.isEmpty()) return;
         String current = captureGraphSnapshot();
         String target = redoHistory.pop();
-        if (current != null) undoHistory.push(current);
+        if (current != null) {
+            undoHistory.push(current);
+            while (undoHistory.size() > 50) undoHistory.removeLast();
+        }
         restoreHistorySnapshot(target, "تغییر دوباره اعمال شد.");
     }
 
