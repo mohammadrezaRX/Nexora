@@ -52,14 +52,14 @@ Updated: 2026-12-12
 - The APK graph contract is version 6; older project contracts 2–5 remain accepted. NXB v6 is compatible with the Engine branch's version-6 decoder.
 - Detached nodes are identified from entry-node reachability, highlighted on Canvas and included in a status warning. These nodes are not included in executable package output.
 - Test Lab shows scoped variable snapshots. Each trace row has a «روی گراف» action that returns to the editor and focuses the corresponding node.
-- Added Undo/Redo history (up to 50 graph snapshots), automatic draft recovery, and a local Projects manager with list/save/open/rename/delete.
+- Added Undo/Redo history (up to 50 graph snapshots), automatic draft recovery, and a local Projects manager with list/save/open/copy/rename/delete, sorted by most recent use.
 - The node Edit/Delete menu now uses Nexora-styled action rows rather than the basic Android item list.
 - Added .github/workflows/build-apk.yml to build and verify the Debug APK on Windows.
 
 ### Latest verification
 
 - Engine branch: 156 automated tests passed, including nested Repeat, While with a mutable Counter, arithmetic using a second numeric variable reference, persisted conversation values and division-by-zero handling.
-- APK branch: latest workflow run [48986938462](https://github.com/mohammadrezaRX/Nexora/actions/runs/48986938462) succeeded on commit b41a54721570de3065e05e482c96c2586f0b2770.
+- APK branch: latest workflow run [48987175816](https://github.com/mohammadrezaRX/Nexora/actions/runs/48987175816) succeeded on commit d0648346b41f58a6085c4ce2dad3985ddcf6ac14.
 - Android resource compilation, Java compilation, DEX conversion, APK packaging, zipalign and signing succeeded. APK signature verification passed for v1, v2 and v3.
 - Artifact: NEXORA-debug-apk, APK size 1,365,918 bytes. Physical-device installation and manual UI/gesture QA remain outstanding.
 
