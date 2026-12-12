@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
     private static final int SAVE_SUPPORT_PROJECT = 4104;
     private static final int CREATE_SUPPORT_PACKAGE = 4105;
     private static final int IMPORT_PROJECT_FILES = 4110;
+    private static final int OPEN_TEST_LAB = 4112;
     private static final String PREFS = "nexora_preferences";
     private static final String DARK_MODE = "dark_mode";
     private static final String OPERATOR_CHAT = "support_operator_chat";
@@ -209,6 +210,7 @@ public final class MainActivity extends Activity {
 
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
+        canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             graph.setInsertionTarget(node == null ? null : node.id);
             status.setText("«" + label(node.kind) + "» انتخاب شد؛ بلوک جدید فقط به ادامه همین مسیر اضافه می‌شود.");
@@ -241,6 +243,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(40));
         statusParams.setMargins(dp(10), dp(5), dp(10), dp(5));
         page.addView(status, statusParams);
+        refreshGraphDiagnostics();
 
         page.addView(buildBottomBar(), new LinearLayout.LayoutParams(-1, dp(58)));
 
@@ -2785,6 +2788,16 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void refreshGraphDiagnostics() {
+        if (graph == null) return;
+        java.util.Set<String> unreachable = graph.unreachableNodeIds();
+        if (canvas != null) canvas.setUnreachableNodeIds(unreachable);
+        if (status != null && !unreachable.isEmpty()) {
+            status.setText("⚠ " + unreachable.size()
+                    + " بلوک از مسیر شروع جداست؛ این بلوک‌ها در خروجی اجرایی وارد نمی‌شوند.");
+        }
+    }
+
     private void changed(String message) {
         String current = captureGraphSnapshot();
         if (current != null) {
@@ -2799,13 +2812,16 @@ public final class MainActivity extends Activity {
         }
         updateHistoryButtons();
         if (canvas != null) {
+            canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
             canvas.clearSelection();
             canvas.invalidate();
         }
         if (status != null) {
             status.animate().cancel();
             status.setAlpha(0.62f);
-            status.setText(message);
+            int detached = graph.unreachableNodeIds().size();
+            status.setText(message + (detached > 0
+                    ? " · هشدار: " + detached + " بلوک جدا" : ""));
             status.animate().alpha(1f).setDuration(180)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
@@ -2872,7 +2888,7 @@ public final class MainActivity extends Activity {
 
             Intent intent = new Intent(this, TestLabActivity.class);
             intent.putExtra(TestLabActivity.EXTRA_NXB_PATH, snapshotFile.getAbsolutePath());
-            startActivity(intent);
+            startActivityForResult(intent, OPEN_TEST_LAB);
         } catch (Exception error) {
             if (snapshotFile != null) {
                 //noinspection ResultOfMethodCallIgnored
@@ -2899,6 +2915,14 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null) return;
+        if (requestCode == OPEN_TEST_LAB) {
+            String nodeId = data.getStringExtra(TestLabActivity.EXTRA_TRACE_NODE_ID);
+            if (nodeId != null && canvas != null) {
+                canvas.focusNode(nodeId);
+                status.setText("بلوک مربوط به مرحلهٔ انتخاب‌شده در Trace مشخص شد.");
+            }
+            return;
+        }
         if (requestCode == IMPORT_PROJECT_FILES) {
             int imported = 0;
             ClipData clip = data.getClipData();
