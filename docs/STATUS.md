@@ -1,6 +1,6 @@
 # Current Status
 
-Updated: 2026-12-08
+Updated: 2026-12-12
 
 ## Implemented
 
@@ -44,6 +44,15 @@ Updated: 2026-12-08
 - Polling supports per-bot sequential processing, dynamic register/unregister and persistent offsets/deduplication.
 - Each active customer bot is routed to its own API client and Engine; own messages are ignored.
 
+
+### Button & Event System (2026-12-12)
+- The Android keypad editor persists a stable Button ID independently from its visible label and validates required IDs, identifier syntax, alignment and duplicates.
+- Android emits engine contract version 5; NXB contract v5 preserves the keypad `button_ids` configuration.
+- Engine validation checks one ID per button, identifier syntax, length and per-keypad uniqueness.
+- `RubikaTextSender` transmits the configured ID in each Rubika Chat Keypad button's `id` field; legacy graphs retain deterministic fallback IDs.
+- `ActiveBotRuntime` reads callback IDs from `NewMessage.new_message.aux_data.button_id` and forwards the value into the engine's built-in `button_id` variable.
+- Offline end-to-end callback-to-condition routing is verified in CI. A real Rubika button press and physical Android UI QA remain pending.
+
 ### NEXORA package integration
 - Added NXB1 binary package decoder with strict header/schema/size checks and SHA-256 verification.
 - Package graphs are validated against the existing allow-listed engine registry and graph validator.
@@ -60,19 +69,19 @@ Updated: 2026-12-08
 
 ## Verification
 
-- Full automated suite: **81 tests passed, 0 failed** after the NXB publication/rollback changes.
-- compileall -q src scripts tests: passed.
+- Full automated suite: **142 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes the Button ID round-trip and NXB contract-v5 tests.
+- compileall -q src tests scripts: passed in GitHub Actions.
 - Tests cover connection/credential safety, management, graph builder flows, graph repository/versioning, conversation state isolation, engine branching/timeouts/cancellation, validation, polling and API error sanitization.
 - Live getMe has previously been verified for the central bot.
 - Migrations through 009 are applied; the NXB provenance table is present and the live database passes SQLite integrity and foreign-key checks. The existing bot and its published/draft versions were preserved.
 - The central polling process was restarted with the latest code and its single process chain was verified.
 - The latest graph-builder changes are automated-test verified; manual visual acceptance in the Rubika chat remains outstanding.
-- A customer bot has not yet been activated and tested end-to-end with a real user-owned token.
+- Button ID callback-to-condition routing passes the offline ActiveBotRuntime integration test. A customer bot has not yet been activated and tested end-to-end with a real user-owned token.
 
 ## Known limitations / next work
 
 - Visual graph editing is provided by NEXORA; the central bot is management and file intake only.
-- No wait-for-reply/resume node, user-bot keypads, media/files, scheduled triggers, bounded loops, reusable subflows or template marketplace yet.
+- No wait-for-reply/resume node, scheduled triggers, reusable subflows or template marketplace yet; media/file blocks are under continued verification.
 - Template button currently explains that the template library is not connected.
 - Token handoff is local Windows DPAPI only and not end-user self-service.
 - Inline Keypad requires the separate HTTPS Webhook receiver.
