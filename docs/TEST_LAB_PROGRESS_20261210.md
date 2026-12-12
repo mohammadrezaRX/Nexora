@@ -88,8 +88,8 @@ Latest Engine workflow:
 
 ## Not yet verified — do not treat as complete
 
-1. **Android APK build:** the Test Lab Activity and Manifest changes have not yet been compiled by the APK workflow after these latest edits.
-2. **Physical Android QA:** no installation, touch/layout check or physical-device visual acceptance has been performed.
+1. **Android APK build:** the latest Android source, including the Test Lab variable inspector and Trace-to-Canvas return path, built successfully in APK workflow run 48986938462. The Debug APK artifact is available in that run.
+2. **Physical Android QA:** installation, touch/layout checks and physical-device visual acceptance have not yet been performed.
 3. **Local/LAN phone-to-PC acceptance:** the local bridge is CI-tested, but an actual phone-to-PC connection has not yet been tried.
 4. **Files and media:** preview file storage and image/audio/document attachment simulation are not implemented.
 5. **Execution Trace integration:** trace is displayed in the chat panel, but tapping a trace row does not yet highlight its node in \`GraphCanvasView\`.
