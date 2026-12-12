@@ -1,6 +1,6 @@
 # NEXORA Development Status
 
-Updated: 2026-12-08 20:40
+Updated: 2026-12-12
 
 ## Current Android editor milestone
 
@@ -13,19 +13,19 @@ Updated: 2026-12-08 20:40
 - The keypad palette now contains “نمایش صفحه‌کلید” and “حذف صفحه‌کلید”. The first configures a Rubika reply keyboard with 1–8 rows, up to 4 buttons per row and 20 buttons total.
 - Settings now include a reusable human-support operator destination (chat ID and authorized sender ID). The handoff block uses those saved values as defaults; they remain editable per block.
 - Existing condition groups, ticket support, input capture, node editing and graph routing remain available.
-- NEXORA now emits engineContractVersion 4 and still opens project files targeting contracts 2 and 3.
+- NEXORA now emits engineContractVersion 6 and opens compatible project contracts 2 through 6.
 
 ## Build and verification
 
 - Debug APK: D:\NEXORA\build\NEXORA-debug.apk
-- Latest APK size: 82,997 bytes.
+- Latest verified APK size: 1,365,918 bytes (GitHub Actions build, 2026-12-12).
 - Package ID: com.azrael.nexora; version 0.1.0.
 - minSdk 23, targetSdk 36, compileSdk 36.
 - APK signature verified with v1, v2 and v3 schemes.
 - Android Java compilation and resource packaging succeeded.
 - Rubika Bot Builder source compileall succeeded.
 - Engine/runtime/import/API test suite: 97 passed, 0 failed; Python compileall succeeded.
-- ADB currently reports no connected Android device, so installation and on-device visual QA are pending. Final APK SHA-256: 7136866F4980C681A069A12A9D534145D5265D9D4058C2F4F3AF2ECEA11787A4.
+- The GitHub Actions Debug build is successful, but no physical Android installation, touch test or device QA has yet been recorded. The current build artifact is attached to workflow run 48986528165.
 
 ## Engine integration
 
@@ -44,3 +44,22 @@ Updated: 2026-12-08 20:40
 - Project library/list and autosave.
 - Advanced graph editing beyond the current condition-group and linear-action operations, such as arbitrary multi-way routing and reusable subflows.
 - Release signing and store packaging.
+
+## Editor stability and authoring update (2026-12-12)
+
+- Repeat and While blocks now have edit forms; iteration counts and While variable/operator/value/safety limit can be changed after insertion.
+- Added the numeric variable-operation block: set, increment, decrement, add, subtract, multiply and divide. It targets an existing number variable and retains its temporary, conversation, user or bot scope.
+- The APK graph contract is version 6; older project contracts 2–5 remain accepted. NXB v6 is compatible with the Engine branch's version-6 decoder.
+- Detached nodes are identified from entry-node reachability, highlighted on Canvas and included in a status warning. These nodes are not included in executable package output.
+- Test Lab shows scoped variable snapshots. Each trace row has a «روی گراف» action that returns to the editor and focuses the corresponding node.
+- Added Undo/Redo history (up to 50 graph snapshots), automatic draft recovery, and a local Projects manager with list/save/open/rename/delete.
+- The node Edit/Delete menu now uses Nexora-styled action rows rather than the basic Android item list.
+- Added .github/workflows/build-apk.yml to build and verify the Debug APK on Windows.
+
+### Latest verification
+
+- Engine branch: 155 automated tests passed, including nested Repeat, While with a mutable Counter, arithmetic operations, persisted conversation values and division-by-zero handling.
+- APK branch: workflow run [48986528165](https://github.com/mohammadrezaRX/Nexora/actions/runs/48986528165) succeeded on commit 39bc18a1f1a09a128c16f43abb68c81b48870d28.
+- Android resource compilation, Java compilation, DEX conversion, APK packaging, zipalign and signing succeeded. APK signature verification passed for v1, v2 and v3.
+- Artifact: NEXORA-debug-apk, APK size 1,365,918 bytes. Physical-device installation and manual UI/gesture QA remain outstanding.
+
