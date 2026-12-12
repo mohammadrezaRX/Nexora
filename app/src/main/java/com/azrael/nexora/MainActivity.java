@@ -1610,6 +1610,8 @@ public final class MainActivity extends Activity {
     private void addRepeat() {
         LinearLayout fields = formContainer();
         EditText count = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)", "3");
+        fields.addView(text("برای تکرار واقعی، خروجی آخر مسیر body را به ورودی همین حلقه وصل کن؛ در غیر این صورت مسیر فقط یک‌بار اجرا می‌شود.",
+                10, colorMuted(), false));
         showFormDialog("تکرار محدود", fields, () -> {
             int iterations = Integer.parseInt(count.getText().toString().trim());
             if (iterations < 1 || iterations > 100)
@@ -1629,6 +1631,8 @@ public final class MainActivity extends Activity {
         fields.addView(operator, spinnerParams());
         EditText value = addField(fields, "مقدار مقایسه", "");
         EditText limit = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
+        fields.addView(text("خروجی آخر مسیر body باید به ورودی While برگردد. شرط در هر بار ورود دوباره بررسی می‌شود.",
+                10, colorMuted(), false));
         showFormDialog("حلقه While", fields, () -> {
             int maximum = Integer.parseInt(limit.getText().toString().trim());
             if (maximum < 1 || maximum > 100)
@@ -2232,6 +2236,8 @@ public final class MainActivity extends Activity {
         } else if ("flow.repeat".equals(node.kind)) {
             EditText iterations = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
+            fields.addView(text("خروجی آخر مسیر body را به ورودی Repeat وصل کن تا حلقه تکرار شود.",
+                    10, colorMuted(), false));
             showFormDialog("ویرایش حلقه Repeat", fields, () -> {
                 int count = Integer.parseInt(iterations.getText().toString().trim());
                 if (count < 1 || count > 100)
@@ -2259,6 +2265,8 @@ public final class MainActivity extends Activity {
             addVariableInsertionRow(fields, value);
             EditText maximum = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("max_iterations", 20)));
+            fields.addView(text("خروجی آخر مسیر body باید به ورودی While برگردد؛ مسیر بدون بازگشت فقط یک‌بار اجرا می‌شود.",
+                    10, colorMuted(), false));
             showFormDialog("ویرایش حلقه While", fields, () -> {
                 int limit = Integer.parseInt(maximum.getText().toString().trim());
                 if (limit < 1 || limit > 100)
