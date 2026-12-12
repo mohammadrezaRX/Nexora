@@ -11,6 +11,11 @@ import argparse
 import os
 import secrets
 import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.engine.test_lab_bridge import PreviewBridgeServer
 
@@ -48,10 +53,7 @@ def main() -> int:
 
     server.start()
     host, port = server.address
-    if host in {"0.0.0.0", "::"}:
-        display_host = "0.0.0.0 (all IPv4 interfaces)"
-    else:
-        display_host = host
+    display_host = host
 
     print("NEXORA Test Lab Preview is running.")
     print(f"Bind address: {display_host}:{port}")
@@ -64,8 +66,8 @@ def main() -> int:
     else:
         print("Bearer token: loaded from NEXORA_TESTLAB_TOKEN (value not displayed).")
     if args.allow_lan:
-        print("WARNING: LAN access is enabled. Use only a trusted private network.")
-        print("The bridge uses HTTP; do not expose this port to the public Internet.")
+        print("LAN access is enabled on the selected private IPv4 interface.")
+        print("Use only a trusted private network; never forward this port to the public Internet.")
     else:
         print("Network access is restricted to this device (loopback only).")
     print("Press Ctrl+C to stop the service.")
