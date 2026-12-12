@@ -1002,9 +1002,12 @@ public final class MainActivity extends Activity {
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
+        ScrollView menuScroll = new ScrollView(this);
+        menuScroll.setFillViewport(false);
+        menuScroll.addView(rows);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(label(node.kind))
-                .setView(rows)
+                .setView(menuScroll)
                 .setNegativeButton("انصراف", null)
                 .create();
         addNodeMenuOption(rows, "↧", "درج بلوک قبل از این",
