@@ -28,6 +28,9 @@ public final class GraphCanvasView extends View {
     public interface SelectionListener { void onSelected(GraphDocument.Node node); }
     public interface ConnectionListener { void onConnectionResult(boolean success, String message); }
     public interface OutputSelectionListener { void onOutputSelected(GraphDocument.Node node, String output); }
+    public interface EdgeSelectionListener {
+        void onEdgeSelected(GraphDocument.Node source, String output, GraphDocument.Node target);
+    }
     public interface NodeActionListener { void onNodeAction(GraphDocument.Node node); }
     public interface GraphChangedListener { void onGraphChanged(); }
 
@@ -51,6 +54,7 @@ public final class GraphCanvasView extends View {
     private SelectionListener selectionListener;
     private ConnectionListener connectionListener;
     private OutputSelectionListener outputSelectionListener;
+    private EdgeSelectionListener edgeSelectionListener;
     private NodeActionListener nodeActionListener;
     private GraphChangedListener graphChangedListener;
     private Set<String> unreachableNodeIds = new HashSet<>();
@@ -67,6 +71,10 @@ public final class GraphCanvasView extends View {
     private boolean multiTouch;
     private String connectingFrom;
     private String connectingOutput;
+    private GraphDocument.Edge pendingEdgeSelection;
+    private String selectedEdgeFrom;
+    private String selectedEdgeOutput;
+    private String selectedEdgeTo;
     private float pointerX;
     private float pointerY;
     private long lastTapTime;
@@ -120,6 +128,8 @@ public final class GraphCanvasView extends View {
         selected = null;
         connectingFrom = null;
         connectingOutput = null;
+        pendingEdgeSelection = null;
+        clearSelectedEdge();
         draggingNode = false;
         panning = false;
         invalidate();
@@ -128,6 +138,7 @@ public final class GraphCanvasView extends View {
     public void setSelectionListener(SelectionListener value) { selectionListener = value; }
     public void setConnectionListener(ConnectionListener value) { connectionListener = value; }
     public void setOutputSelectionListener(OutputSelectionListener value) { outputSelectionListener = value; }
+    public void setEdgeSelectionListener(EdgeSelectionListener value) { edgeSelectionListener = value; }
     public void setNodeActionListener(NodeActionListener value) { nodeActionListener = value; }
     public void setGraphChangedListener(GraphChangedListener value) { graphChangedListener = value; }
     public void setUnreachableNodeIds(Set<String> values) {
@@ -146,7 +157,16 @@ public final class GraphCanvasView extends View {
     public GraphDocument.Node getSelected() { return selected; }
 
     public void clearSelection() {
+        pendingEdgeSelection = null;
+        clearSelectedEdge();
         setSelectedNode(null);
+    }
+
+    private void clearSelectedEdge() {
+        selectedEdgeFrom = null;
+        selectedEdgeOutput = null;
+        selectedEdgeTo = null;
+        invalidate();
     }
 
     private void setSelectedNode(GraphDocument.Node node) {
@@ -403,9 +423,17 @@ public final class GraphCanvasView extends View {
                 positive = ("true".equals(edge.output) != inverted);
             int edgeColor = positive ? 0xFF48E7D2
                     : (negative ? 0xFFFF7FAD : (darkMode ? 0xFF63CFFF : 0xFF4F86A5));
+            boolean selectedEdge = edge.from.equals(selectedEdgeFrom)
+                    && edge.output.equals(selectedEdgeOutput)
+                    && edge.to.equals(selectedEdgeTo);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
+            if (selectedEdge) {
+                paint.setColor(darkMode ? 0xCC63E7FF : 0xBB167FA8);
+                paint.setStrokeWidth(15f);
+                canvas.drawPath(path, paint);
+            }
             paint.setColor((edgeColor & 0x00FFFFFF) | (darkMode ? 0x33000000 : 0x22000000));
             paint.setStrokeWidth(8.5f);
             canvas.drawPath(path, paint);
@@ -868,6 +896,66 @@ public final class GraphCanvasView extends View {
         return null;
     }
 
+    private GraphDocument.Edge hitEdge(float x, float y) {
+        GraphDocument.Edge best = null;
+        float bestDistance = Float.MAX_VALUE;
+        float tolerance = 16f / Math.max(0.38f, zoom);
+
+        for (int i = graph.edges.size() - 1; i >= 0; i--) {
+            GraphDocument.Edge edge = graph.edges.get(i);
+            GraphDocument.Node from = graph.findNode(edge.from);
+            GraphDocument.Node to = graph.findNode(edge.to);
+            if (from == null || to == null) continue;
+
+            float x0 = outputX(from, edge.output);
+            float y0 = from.y + NODE_H;
+            float x3 = to.x + NODE_W / 2f;
+            float y3 = to.y;
+            float curve = Math.max(46f, Math.abs(y3 - y0) * 0.48f);
+            float x1 = x0;
+            float y1 = y0 + curve;
+            float x2 = x3;
+            float y2 = y3 - curve;
+
+            float previousX = x0;
+            float previousY = y0;
+            for (int sample = 1; sample <= 24; sample++) {
+                float t = sample / 24f;
+                float inverse = 1f - t;
+                float currentX = inverse * inverse * inverse * x0
+                        + 3f * inverse * inverse * t * x1
+                        + 3f * inverse * t * t * x2
+                        + t * t * t * x3;
+                float currentY = inverse * inverse * inverse * y0
+                        + 3f * inverse * inverse * t * y1
+                        + 3f * inverse * t * t * y2
+                        + t * t * t * y3;
+                float distance = distanceToSegment(
+                        x, y, previousX, previousY, currentX, currentY);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = edge;
+                }
+                previousX = currentX;
+                previousY = currentY;
+            }
+        }
+        return bestDistance <= tolerance ? best : null;
+    }
+
+    private float distanceToSegment(float px, float py,
+                                    float ax, float ay, float bx, float by) {
+        float dx = bx - ax;
+        float dy = by - ay;
+        float lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= 0.0001f) return (float) Math.hypot(px - ax, py - ay);
+        float t = ((px - ax) * dx + (py - ay) * dy) / lengthSquared;
+        t = Math.max(0f, Math.min(1f, t));
+        float nearestX = ax + t * dx;
+        float nearestY = ay + t * dy;
+        return (float) Math.hypot(px - nearestX, py - nearestY);
+    }
+
     private boolean isDoubleTap(GraphDocument.Node node, float x, float y) {
         long now = System.currentTimeMillis();
         boolean doubleTap = node != null && node.id.equals(lastTapNodeId)
@@ -889,6 +977,8 @@ public final class GraphCanvasView extends View {
             draggingNode = false;
             panning = false;
             connectingFrom = null;
+            pendingEdgeSelection = null;
+            clearSelectedEdge();
             moved = true;
             return true;
         }
@@ -919,6 +1009,8 @@ public final class GraphCanvasView extends View {
                 String[] output = new String[1];
                 GraphDocument.Node source = hitOutput(x, y, output);
                 if (source != null) {
+                    pendingEdgeSelection = null;
+                    clearSelectedEdge();
                     connectingFrom = source.id;
                     connectingOutput = output[0];
                     pointerX = event.getX();
@@ -927,12 +1019,25 @@ public final class GraphCanvasView extends View {
                     draggingNode = false;
                     panning = false;
                 } else {
-                    setSelectedNode(hitNode(x, y));
-                    draggingNode = selected != null;
-                    panning = selected == null;
-                    if (draggingNode) {
-                        nodeStartX = selected.x;
-                        nodeStartY = selected.y;
+                    GraphDocument.Edge edge = hitEdge(x, y);
+                    if (edge != null) {
+                        pendingEdgeSelection = edge;
+                        selectedEdgeFrom = edge.from;
+                        selectedEdgeOutput = edge.output;
+                        selectedEdgeTo = edge.to;
+                        setSelectedNode(null);
+                        draggingNode = false;
+                        panning = true;
+                    } else {
+                        pendingEdgeSelection = null;
+                        clearSelectedEdge();
+                        setSelectedNode(hitNode(x, y));
+                        draggingNode = selected != null;
+                        panning = selected == null;
+                        if (draggingNode) {
+                            nodeStartX = selected.x;
+                            nodeStartY = selected.y;
+                        }
                     }
                 }
                 invalidate();
@@ -941,7 +1046,13 @@ public final class GraphCanvasView extends View {
             case MotionEvent.ACTION_MOVE: {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                if (Math.hypot(dx, dy) > dp(5)) moved = true;
+                if (Math.hypot(dx, dy) > dp(5)) {
+                    moved = true;
+                    if (pendingEdgeSelection != null) {
+                        pendingEdgeSelection = null;
+                        clearSelectedEdge();
+                    }
+                }
                 if (connectingFrom != null) {
                     pointerX = event.getX();
                     pointerY = event.getY();
@@ -986,11 +1097,19 @@ public final class GraphCanvasView extends View {
                     }
                     connectingFrom = null;
                     connectingOutput = null;
+                } else if (pendingEdgeSelection != null && !moved) {
+                    GraphDocument.Edge edge = pendingEdgeSelection;
+                    GraphDocument.Node source = graph.findNode(edge.from);
+                    GraphDocument.Node target = graph.findNode(edge.to);
+                    if (source != null && target != null && edgeSelectionListener != null) {
+                        edgeSelectionListener.onEdgeSelected(source, edge.output, target);
+                    }
                 } else if (selected != null && !moved) {
                     if (selectionListener != null) selectionListener.onSelected(selected);
                     if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
                         nodeActionListener.onNodeAction(selected);
                 }
+                pendingEdgeSelection = null;
                 draggingNode = false;
                 panning = false;
                 if (nodePositionChanged && graphChangedListener != null)
@@ -1001,6 +1120,8 @@ public final class GraphCanvasView extends View {
             }
             case MotionEvent.ACTION_CANCEL:
                 connectingFrom = null;
+                pendingEdgeSelection = null;
+                clearSelectedEdge();
                 draggingNode = false;
                 panning = false;
                 invalidate();
