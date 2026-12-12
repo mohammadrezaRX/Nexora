@@ -465,14 +465,8 @@ public final class MainActivity extends Activity {
         addDrawerItem(items, "بررسی یک شرط", "مثلاً برابر بودن یا شامل شدن یک واژه.",
                 () -> addCondition());
         addDrawerSection(items, "اطلاعات و حافظه");
-        addDrawerItem(items, "ذخیره یک مقدار", "تعریف متغیر و مقداردهی اولیه یا مجدد آن.",
-                () -> addVariable());
-        addDrawerItem(items, "عملیات متغیر", "افزایش، کاهش و محاسبه روی متغیر عددی.",
-                () -> addVariableOperation());
-        addDrawerItem(items, "نگهداری در حافظه", "اطلاعات را برای پیام‌های بعدی نگه می‌دارد.",
-                () -> addConversation());
-        addDrawerItem(items, "پاک کردن از حافظه", "یک مقدار ذخیره‌شده را پاک می‌کند.",
-                () -> addConversationDelete());
+        addDrawerItem(items, "متغیر", "تعریف، محاسبه، نگهداری یا حذف یک مقدار در یک ابزار واحد.",
+                () -> addUnifiedVariable());
         // data.record در سطح سازندهٔ جدید ارائه نمی‌شود؛ سازگاری runtime قدیمی حفظ شده است.
         addDrawerSection(items, "فایل‌ها");
         addDrawerItem(items, "مدیریت فایل‌های پروژه", "افزودن، مشاهده و حذف فایل‌های همراه پروژه.",
@@ -1300,102 +1294,140 @@ public final class MainActivity extends Activity {
         config.put("editor_negate", form.negate.isChecked());
         return config;
     }
-    private void addVariable() {
-        LinearLayout fields = formContainer();
-        EditText name = addField(fields, "نام متغیر؛ مثال: login", "");
-        EditText value = addField(fields, "مقدار اولیه یا مقدار جدید", "false");
-        Spinner type = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
-        fields.addView(text("نوع مقدار", 11, colorMuted(), true));
-        fields.addView(type, spinnerParams());
-        Spinner scope = spinner(new String[] {"فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"});
-        fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        Spinner operation = spinner(new String[] {
-                "تنظیم یا تغییر مقدار",
-                "فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن"
-        });
-        fields.addView(text("رفتار مقداردهی", 11, colorMuted(), true));
-        fields.addView(operation, spinnerParams());
-        addVariableInsertionRow(fields, value);
-        showFormDialog("تعریف یا مقداردهی متغیر", fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("name", name.getText().toString().trim());
-            config.put("value", value.getText().toString());
-            config.put("value_type", new String[] {"text", "number", "boolean"}[
-                    Math.max(0, Math.min(type.getSelectedItemPosition(), 2))]);
-            config.put("scope", new String[] {"temporary", "conversation", "user", "bot"}[
-                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 3))]);
-            config.put("only_if_unset", operation.getSelectedItemPosition() == 1);
-            addAction("data.set_variable", config, "متغیر اضافه شد.");
-        });
-    }
 
-    private void addVariableOperation() {
+    private void addUnifiedVariable() {
         LinearLayout fields = formContainer();
-        VariablePicker target = addVariablePicker(fields, "متغیر عددی مقصد", "");
-        Spinner operation = spinner(new String[] {
-                "تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق", "ضرب", "تقسیم"
-        });
-        String[] operationCodes = {"set", "increment", "decrement", "add", "subtract", "multiply", "divide"};
+        String[] operationLabels = {
+                "تعریف یا تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق",
+                "ضرب", "تقسیم", "حذف متغیر"
+        };
+        String[] operationCodes = {
+                "set", "increment", "decrement", "add", "subtract",
+                "multiply", "divide", "delete"
+        };
+        String[] scopeLabels = {
+                "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
+        };
+        String[] scopeCodes = {"temporary", "conversation", "user", "bot"};
+        String[] typeLabels = {"متن", "عدد", "درست / نادرست"};
+        String[] typeCodes = {"text", "number", "boolean"};
+
+        fields.addView(text("همهٔ کارهای مربوط به یک متغیر از همین بلوک مدیریت می‌شوند.", 11, colorMuted(), false));
+        EditText name = addField(fields, "نام متغیر؛ مثال: counter", "");
+        Spinner operation = spinner(operationLabels);
         fields.addView(text("عملیات", 11, colorMuted(), true));
         fields.addView(operation, spinnerParams());
-        EditText value = addField(fields, "مقدار یا گام عددی", "1");
-        addVariableInsertionRow(fields, value);
-        Spinner scope = spinner(new String[] {
-                "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
-        });
-        fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        fields.addView(text("این بلوک فقط روی متغیر عددیِ از قبل تعریف‌شده کار می‌کند. برای ساخت متغیر از «ذخیره یک مقدار» استفاده کن.",
-                10, colorMuted(), false));
-        showFormDialog("عملیات متغیر", fields, () -> {
-            String name = selectedVariable(target);
-            if (name == null || name.trim().isEmpty())
-                throw new IllegalArgumentException("ابتدا متغیر مقصد را انتخاب کن.");
-            String inferredScope = name.startsWith("user.") ? "user"
-                    : (name.startsWith("bot.") ? "bot"
-                    : new String[] {"temporary", "conversation", "user", "bot"}[
-                        Math.max(0, Math.min(scope.getSelectedItemPosition(), 3))]);
-            JSONObject config = new JSONObject();
-            config.put("name", name);
-            config.put("operation", operationCodes[Math.max(0,
-                    Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
-            config.put("value", value.getText().toString().trim());
-            config.put("scope", inferredScope);
-            addAction("data.modify_variable", config, "عملیات متغیر اضافه شد.");
-        });
-    }
 
-    private void addConversation() {
-        LinearLayout fields = formContainer();
-        EditText key = addField(fields, "نام حافظه (با حروف لاتین)", "");
-        EditText value = addField(fields, "مقداری که نگهداری می‌شود", "\u0633\u0644\u0627\u0645");
+        Spinner scope = spinner(scopeLabels);
+        fields.addView(text("محدوده نگهداری", 11, colorMuted(), true));
+        fields.addView(scope, spinnerParams());
+
+        Spinner type = spinner(typeLabels);
+        fields.addView(text("نوع مقدار", 11, colorMuted(), true));
+        fields.addView(type, spinnerParams());
+
+        EditText value = addField(fields, "مقدار اولیه یا مقدار عملیات", "");
         addVariableInsertionRow(fields, value);
-        Spinner retention = retentionSpinner(604800);
+
+        Spinner retention = retentionSpinner(-1);
         fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
         fields.addView(retention, spinnerParams());
-        fields.addView(text("«بدون انقضا» مقدار را تا زمان پاک‌کردن دستی نگه می‌دارد.", 10, colorMuted(), false));
-        showFormDialog("نگهداری در حافظه", fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("key", key.getText().toString().trim());
-            config.put("value", value.getText().toString());
-            config.put("ttl_seconds", selectedRetentionSeconds(retention));
-            addAction("data.set_conversation", config, "بلوک نگهداری در حافظه اضافه شد.");
-        });
-    }
+        TextView retentionNote = text(
+                "برای حافظه گفتگو، کاربر یا ربات؛ «بدون انقضا» تا حذف دستی نگه می‌دارد.",
+                10, colorMuted(), false);
+        fields.addView(retentionNote);
 
-    private void addConversationDelete() {
-        LinearLayout fields = formContainer();
-        EditText key = addField(fields, "نام حافظه برای پاک کردن", "");
-        Spinner scope = spinner(new String[] {"حافظه گفتگو", "حافظه کاربر", "حافظه کل ربات"});
-        fields.addView(text("محدوده", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        showFormDialog("پاک کردن از حافظه", fields, () -> {
+        CheckBox onlyIfUnset = new CheckBox(this);
+        onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
+        onlyIfUnset.setTextColor(colorText());
+        onlyIfUnset.setChecked(false);
+        fields.addView(onlyIfUnset);
+
+        Runnable refresh = () -> {
+            int op = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
+            int selectedScope = Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1));
+            boolean defining = op == 0;
+            boolean deleting = op == operationCodes.length - 1;
+            boolean persistent = selectedScope != 0;
+            value.setVisibility(deleting ? View.GONE : View.VISIBLE);
+            type.setVisibility(defining ? View.VISIBLE : View.GONE);
+            onlyIfUnset.setVisibility(defining ? View.VISIBLE : View.GONE);
+            retention.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
+            retentionNote.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
+            if (defining) {
+                value.setHint("مقدار اولیه یا مقدار جدید");
+                if (type.getSelectedItemPosition() == 1) {
+                    value.setInputType(InputType.TYPE_CLASS_NUMBER
+                            | InputType.TYPE_NUMBER_FLAG_SIGNED
+                            | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                } else {
+                    value.setInputType(InputType.TYPE_CLASS_TEXT
+                            | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                }
+            } else if (!deleting) {
+                value.setHint("مقدار یا گام عددی؛ برای افزایش و کاهش معمولاً ۱");
+                value.setInputType(InputType.TYPE_CLASS_NUMBER
+                        | InputType.TYPE_NUMBER_FLAG_SIGNED
+                        | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            }
+            if (!persistent) {
+                retention.setSelection(0);
+            }
+        };
+        AdapterView.OnItemSelectedListener refreshListener = new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                refresh.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        };
+        operation.setOnItemSelectedListener(refreshListener);
+        scope.setOnItemSelectedListener(refreshListener);
+        type.setOnItemSelectedListener(refreshListener);
+        refresh.run();
+
+        showFormDialog("متغیر", fields, () -> {
+            String rawName = name.getText().toString().trim();
+            if (rawName.isEmpty()) throw new IllegalArgumentException("نام متغیر را وارد کن.");
+            int opIndex = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
+            int scopeIndex = Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1));
+            String selectedScope = scopeCodes[scopeIndex];
+            String baseName = rawName;
+            if (rawName.startsWith("user.") || rawName.startsWith("bot.")) {
+                String requestedScope = rawName.startsWith("user.") ? "user" : "bot";
+                if (!requestedScope.equals(selectedScope)) {
+                    throw new IllegalArgumentException("پیشوند نام متغیر با محدوده نگهداری انتخاب‌شده هماهنگ نیست.");
+                }
+                baseName = rawName.substring(rawName.indexOf('.') + 1);
+            }
+            if (!baseName.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                throw new IllegalArgumentException("نام متغیر باید با حرف لاتین یا _ شروع شود.");
+            }
+
             JSONObject config = new JSONObject();
-            config.put("key", key.getText().toString().trim());
-            config.put("scope", new String[] {"conversation", "user", "bot"}[
-                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 2))]);
-            addAction("data.delete_conversation", config, "بلوک پاک کردن حافظه اضافه شد.");
+            String opCode = operationCodes[opIndex];
+            int ttl = selectedScope.equals("temporary") || "delete".equals(opCode)
+                    ? -1 : selectedRetentionSeconds(retention);
+
+            if ("set".equals(opCode)) {
+                config.put("name", baseName);
+                config.put("value", value.getText().toString());
+                config.put("value_type", typeCodes[Math.max(0, Math.min(type.getSelectedItemPosition(), 2))]);
+                config.put("scope", selectedScope);
+                config.put("only_if_unset", onlyIfUnset.isChecked());
+                config.put("ttl_seconds", ttl);
+                addAction("data.set_variable", config, "متغیر اضافه شد.");
+            } else {
+                String qualifiedName = ("user".equals(selectedScope) ? "user."
+                        : ("bot".equals(selectedScope) ? "bot." : "")) + baseName;
+                config.put("name", qualifiedName);
+                config.put("operation", opCode);
+                config.put("value", "delete".equals(opCode) ? "0" : value.getText().toString().trim());
+                config.put("scope", selectedScope);
+                config.put("ttl_seconds", ttl);
+                addAction("data.modify_variable", config,
+                        "delete".equals(opCode) ? "متغیر حذف شد." : "عملیات متغیر اضافه شد.");
+            }
         });
     }
 
@@ -3094,10 +3126,10 @@ public final class MainActivity extends Activity {
             case "file.list": return "فهرست فایل‌ها";
             case "logic.condition": return "بررسی شرط";
             case "message.send_text": return "ارسال پیام";
-            case "data.set_variable": return "ساخت متغیر";
-            case "data.modify_variable": return "عملیات متغیر";
-            case "data.set_conversation": return "نگهداری در حافظه";
-            case "data.delete_conversation": return "پاک کردن حافظه";
+            case "data.set_variable":
+            case "data.modify_variable":
+            case "data.set_conversation":
+            case "data.delete_conversation": return "متغیر";
             case "data.record": return "\u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";
