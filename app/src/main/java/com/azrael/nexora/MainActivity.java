@@ -1039,7 +1039,8 @@ public final class MainActivity extends Activity {
             GraphDocument.Node from = graph.findNode(edge.from);
             GraphDocument.Node to = graph.findNode(edge.to);
             if (from == null || to == null) continue;
-            String connectionTitle = "قطع اتصال " + label(from.kind) + " ← " + label(to.kind);
+            String connectionTitle = "قطع مسیر «" + branchOutputLabel(edge.output) + "» · "
+                    + label(from.kind) + " ← " + label(to.kind);
             addNodeMenuOption(rows, "⌁", connectionTitle,
                     "فقط این اتصال حذف می‌شود و بلوک‌ها باقی می‌مانند.", 0xFFFFB86B,
                     () -> {
