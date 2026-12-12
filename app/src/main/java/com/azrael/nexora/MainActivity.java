@@ -213,7 +213,8 @@ public final class MainActivity extends Activity {
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             graph.setInsertionTarget(node == null ? null : node.id);
-            status.setText("«" + label(node.kind) + "» انتخاب شد؛ بلوک جدید فقط به ادامه همین مسیر اضافه می‌شود.");
+            status.setText("«" + label(node.kind)
+                    + "» انتخاب شد؛ بلوک بعدی بلافاصله پس از این نقطه درج می‌شود. برای شاخه‌ها، خروجی دلخواه را انتخاب کن.");
         });
         canvas.setOutputSelectionListener((node, output) -> {
             try {
@@ -2775,18 +2776,20 @@ public final class MainActivity extends Activity {
     }
 
     private void restoreHistorySnapshot(String snapshot, String message) {
-        boolean previous = preserveHistoryOnRebuild;
-        preserveHistoryOnRebuild = true;
         try {
-            graph = GraphDocument.fromProjectJson(new JSONObject(snapshot));
-            buildScreen();
+            GraphDocument restored = GraphDocument.fromProjectJson(new JSONObject(snapshot));
+            graph = restored;
+            if (canvas != null) {
+                canvas.setGraph(graph);
+                refreshGraphDiagnostics();
+                canvas.invalidate();
+            }
             historySnapshot = captureGraphSnapshot();
             saveAutosave(historySnapshot);
             if (status != null) status.setText(message);
         } catch (Exception error) {
             toast("بازگردانی تغییر انجام نشد: " + error.getMessage());
         } finally {
-            preserveHistoryOnRebuild = previous;
             updateHistoryButtons();
         }
     }

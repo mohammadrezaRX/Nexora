@@ -44,14 +44,35 @@ public final class GraphDocument {
         }
     }
 
+    private static final class InsertionPoint {
+        final String sourceId;
+        final String outputKey;
+        final String previousTargetId;
+        final float x;
+        final float y;
+
+        InsertionPoint(String sourceId, String outputKey, String previousTargetId,
+                       float x, float y) {
+            this.sourceId = sourceId;
+            this.outputKey = outputKey;
+            this.previousTargetId = previousTargetId;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
     private static final class Snapshot {
         final List<Node> nodes;
         final List<Edge> edges;
         final Map<Node, float[]> positions = new HashMap<>();
+        final String insertionTargetId;
+        final String insertionOutputKey;
 
         Snapshot(GraphDocument graph) {
             nodes = new ArrayList<>(graph.nodes);
             edges = new ArrayList<>(graph.edges);
+            insertionTargetId = graph.insertionTargetId;
+            insertionOutputKey = graph.insertionOutputKey;
             for (Node node : graph.nodes) positions.put(node, new float[] {node.x, node.y});
         }
 
@@ -64,6 +85,8 @@ public final class GraphDocument {
                 item.getKey().x = item.getValue()[0];
                 item.getKey().y = item.getValue()[1];
             }
+            graph.insertionTargetId = insertionTargetId;
+            graph.insertionOutputKey = insertionOutputKey;
         }
     }
     public final List<Node> nodes = new ArrayList<>();
@@ -250,27 +273,14 @@ public final class GraphDocument {
                 || "flow.end".equals(kind)) {
             throw new IllegalArgumentException("این نوع بلوک را نمی‌توان به‌صورت عادی اضافه کرد.");
         }
-        List<Node> terminals = terminals();
-        if (terminals.isEmpty()) {
-            float[] position = nextFreePosition();
-            Node detached = addNode(id("node"), kind, copyConfig(config), position[0], position[1]);
-            GraphValidator.validate(this);
-            return detached;
-        }
 
-        Node first = null;
-        for (Node terminal : terminals) {
-            List<Edge> inbound = inboundTo(terminal.id);
-            if (inbound.isEmpty()) continue;
-            Node action = addNode(id("node"), kind, copyConfig(config), terminal.x, terminal.y);
-            if (first == null) first = action;
-            edges.removeAll(inbound);
-            for (Edge edge : inbound) edges.add(new Edge(edge.from, edge.output, action.id));
-            edges.add(new Edge(action.id, "next", terminal.id));
-            terminal.y += 172;
-        }
+        InsertionPoint point = resolveInsertionPoint();
+        Node action = addNode(id("node"), kind, copyConfig(config), point.x, point.y);
+        Node previous = attachAtInsertionPoint(point, action, 174f);
+        connectNextOrEnd(action, previous);
+        setInsertionAfter(action);
         GraphValidator.validate(this);
-        return first;
+        return action;
     }
 
     public Node addBranchAction(String kind, JSONObject config, String[] outputKeys) {
@@ -289,6 +299,7 @@ public final class GraphDocument {
             case "file.exists": expected = new String[] {"exists", "missing"}; break;
             case "file.delete": expected = new String[] {"deleted", "not_found"}; break;
             case "file.list": expected = new String[] {"success", "failed"}; break;
+            case "data.record": expected = new String[] {"success", "not_found"}; break;
             case "support.ticket_lookup": expected = new String[] {"found", "not_found"}; break;
             case "support.ticket_update": expected = new String[] {"updated", "not_found"}; break;
             case "support.handoff": expected = new String[] {"sent", "unconfigured"}; break;
@@ -303,83 +314,79 @@ public final class GraphDocument {
 
         Snapshot snapshot = new Snapshot(this);
         try {
-            List<Node> terminals = terminals();
-            if (terminals.isEmpty()) {
-                float[] position = nextFreePosition();
-                Node detached = addNode(id("branch"), kind, copyConfig(config), position[0], position[1]);
-                GraphValidator.validate(this);
-                return detached;
-            }
-            Node first = null;
-            for (Node terminal : terminals) {
-                List<Edge> inbound = inboundTo(terminal.id);
-                if (inbound.isEmpty()) continue;
-                Node branch = addNode(id("branch"), kind, copyConfig(config), terminal.x, terminal.y);
-                if (first == null) first = branch;
-                edges.removeAll(inbound);
-                nodes.remove(terminal);
-                for (Edge edge : inbound)
-                    edges.add(new Edge(edge.from, edge.output, branch.id));
-                float center = (expected.length - 1) / 2f;
-                for (int i = 0; i < expected.length; i++) {
+            InsertionPoint point = resolveInsertionPoint();
+            Node branch = addNode(id("branch"), kind, copyConfig(config), point.x, point.y);
+            Node previous = attachAtInsertionPoint(point, branch, 174f);
+            String continuation = continuationOutput(kind, expected);
+            float center = (expected.length - 1) / 2f;
+            for (int i = 0; i < expected.length; i++) {
+                String output = expected[i];
+                if (output.equals(continuation) && previous != null) {
+                    edges.add(new Edge(branch.id, output, previous.id));
+                } else {
                     float x = branch.x + (i - center) * 190f;
                     Node end = addNode(id("end_branch"), "flow.end", new JSONObject(),
-                            Math.max(0, x), branch.y + 174f);
-                    edges.add(new Edge(branch.id, expected[i], end.id));
+                            x, branch.y + 174f);
+                    edges.add(new Edge(branch.id, output, end.id));
                 }
             }
+            setInsertionAfter(branch);
             GraphValidator.validate(this);
-            return first;
+            return branch;
         } catch (RuntimeException error) {
             snapshot.restore(this);
             throw error;
         }
     }
 
-    public Node addSingleCondition(JSONObject conditionConfig, String trueText, String falseText) {
-        Snapshot snapshot = new Snapshot(this);
-        try { return addSingleConditionInternal(conditionConfig, trueText, falseText); }
-        catch (RuntimeException error) { snapshot.restore(this); throw error; }
+    private static String continuationOutput(String kind, String[] outputs) {
+        switch (kind) {
+            case "flow.repeat":
+            case "flow.while": return "done";
+            case "input.capture": return "captured";
+            case "flow.once": return "proceed";
+            case "file.receive":
+            case "file.list": return "success";
+            case "file.project":
+            case "file.inspect": return "success";
+            case "file.send": return "sent";
+            case "file.exists": return "exists";
+            case "file.delete": return "deleted";
+            case "data.record": return "success";
+            case "support.ticket_lookup": return "found";
+            case "support.ticket_update": return "updated";
+            case "support.handoff": return "sent";
+            default: return outputs[0];
+        }
     }
 
-    private Node addSingleConditionInternal(JSONObject conditionConfig, String trueText, String falseText) {
-        List<Node> terminals = terminals();
-        if (terminals.isEmpty()) {
-            float[] position = nextFreePosition();
-            Node detached = addNode(id("condition"), "logic.condition",
-                    copyConfig(conditionConfig), position[0], position[1]);
-            GraphValidator.validate(this);
-            return detached;
-        }
-        Node first = null;
-
-        for (Node terminal : terminals) {
-            List<Edge> inbound = inboundTo(terminal.id);
-            if (inbound.isEmpty()) continue;
-
+    public Node addSingleCondition(JSONObject conditionConfig, String trueText, String falseText) {
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            InsertionPoint point = resolveInsertionPoint();
             Node condition = addNode(id("condition"), "logic.condition",
-                    copyConfig(conditionConfig), terminal.x, terminal.y);
+                    copyConfig(conditionConfig), point.x, point.y);
             Node yes = addNode(id("yes"), "message.send_text", messageConfig(trueText),
-                    terminal.x - 164, terminal.y + 174);
+                    point.x - 164f, point.y + 174f);
             Node no = addNode(id("no"), "message.send_text", messageConfig(falseText),
-                    terminal.x + 164, terminal.y + 174);
-            Node yesEnd = addNode(id("end_yes"), "flow.end", new JSONObject(),
-                    yes.x, yes.y + 166);
-            Node noEnd = addNode(id("end_no"), "flow.end", new JSONObject(),
-                    no.x, no.y + 166);
+                    point.x + 164f, point.y + 174f);
+            Node previous = attachAtInsertionPoint(point, condition, 348f);
 
-            edges.removeAll(inbound);
-            nodes.remove(terminal);
-            for (Edge edge : inbound) edges.add(new Edge(edge.from, edge.output, condition.id));
             boolean inverted = conditionConfig.optBoolean("editor_negate", false);
-            edges.add(new Edge(condition.id, inverted ? "false" : "true", yes.id));
-            edges.add(new Edge(condition.id, inverted ? "true" : "false", no.id));
-            edges.add(new Edge(yes.id, "next", yesEnd.id));
-            edges.add(new Edge(no.id, "next", noEnd.id));
-            if (first == null) first = condition;
+            String passOutput = inverted ? "false" : "true";
+            String failOutput = inverted ? "true" : "false";
+            edges.add(new Edge(condition.id, passOutput, yes.id));
+            edges.add(new Edge(condition.id, failOutput, no.id));
+            connectNextOrEnd(yes, previous);
+            connectNextOrEnd(no, null);
+
+            setInsertionAfter(condition);
+            GraphValidator.validate(this);
+            return condition;
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
         }
-        GraphValidator.validate(this);
-        return first;
     }
 
     public Node addCondition() {
@@ -389,13 +396,13 @@ public final class GraphDocument {
     }
 
     private JSONObject conditionConfig(String variable, String operator, String value) {
-        JSONObject config = new JSONObject();
+        JSONObject condition = new JSONObject();
         try {
-            config.put("variable", variable);
-            config.put("operator", operator);
-            config.put("value", value);
+            condition.put("variable", variable);
+            condition.put("operator", operator);
+            condition.put("value", value);
         } catch (Exception ignored) { }
-        return config;
+        return condition;
     }
 
     public Node addConditionGroup(String mode, JSONObject firstConfig, JSONObject secondConfig,
@@ -409,62 +416,30 @@ public final class GraphDocument {
     public Node addConditionGroup(String mode, List<JSONObject> conditions,
                                   String trueText, String falseText) {
         Snapshot snapshot = new Snapshot(this);
-        try { return addConditionGroupInternal(mode, conditions, trueText, falseText); }
-        catch (RuntimeException error) { snapshot.restore(this); throw error; }
-    }
-
-    private Node addConditionGroupInternal(String mode, List<JSONObject> conditions,
-                                           String trueText, String falseText) {
-        if (!"AND".equals(mode) && !"OR".equals(mode))
-            throw new IllegalArgumentException("\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u06af\u0631\u0648\u0647 \u0634\u0631\u0637 \u0645\u0639\u062a\u0628\u0631 \u0646\u06cc\u0633\u062a.");
-        if (conditions == null || conditions.size() < 2 || conditions.size() > 8)
-            throw new IllegalArgumentException("\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u06af\u0631\u0648\u0647 \u0634\u0631\u0637 \u0645\u0639\u062a\u0628\u0631 \u0646\u06cc\u0633\u062a.");
-
-        for (JSONObject condition : conditions) {
-            if (condition == null)
-                throw new IllegalArgumentException("\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u06af\u0631\u0648\u0647 \u0634\u0631\u0637 \u0645\u0639\u062a\u0628\u0631 \u0646\u06cc\u0633\u062a.");
-        }
-
-        List<Node> terminals = terminals();
-        if (terminals.isEmpty()) {
-            float[] position = nextFreePosition();
-            Node firstDetached = null;
-            for (int i = 0; i < conditions.size(); i++) {
-                Node condition = addNode(id("condition"), "logic.condition",
-                        copyConfig(conditions.get(i)), position[0], position[1] + i * 166f);
-                if (firstDetached == null) firstDetached = condition;
+        try {
+            if (!"AND".equals(mode) && !"OR".equals(mode))
+                throw new IllegalArgumentException("تنظیمات گروه شرط معتبر نیست.");
+            if (conditions == null || conditions.size() < 2 || conditions.size() > 8)
+                throw new IllegalArgumentException("تنظیمات گروه شرط معتبر نیست.");
+            for (JSONObject condition : conditions) {
+                if (condition == null)
+                    throw new IllegalArgumentException("تنظیمات گروه شرط معتبر نیست.");
             }
-            GraphValidator.validate(this);
-            return firstDetached;
-        }
-        Node first = null;
 
-        for (Node terminal : terminals) {
-            List<Edge> inbound = inboundTo(terminal.id);
-            if (inbound.isEmpty()) continue;
-
+            InsertionPoint point = resolveInsertionPoint();
             List<Node> conditionNodes = new ArrayList<>();
             for (int i = 0; i < conditions.size(); i++) {
-                Node condition = addNode(id("condition"), "logic.condition",
-                        copyConfig(conditions.get(i)), terminal.x,
-                        terminal.y + i * 166f);
-                conditionNodes.add(condition);
+                conditionNodes.add(addNode(id("condition"), "logic.condition",
+                        copyConfig(conditions.get(i)), point.x, point.y + i * 166f));
             }
 
-            float branchY = terminal.y + conditions.size() * 166f + 22f;
+            float branchY = point.y + conditions.size() * 166f + 22f;
             Node yes = addNode(id("yes"), "message.send_text", messageConfig(trueText),
-                    terminal.x - 164, branchY);
+                    point.x - 164f, branchY);
             Node no = addNode(id("no"), "message.send_text", messageConfig(falseText),
-                    terminal.x + 164, branchY);
-            Node yesEnd = addNode(id("end_yes"), "flow.end", new JSONObject(),
-                    yes.x, yes.y + 166);
-            Node noEnd = addNode(id("end_no"), "flow.end", new JSONObject(),
-                    no.x, no.y + 166);
-
-            edges.removeAll(inbound);
-            nodes.remove(terminal);
-            for (Edge edge : inbound)
-                edges.add(new Edge(edge.from, edge.output, conditionNodes.get(0).id));
+                    point.x + 164f, branchY);
+            float downstreamShift = branchY + 172f - point.y;
+            Node previous = attachAtInsertionPoint(point, conditionNodes.get(0), downstreamShift);
 
             for (int i = 0; i < conditionNodes.size(); i++) {
                 Node condition = conditionNodes.get(i);
@@ -484,12 +459,15 @@ public final class GraphDocument {
                 }
             }
 
-            edges.add(new Edge(yes.id, "next", yesEnd.id));
-            edges.add(new Edge(no.id, "next", noEnd.id));
-            if (first == null) first = conditionNodes.get(0);
+            connectNextOrEnd(yes, previous);
+            connectNextOrEnd(no, null);
+            setInsertionAfter(conditionNodes.get(0));
+            GraphValidator.validate(this);
+            return conditionNodes.get(0);
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
         }
-        GraphValidator.validate(this);
-        return first;
     }
 
     private List<Edge> inboundTo(String nodeId) {
@@ -671,74 +649,135 @@ public final class GraphDocument {
         return unreachable;
     }
 
-    private List<Node> terminals() {
-        List<Node> result = new ArrayList<>();
-        if (insertionTargetId == null) return result;
-
-        Node current = findNode(insertionTargetId);
-        if (current == null) {
+    private InsertionPoint resolveInsertionPoint() {
+        Node selected = insertionTargetId == null ? null : findNode(insertionTargetId);
+        if (insertionTargetId != null && selected == null) {
             insertionTargetId = null;
             insertionOutputKey = null;
-            return result;
         }
 
-        if (insertionOutputKey != null) {
-            if (!supportsOutput(current.kind, insertionOutputKey))
-                throw new IllegalStateException("خروجی انتخاب‌شده دیگر معتبر نیست.");
-            Edge selectedEdge = null;
-            for (Edge edge : edges) {
-                if (edge.from.equals(current.id) && edge.output.equals(insertionOutputKey)) {
-                    selectedEdge = edge;
-                    break;
+        if (selected == null) {
+            Set<String> reachable = reachableNodeIds();
+            InsertionPoint candidate = null;
+            for (Node node : nodes) {
+                if (!"flow.end".equals(node.kind) || !reachable.contains(node.id)) continue;
+                List<Edge> incoming = inboundTo(node.id);
+                if (incoming.isEmpty()) continue;
+                if (incoming.size() != 1) {
+                    throw new IllegalStateException("برای افزودن بلوک، یک خروجی مشخص از گراف را انتخاب کن.");
                 }
+                if (candidate != null) {
+                    throw new IllegalStateException("گراف چند مسیر پایانی دارد؛ محل دقیق درج بلوک را انتخاب کن.");
+                }
+                candidate = insertionPointFromEdge(incoming.get(0), node);
             }
-            if (selectedEdge == null) {
-                String[] options = outputsFor(current.kind);
-                int index = 0;
-                for (int i = 0; i < options.length; i++)
-                    if (options[i].equals(insertionOutputKey)) index = i;
-                float fraction = options.length == 1 ? 0.5f
-                        : (options.length == 2 ? (index == 0 ? 0.30f : 0.70f)
-                        : 0.14f + index * (0.72f / (options.length - 1)));
-                float endX = Math.max(0f, current.x + 260f * fraction - 130f);
-                Node end = addNode(id("end_insert"), "flow.end", new JSONObject(),
-                        endX, current.y + 174f);
-                edges.add(new Edge(current.id, insertionOutputKey, end.id));
-                result.add(end);
-                return result;
-            }
-            current = findNode(selectedEdge.to);
+            if (candidate == null)
+                throw new IllegalStateException("برای افزودن بلوک، ابتدا یک بلوک یا خروجی مسیر را انتخاب کن.");
+            return candidate;
         }
 
+        if ("flow.end".equals(selected.kind)) {
+            List<Edge> incoming = inboundTo(selected.id);
+            if (incoming.size() != 1)
+                throw new IllegalStateException("برای درج قبل از این پایان، ابتدا مسیر ورودی مشخصی انتخاب کن.");
+            return insertionPointFromEdge(incoming.get(0), selected);
+        }
+
+        String output = insertionOutputKey;
+        if (output == null) {
+            String[] options = outputsFor(selected.kind);
+            if (options.length != 1) {
+                throw new IllegalStateException("برای این بلوک چند خروجی وجود دارد؛ روی خروجی دلخواه آن بزن.");
+            }
+            output = options[0];
+        }
+        if (!supportsOutput(selected.kind, output))
+            throw new IllegalStateException("خروجی انتخاب‌شده برای درج بلوک معتبر نیست.");
+
+        Edge previousEdge = null;
+        for (Edge edge : edges) {
+            if (edge.from.equals(selected.id) && edge.output.equals(output)) {
+                previousEdge = edge;
+                break;
+            }
+        }
+        Node previous = previousEdge == null ? null : findNode(previousEdge.to);
+        String[] options = outputsFor(selected.kind);
+        int index = 0;
+        for (int i = 0; i < options.length; i++) if (options[i].equals(output)) index = i;
+        float fraction = options.length == 1 ? 0.5f
+                : (options.length == 2 ? (index == 0 ? 0.30f : 0.70f)
+                : 0.14f + index * (0.72f / (options.length - 1)));
+        float x = previous != null ? previous.x : selected.x + 260f * fraction - 130f;
+        return new InsertionPoint(selected.id, output,
+                previous == null ? null : previous.id, x, selected.y + 174f);
+    }
+
+    private InsertionPoint insertionPointFromEdge(Edge edge, Node target) {
+        Node source = findNode(edge.from);
+        if (source == null || target == null)
+            throw new IllegalStateException("اتصال انتخاب‌شده دیگر معتبر نیست.");
+        return new InsertionPoint(source.id, edge.output, target.id,
+                target.x, source.y + 174f);
+    }
+
+    private Node attachAtInsertionPoint(InsertionPoint point, Node inserted,
+                                        float downstreamShift) {
+        Node source = findNode(point.sourceId);
+        if (source == null)
+            throw new IllegalStateException("بلوک مبدأ درج دیگر وجود ندارد.");
+        Node previous = point.previousTargetId == null
+                ? null : findNode(point.previousTargetId);
+        if (point.previousTargetId != null && previous == null)
+            throw new IllegalStateException("بلوک بعدی مسیر درج دیگر وجود ندارد.");
+
+        if (previous != null) {
+            shiftDownstream(previous.id, source.id, downstreamShift);
+        }
+        for (int i = edges.size() - 1; i >= 0; i--) {
+            Edge edge = edges.get(i);
+            if (edge.from.equals(point.sourceId) && edge.output.equals(point.outputKey))
+                edges.remove(i);
+        }
+        edges.add(new Edge(point.sourceId, point.outputKey, inserted.id));
+        return previous;
+    }
+
+    private void shiftDownstream(String startId, String stopId, float distance) {
+        if (distance <= 0f) return;
+        ArrayDeque<String> pending = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
-        while (current != null && visited.add(current.id)) {
-            if ("flow.end".equals(current.kind)) {
-                result.add(current);
-                return result;
-            }
+        pending.add(startId);
+        while (!pending.isEmpty()) {
+            String currentId = pending.removeFirst();
+            if (currentId.equals(stopId) || !visited.add(currentId)) continue;
+            Node current = findNode(currentId);
+            if (current == null) continue;
+            current.y += distance;
 
-            List<Edge> outgoing = new ArrayList<>();
-            for (Edge edge : edges)
-                if (edge.from.equals(current.id)) outgoing.add(edge);
-
-            if (outgoing.isEmpty() && supportsOutput(current.kind, "next")) {
-                Node end = addNode(id("end_insert"), "flow.end", new JSONObject(),
-                        current.x, current.y + 174f);
-                edges.add(new Edge(current.id, "next", end.id));
-                result.add(end);
-                return result;
+            // Do not walk through a loop header: its other branch is a separate layout region.
+            if ("trigger.message".equals(current.kind)
+                    || "flow.repeat".equals(current.kind)
+                    || "flow.while".equals(current.kind)) continue;
+            for (Edge edge : edges) {
+                if (edge.from.equals(currentId)) pending.addLast(edge.to);
             }
-
-            Edge next = null;
-            for (Edge edge : outgoing) {
-                if (!"next".equals(edge.output) || next != null)
-                    throw new IllegalStateException("برای افزودن بلوک به شاخه، روی خروجی مشخص همان شاخه ضربه بزن.");
-                next = edge;
-            }
-            if (next == null) break;
-            current = findNode(next.to);
         }
-        throw new IllegalStateException("مسیر انتخاب‌شده پایان مشخصی ندارد؛ خروجی شاخه یا پایان مسیر را انتخاب کن.");
+    }
+
+    private void connectNextOrEnd(Node source, Node previous) {
+        if (previous != null) {
+            edges.add(new Edge(source.id, "next", previous.id));
+        } else {
+            Node end = addNode(id("end_insert"), "flow.end", new JSONObject(),
+                    source.x, source.y + 174f);
+            edges.add(new Edge(source.id, "next", end.id));
+        }
+    }
+
+    private void setInsertionAfter(Node node) {
+        insertionTargetId = node.id;
+        insertionOutputKey = null;
     }
 
     public Node findNode(String id) {

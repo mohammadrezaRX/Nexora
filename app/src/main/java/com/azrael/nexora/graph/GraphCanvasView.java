@@ -36,7 +36,7 @@ public final class GraphCanvasView extends View {
     private static final float PORT_R = 10f;
     private static final float GRID = 30f;
 
-    private final GraphDocument graph;
+    private GraphDocument graph;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final LinkedHashMap<String, StaticLayout> textLayoutCache =
             new LinkedHashMap<String, StaticLayout>(96, 0.75f, true) {
@@ -106,6 +106,17 @@ public final class GraphCanvasView extends View {
 
     private float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    public void setGraph(GraphDocument value) {
+        if (value == null) throw new IllegalArgumentException("Graph cannot be null.");
+        if (selectionAnimator != null) selectionAnimator.cancel();
+        selectionAnimator = null;
+        selectionPulse = 0f;
+        graph = value;
+        selected = null;
+        textLayoutCache.clear();
+        invalidate();
     }
 
     public void setDarkMode(boolean value) {
@@ -910,8 +921,8 @@ public final class GraphCanvasView extends View {
                     pointerX = event.getX();
                     pointerY = event.getY();
                 } else if (draggingNode && selected != null) {
-                    selected.x = Math.max(0, nodeStartX + dx / (density * zoom));
-                    selected.y = Math.max(0, nodeStartY + dy / (density * zoom));
+                    selected.x = nodeStartX + dx / (density * zoom);
+                    selected.y = nodeStartY + dy / (density * zoom);
                 } else if (panning) {
                     panX += dx;
                     panY += dy;
