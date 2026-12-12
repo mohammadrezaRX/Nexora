@@ -224,6 +224,15 @@ public final class MainActivity extends Activity {
                 status.setText(error.getMessage());
             }
         });
+        canvas.setEdgeSelectionListener((source, output, target) -> {
+            try {
+                graph.setInsertionTarget(source.id, output);
+                status.setText("اتصال «" + branchOutputLabel(output) + "» انتخاب شد؛ بلوک بعدی بین «"
+                        + label(source.kind) + "» و «" + label(target.kind) + "» درج می‌شود.");
+            } catch (RuntimeException error) {
+                status.setText(error.getMessage());
+            }
+        });
         canvas.setConnectionListener((success, message) -> {
             if (success) changed(message == null ? "اتصال گراف تغییر کرد." : message);
             else status.setText(message == null ? "اتصال انجام نشد." : message);
