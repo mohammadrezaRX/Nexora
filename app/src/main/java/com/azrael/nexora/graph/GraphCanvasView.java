@@ -543,6 +543,15 @@ public final class GraphCanvasView extends View {
             canvas.drawLine(x + 15, y + 26, x + 15, y + 29, paint);
             canvas.drawLine(x + 1, y + 15, x + 4, y + 15, paint);
             canvas.drawLine(x + 26, y + 15, x + 29, y + 15, paint);
+        } else if ("data.set_variable".equals(node.kind)
+                || "data.modify_variable".equals(node.kind)
+                || "data.set_conversation".equals(node.kind)
+                || "data.delete_conversation".equals(node.kind)) {
+            canvas.drawRoundRect(new RectF(x + 5, y + 4, x + 25, y + 26), 4, 4, paint);
+            canvas.drawLine(x + 9, y + 10, x + 21, y + 10, paint);
+            canvas.drawLine(x + 9, y + 15, x + 21, y + 15, paint);
+            canvas.drawLine(x + 9, y + 20, x + 17, y + 20, paint);
+            canvas.drawCircle(x + 22, y + 22, 2.2f, paint);
         } else if (node.kind.startsWith("support.")) {
             canvas.drawArc(new RectF(x + 4, y + 3, x + 26, y + 25), 205, 130, false, paint);
             canvas.drawRoundRect(new RectF(x + 3, y + 14, x + 8, y + 23), 2, 2, paint);
@@ -667,10 +676,10 @@ public final class GraphCanvasView extends View {
             case "message.send_text": return 0xFF55E6B5;
             case "message.send_keypad": return 0xFF64B9FF;
             case "message.remove_keypad": return 0xFF8DA8BA;
-            case "data.set_variable": return 0xFFFFC46B;
-            case "data.modify_variable": return 0xFFFFA64D;
-            case "data.set_conversation": return 0xFFFF98C2;
-            case "data.delete_conversation": return 0xFFFF7E9E;
+            case "data.set_variable":
+            case "data.modify_variable":
+            case "data.set_conversation":
+            case "data.delete_conversation": return 0xFFFFB85C;
             case "flow.delay": return 0xFFA9B8CD;
             case "input.capture": return 0xFF67D9EC;
             case "flow.repeat": return 0xFF9B8CFF;
@@ -698,10 +707,10 @@ public final class GraphCanvasView extends View {
             case "message.send_keypad": return "نمایش صفحه‌کلید روبیکا";
             case "message.remove_keypad": return "حذف صفحه‌کلید";
             case "logic.condition": return "بررسی شرط";
-            case "data.set_variable": return "ساخت متغیر";
-            case "data.modify_variable": return "عملیات متغیر";
-            case "data.set_conversation": return "ذخیره در حافظه";
-            case "data.delete_conversation": return "پاک کردن حافظه";
+            case "data.set_variable":
+            case "data.modify_variable":
+            case "data.set_conversation":
+            case "data.delete_conversation": return "متغیر";
             case "flow.delay": return "مکث";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
@@ -751,6 +760,16 @@ public final class GraphCanvasView extends View {
         }
     }
 
+
+    private String variableScopeLabel(String scope) {
+        switch (scope) {
+            case "conversation": return "گفتگو";
+            case "user": return "کاربر";
+            case "bot": return "ربات";
+            default: return "اجرای جاری";
+        }
+    }
+
     private String detailFor(GraphDocument.Node node) {
         if ("message.send_text".equals(node.kind)) return node.config.optString("text", "");
         if ("message.send_keypad".equals(node.kind)) {
@@ -773,21 +792,27 @@ public final class GraphCanvasView extends View {
                 result = "\u0646\u062a\u06cc\u062c\u0647 \u0628\u0631\u0639\u06a9\u0633 \u0634\u062f\u0647 \u00b7 " + result;
             return result;
         }
-        if ("data.set_variable".equals(node.kind)) return node.config.optString("name");
+        if ("data.set_variable".equals(node.kind)) {
+            return node.config.optString("name") + " · مقداردهی " + node.config.optString("value")
+                    + " · " + variableScopeLabel(node.config.optString("scope", "temporary"));
+        }
         if ("data.modify_variable".equals(node.kind)) {
             String op = node.config.optString("operation");
-            String label = "increment".equals(op) ? "افزایش" :
+            String label = "delete".equals(op) ? "حذف" :
+                    ("increment".equals(op) ? "افزایش" :
                     ("decrement".equals(op) ? "کاهش" :
                     ("set".equals(op) ? "تنظیم" :
                     ("add".equals(op) ? "جمع" :
                     ("subtract".equals(op) ? "تفریق" :
-                    ("multiply".equals(op) ? "ضرب" : "تقسیم")))));
-            return node.config.optString("name") + " · " + label + " " + node.config.optString("value");
+                    ("multiply".equals(op) ? "ضرب" : "تقسیم"))))));
+            return node.config.optString("name") + " · " + label
+                    + ("delete".equals(op) ? "" : " " + node.config.optString("value"))
+                    + " · " + variableScopeLabel(node.config.optString("scope", "temporary"));
         }
         if ("data.set_conversation".equals(node.kind))
-            return "ذخیره: " + node.config.optString("key");
+            return node.config.optString("key") + " · نگهداری در گفتگو";
         if ("data.delete_conversation".equals(node.kind))
-            return "پاک‌سازی: " + node.config.optString("key");
+            return node.config.optString("key") + " · حذف از حافظه";
         if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه";
         if ("input.capture".equals(node.kind))
             return node.config.optString("prompt", "دریافت ورودی کاربر");
