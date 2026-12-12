@@ -576,22 +576,19 @@ public final class MainActivity extends Activity {
     private void showSettings() {
         String[] options = {
                 darkMode ? "فعال کردن حالت روشن" : "فعال کردن حالت شب",
-                "ذخیره پروژه", "باز کردن پروژه", "گرفتن خروجی برای موتور ربات",
-                "تنظیم حساب پشتیبان انسانی", "ساخت قالب ربات پشتیبانی"
+                "مدیریت پروژه‌ها", "ذخیره پروژه در فایل", "باز کردن پروژه از فایل",
+                "گرفتن خروجی برای موتور ربات", "تنظیم حساب پشتیبان انسانی",
+                "ساخت قالب ربات پشتیبانی"
         };
-        AlertDialog settingsDialog = new AlertDialog.Builder(this)
-                .setTitle("تنظیمات")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) toggleTheme();
-                    else if (which == 1) saveProject();
-                    else if (which == 2) openProject();
-                    else if (which == 3) exportPackage();
-                    else if (which == 4) showOperatorSettings();
-                    else createSupportBlueprint();
-                })
-                .setNegativeButton("بستن", null)
-                .create();
-        settingsDialog.show();
+        showStyledChoiceDialog("تنظیمات", options, which -> {
+            if (which == 0) toggleTheme();
+            else if (which == 1) showProjectManager();
+            else if (which == 2) saveProject();
+            else if (which == 3) openProject();
+            else if (which == 4) exportPackage();
+            else if (which == 5) showOperatorSettings();
+            else createSupportBlueprint();
+        });
         if (settingsDialog.getWindow() != null)
             settingsDialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 20, colorBorder()));
         settingsDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorAccent());
@@ -646,6 +643,70 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private interface ChoiceAction { void onChoose(int index); }
+
+    private void showStyledChoiceDialog(String title, String[] choices, ChoiceAction action) {
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(dp(9), dp(8), dp(9), dp(8));
+        if (choices == null || choices.length == 0) {
+            rows.addView(text("موردی برای نمایش وجود ندارد.", 12, colorMuted(), false));
+        } else {
+            for (int i = 0; i < choices.length; i++) {
+                final int index = i;
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(13), dp(11), dp(13), dp(11));
+                row.setBackground(gradientRect(colorCard(), colorSurface(), 13, colorBorder()));
+                TextView marker = text("›", 22, colorAccent(), true);
+                marker.setGravity(Gravity.CENTER);
+                row.addView(marker, new LinearLayout.LayoutParams(dp(28), dp(34)));
+                TextView labelView = text(choices[i], 13, colorText(), true);
+                row.addView(labelView, new LinearLayout.LayoutParams(0, -2, 1f));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.bottomMargin = dp(6);
+                rows.addView(row, params);
+                row.setOnClickListener(v -> {
+                    if (action != null) action.onChoose(index);
+                });
+                row.setOnTouchListener((v, event) -> {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
+                        v.setAlpha(0.72f);
+                    else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                            || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
+                        v.setAlpha(1f);
+                    return false;
+                });
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(rows);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(scroll)
+                .setNegativeButton("بستن", null)
+                .create();
+        if (choices != null && choices.length > 0) {
+            for (int i = 0; i < rows.getChildCount(); i++) {
+                final int index = i;
+                rows.getChildAt(i).setOnClickListener(v -> {
+                    dialog.dismiss();
+                    if (action != null) action.onChoose(index);
+                });
+            }
+        }
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+            dialog.getWindow().setLayout(Math.min(
+                    getResources().getDisplayMetrics().widthPixels - dp(28), dp(480)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorMuted());
+    }
+
     private void showNodeMenu(GraphDocument.Node node) {
         if (node == null) return;
         if ("trigger.message".equals(node.kind)) {
@@ -653,18 +714,54 @@ public final class MainActivity extends Activity {
             return;
         }
         if ("flow.end".equals(node.kind)) {
-            toast("\u0628\u0644\u0648\u06a9 \u067e\u0627\u06cc\u0627\u0646 \u0645\u0633\u06cc\u0631 \u0633\u0627\u062e\u062a\u0627\u0631\u06cc \u0627\u0633\u062a \u0648 \u0642\u0627\u0628\u0644 \u062d\u0630\u0641 \u0646\u06cc\u0633\u062a.");
+            toast("بلوک پایان مسیر ساختاری است و قابل حذف نیست.");
             return;
         }
-String[] actions = {"ویرایش بلوک", "حذف بلوک"};
-        new AlertDialog.Builder(this)
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(dp(10), dp(10), dp(10), dp(4));
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(label(node.kind))
-                .setItems(actions, (dialog, which) -> {
-                    if (which == 0) editNode(node);
-                    else confirmDelete(node);
-                })
+                .setView(rows)
                 .setNegativeButton("انصراف", null)
-                .show();
+                .create();
+        addNodeMenuOption(rows, "✎", "ویرایش بلوک",
+                "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
+                () -> { dialog.dismiss(); editNode(node); });
+        addNodeMenuOption(rows, "×", "حذف بلوک",
+                "این بلوک و اتصال‌های وابسته را حذف کن.", 0xFFFF829C,
+                () -> { dialog.dismiss(); confirmDelete(node); });
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+            dialog.getWindow().setLayout(Math.min(
+                    getResources().getDisplayMetrics().widthPixels - dp(28), dp(480)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorMuted());
+    }
+
+    private void addNodeMenuOption(LinearLayout parent, String glyph, String title,
+                                   String subtitle, int accent, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(gradientRect(colorCard(), colorSurface(), 14, colorBorder()));
+        TextView icon = text(glyph, 23, accent, true);
+        icon.setGravity(Gravity.CENTER);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(8), 0, 0, 0);
+        content.addView(text(title, 13, colorText(), true));
+        content.addView(text(subtitle, 10, colorMuted(), false));
+        row.addView(content, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(7);
+        parent.addView(row, params);
+        row.setOnClickListener(v -> action.run());
     }
 
     private void confirmDelete(GraphDocument.Node node) {
