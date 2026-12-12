@@ -1,9 +1,20 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$sdk = "D:\Rubika Bot Builder\android-sdk"
+if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) {
+    $sdk = $env:ANDROID_SDK_ROOT
+} elseif (-not [string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) {
+    $sdk = $env:ANDROID_HOME
+} else {
+    $sdk = "D:\Rubika Bot Builder\android-sdk"
+}
+$javaHome = if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
+    $env:JAVA_HOME
+} else {
+    "C:\Program Files\Java\jdk-17"
+}
 $bt = Join-Path $sdk "build-tools\36.0.0"
 $androidJar = Join-Path $sdk "platforms\android-36\android.jar"
-$java = "C:\Program Files\Java\jdk-17\bin"
+$java = Join-Path $javaHome "bin"
 $build = Join-Path $root "build"
 $resZip = Join-Path $build "compiled-resources.zip"
 $unsigned = Join-Path $build "app-unsigned.apk"
@@ -25,7 +36,7 @@ if (!(Test-Path (Join-Path $java "javac.exe"))) { throw "JDK 17 javac not found.
 
 $oldJavaOptions = $env:_JAVA_OPTIONS
 $env:_JAVA_OPTIONS = ""
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+$env:JAVA_HOME = $javaHome
 $env:PATH = "$java;$env:PATH"
 
 New-Item -ItemType Directory -Force -Path $build, $dexDir, $classDir | Out-Null
