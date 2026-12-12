@@ -488,7 +488,7 @@ public final class TestLabActivity extends Activity {
         fields.addView(tokenInput, new LinearLayout.LayoutParams(-1, dp(46)));
 
         fields.addView(makeText(
-                "برای همین دستگاه از 127.0.0.1 استفاده کن. برای اتصال LAN، IP خصوصی رایانه را وارد کن و روی رایانه سرویس را با گزینهٔ --allow-lan اجرا کن. نشانی عمومی اینترنت پذیرفته نمی‌شود.",
+                "برای همین دستگاه از 127.0.0.1 استفاده کن. برای اتصال LAN، IP خصوصی کارت Wi-Fi رایانه را وارد کن و سرویس را با همان IP و گزینهٔ --allow-lan اجرا کن؛ نمونه: --host 192.168.1.10 --allow-lan. نشانی عمومی و 0.0.0.0 پذیرفته نمی‌شوند.",
                 10, MUTED, false));
 
         AlertDialog dialog = new AlertDialog.Builder(this)
