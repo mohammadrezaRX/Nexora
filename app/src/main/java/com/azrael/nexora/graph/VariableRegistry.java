@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 public final class VariableRegistry {
     private static final Pattern TEMPLATE =
             Pattern.compile("\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.]*)\\s*\\}\\}");
+    private static final Pattern NUMERIC_TEMPLATE =
+            Pattern.compile("\\{\\{\\s*((?:(?:user|bot)\\.)?[A-Za-z_][A-Za-z0-9_]*)\\s*\\}\\}");
     private static final Set<String> TYPES = set(
             "any", "text", "number", "boolean", "file_ref", "file_info", "file_list"
     );
@@ -302,7 +304,7 @@ public final class VariableRegistry {
 
     private void validateNumericOperand(String raw, String nodeId) {
         String value = raw == null ? "" : raw.trim();
-        Matcher matcher = TEMPLATE.matcher(value);
+        Matcher matcher = NUMERIC_TEMPLATE.matcher(value);
         if (matcher.matches()) {
             Definition definition = definitions.get(matcher.group(1));
             if (definition != null && !"number".equals(definition.valueType)
