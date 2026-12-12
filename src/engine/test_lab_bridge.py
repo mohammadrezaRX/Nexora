@@ -141,7 +141,7 @@ class PreviewBridgeServer:
         session_manager: PreviewSessionManager | None = None,
     ) -> None:
         if (not isinstance(token, str) or len(token) < 32
-                or not token.isascii() or "\\n" in token or "\\r" in token):
+                or not token.isascii() or "\n" in token or "\r" in token):
             raise ValueError("The Test Lab bearer token must be at least 32 ASCII characters.")
         if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
             raise ValueError("The Test Lab port must be between 0 and 65535.")
