@@ -589,9 +589,6 @@ public final class MainActivity extends Activity {
             else if (which == 5) showOperatorSettings();
             else createSupportBlueprint();
         });
-        if (settingsDialog.getWindow() != null)
-            settingsDialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 20, colorBorder()));
-        settingsDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorAccent());
     }
 
     private void showOperatorSettings() {
