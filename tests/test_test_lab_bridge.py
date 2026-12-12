@@ -96,6 +96,24 @@ class PreviewBridgeTests(unittest.TestCase):
         with urlopen(request, timeout=5) as response:
             return response.status, json.loads(response.read().decode("utf-8"))
 
+    def test_bridge_rejects_public_ip_binding_even_with_lan_opt_in(self):
+        with self.assertRaises(ValueError):
+            PreviewBridgeServer(
+                token=TOKEN, host="8.8.8.8", port=8765, allow_lan=True
+            )
+
+    def test_bridge_requires_explicit_permission_for_all_interface_binding(self):
+        with self.assertRaises(ValueError):
+            PreviewBridgeServer(
+                token=TOKEN, host="0.0.0.0", port=8765, allow_lan=False
+            )
+
+    def test_bridge_rejects_short_or_non_ascii_tokens(self):
+        with self.assertRaises(ValueError):
+            PreviewBridgeServer(token="too-short", host="127.0.0.1")
+        with self.assertRaises(ValueError):
+            PreviewBridgeServer(token=("x" * 31) + "é", host="127.0.0.1")
+
     def test_bridge_requires_bearer_token(self):
         with self.assertRaises(HTTPError) as raised:
             self.request("/v1/health", token=None)
