@@ -2770,6 +2770,7 @@ public final class MainActivity extends Activity {
         if (snapshot == null) return;
         File file = new File(getFilesDir(), "autosave.nexproj");
         File temporary = new File(getFilesDir(), "autosave.nexproj.tmp");
+        File backup = new File(getFilesDir(), "autosave.nexproj.bak");
         try (OutputStream output = new FileOutputStream(temporary)) {
             output.write(snapshot.getBytes(StandardCharsets.UTF_8));
             output.flush();
@@ -2777,15 +2778,24 @@ public final class MainActivity extends Activity {
             toast("ذخیره خودکار انجام نشد: " + error.getMessage());
             return;
         }
-        if (file.exists() && !file.delete()) {
+        if (backup.exists() && !backup.delete()) {
             temporary.delete();
-            toast("فایل ذخیره خودکار قابل جایگزینی نیست.");
+            toast("پاک‌سازی نسخهٔ موقت ذخیره خودکار انجام نشد.");
+            return;
+        }
+        boolean hadPrevious = file.exists();
+        if (hadPrevious && !file.renameTo(backup)) {
+            temporary.delete();
+            toast("نسخهٔ قبلی ذخیره خودکار قابل محافظت نیست.");
             return;
         }
         if (!temporary.renameTo(file)) {
             temporary.delete();
-            toast("ثبت فایل ذخیره خودکار انجام نشد.");
+            if (hadPrevious) backup.renameTo(file);
+            toast("ثبت فایل ذخیره خودکار انجام نشد؛ نسخهٔ قبلی حفظ شد.");
+            return;
         }
+        if (backup.exists()) backup.delete();
     }
 
     private void refreshGraphDiagnostics() {
@@ -3035,6 +3045,7 @@ public final class MainActivity extends Activity {
             case "logic.condition": return "بررسی شرط";
             case "message.send_text": return "ارسال پیام";
             case "data.set_variable": return "ساخت متغیر";
+            case "data.modify_variable": return "عملیات متغیر";
             case "data.set_conversation": return "نگهداری در حافظه";
             case "data.delete_conversation": return "پاک کردن حافظه";
             case "data.record": return "\u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f";
