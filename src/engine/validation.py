@@ -86,6 +86,12 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an invalid variable type.")
         if type(config.get("only_if_unset", False)) is not bool:
             raise GraphValidationError(f"Node {node.node_id} has an invalid initialization setting.")
+        ttl_seconds = config.get("ttl_seconds", -1)
+        if (
+            type(ttl_seconds) is not int
+            or (ttl_seconds != -1 and not 1 <= ttl_seconds <= 2_592_000)
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid variable retention period.")
 
     elif node.kind == "data.modify_variable":
         name = config.get("name")
@@ -106,11 +112,13 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an invalid variable target.")
         if scope not in {"temporary", "conversation", "user", "bot"}:
             raise GraphValidationError(f"Node {node.node_id} has an invalid variable scope.")
-        if operation not in {"set", "increment", "decrement", "add", "subtract", "multiply", "divide"}:
+        if operation not in {"set", "increment", "decrement", "add", "subtract", "multiply", "divide", "delete"}:
             raise GraphValidationError(f"Node {node.node_id} has an unsupported variable operation.")
         if not isinstance(value, (str, int, float)) or isinstance(value, bool):
             raise GraphValidationError(f"Node {node.node_id} operation value must be numeric.")
-        if isinstance(value, str) and ("{{" in value or "}}" in value):
+        if operation == "delete":
+            pass
+        elif isinstance(value, str) and ("{{" in value or "}}" in value):
             # VariableRegistry performs the strict single-variable-template and type check.
             pass
         elif isinstance(value, float):
@@ -124,6 +132,12 @@ def _validate_node_config(node) -> None:
                 raise GraphValidationError(f"Node {node.node_id} operation value must be numeric.") from None
             if not number.is_finite():
                 raise GraphValidationError(f"Node {node.node_id} operation value must be finite.")
+        ttl_seconds = config.get("ttl_seconds", -1)
+        if (
+            type(ttl_seconds) is not int
+            or (ttl_seconds != -1 and not 1 <= ttl_seconds <= 2_592_000)
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid variable retention period.")
 
     elif node.kind == "data.set_conversation":
         key = config.get("key")
