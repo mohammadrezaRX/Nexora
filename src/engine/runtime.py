@@ -345,13 +345,14 @@ class BotEngine:
 
     async def _set_variable_value(
         self, context: ExecutionContext, name: str, value: Any, scope: str,
+        ttl_seconds: int | None = None,
     ) -> None:
         if scope == "user":
             if not context.sender_id or self.conversation_store is None:
                 raise RuntimeError("User-scoped variables require persistent user storage.")
             key = name[5:] if name.startswith("user.") else name
             await asyncio.to_thread(
-                self.conversation_store.set_user, context.bot_id, context.sender_id, key, value, None
+                self.conversation_store.set_user, context.bot_id, context.sender_id, key, value, ttl_seconds
             )
             context.user_variables[key] = value
         elif scope == "bot":
@@ -359,14 +360,14 @@ class BotEngine:
                 raise RuntimeError("Bot-scoped variables require persistent storage.")
             key = name[4:] if name.startswith("bot.") else name
             await asyncio.to_thread(
-                self.conversation_store.set, context.bot_id, "__nexora_bot_scope__", key, value, None
+                self.conversation_store.set, context.bot_id, "__nexora_bot_scope__", key, value, ttl_seconds
             )
             context.bot_variables[key] = value
         elif scope == "conversation":
             if self.conversation_store is None:
                 raise RuntimeError("Conversation state storage is not configured.")
             await asyncio.to_thread(
-                self.conversation_store.set, context.bot_id, context.chat_id, name, value, None
+                self.conversation_store.set, context.bot_id, context.chat_id, name, value, ttl_seconds
             )
             context.variables[name] = value
         else:
@@ -427,13 +428,18 @@ class BotEngine:
             )
             if only_if_unset and name in current:
                 return "next"
-            await self._set_variable_value(context, name, value, scope)
+            ttl_value = int(config.get("ttl_seconds", -1))
+            storage_ttl = None if ttl_value == -1 or scope == "temporary" else ttl_value
+            await self._set_variable_value(context, name, value, scope, storage_ttl)
             return "next"
 
         if node.kind == "data.modify_variable":
             name = str(config["name"])
             scope = str(config["scope"])
             operation = str(config["operation"])
+            if operation == "delete":
+                await self._delete_variable_value(context, name, scope)
+                return "next"
             current = self._variable_value(context, name)
             if current is None:
                 raise ValueError(f"Variable '{name}' is not initialized.")
@@ -471,7 +477,9 @@ class BotEngine:
                 stored_value = float(result_value)
                 if not math.isfinite(stored_value):
                     raise ValueError("Variable operation result is outside the supported range.")
-            await self._set_variable_value(context, name, stored_value, scope)
+            ttl_value = int(config.get("ttl_seconds", -1))
+            storage_ttl = None if ttl_value == -1 or scope == "temporary" else ttl_value
+            await self._set_variable_value(context, name, stored_value, scope, storage_ttl)
             return "next"
 
         if node.kind == "data.set_conversation":
