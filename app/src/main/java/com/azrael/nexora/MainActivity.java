@@ -550,6 +550,8 @@ public final class MainActivity extends Activity {
                 () -> addOnce());
         addDrawerItem(items, "مکث کوتاه", "اجرای این مسیر را چند لحظه متوقف می‌کند.",
                 () -> addDelay());
+        addDrawerItem(items, "پایان مسیر", "این شاخه را در همین نقطه متوقف می‌کند؛ فقط هرجا واقعاً لازم است اضافه کن.",
+                () -> addEnd());
 
         scroll.addView(items);
         scroll.setVerticalScrollBarEnabled(false);
@@ -974,10 +976,7 @@ public final class MainActivity extends Activity {
             toast("این بلوک، نقطه شروع ربات است و قابل حذف نیست.");
             return;
         }
-        if ("flow.end".equals(node.kind)) {
-            toast("بلوک پایان مسیر ساختاری است و قابل حذف نیست.");
-            return;
-        }
+        boolean isEndNode = "flow.end".equals(node.kind);
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
@@ -986,11 +985,13 @@ public final class MainActivity extends Activity {
                 .setView(rows)
                 .setNegativeButton("انصراف", null)
                 .create();
-        addNodeMenuOption(rows, "✎", "ویرایش بلوک",
-                "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
-                () -> { dialog.dismiss(); editNode(node); });
+        if (!isEndNode) {
+            addNodeMenuOption(rows, "✎", "ویرایش بلوک",
+                    "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
+                    () -> { dialog.dismiss(); editNode(node); });
+        }
         addNodeMenuOption(rows, "×", "حذف بلوک",
-                "این بلوک و اتصال‌های وابسته را حذف کن.", 0xFFFF829C,
+                "این بلوک را حذف کن؛ اتصال‌های ورودیِ بدون ادامه باز می‌مانند.", 0xFFFF829C,
                 () -> { dialog.dismiss(); confirmDelete(node); });
         dialog.show();
         if (dialog.getWindow() != null) {
@@ -1713,7 +1714,7 @@ public final class MainActivity extends Activity {
     private void addRepeat() {
         LinearLayout fields = formContainer();
         EditText count = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)", "3");
-        fields.addView(text("برای تکرار واقعی، خروجی آخر مسیر body را به ورودی همین حلقه وصل کن؛ در غیر این صورت مسیر فقط یک‌بار اجرا می‌شود.",
+        fields.addView(text("خروجی body بدنهٔ حلقه است و پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی همین حلقه وصل کن؛ خروجی done مسیر بعد از حلقه است.",
                 10, colorMuted(), false));
         showFormDialog("تکرار محدود", fields, () -> {
             int iterations = Integer.parseInt(count.getText().toString().trim());
@@ -1734,7 +1735,7 @@ public final class MainActivity extends Activity {
         fields.addView(operator, spinnerParams());
         EditText value = addField(fields, "مقدار مقایسه", "");
         EditText limit = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
-        fields.addView(text("خروجی آخر مسیر body باید به ورودی While برگردد. شرط در هر بار ورود دوباره بررسی می‌شود.",
+        fields.addView(text("بدنه از خروجی body شروع می‌شود و پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی While وصل کن؛ خروجی done مسیر خروج از حلقه است.",
                 10, colorMuted(), false));
         showFormDialog("حلقه While", fields, () -> {
             int maximum = Integer.parseInt(limit.getText().toString().trim());
@@ -1767,6 +1768,15 @@ public final class MainActivity extends Activity {
             graph.addBranchAction("flow.once", c, new String[] {"proceed","skipped"});
             changed("دروازه اجرای یک‌باره اضافه شد؛ بررسی هنگام دریافت تعامل انجام می‌شود، نه تایمر مستقل.");
         });
+    }
+
+    private void addEnd() {
+        try {
+            graph.addEndAtCursor();
+            changed("پایان مسیر در خروجی انتخاب‌شده قرار گرفت.");
+        } catch (Exception error) {
+            toast(error.getMessage());
+        }
     }
 
     private void addDelay() {
