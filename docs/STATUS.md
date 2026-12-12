@@ -48,7 +48,7 @@ Updated: 2026-12-12
 ## Editor stability and authoring update (2026-12-12)
 
 - Repeat and While blocks now have edit forms; iteration counts and While variable/operator/value/safety limit can be changed after insertion.
-- Added the numeric variable-operation block: set, increment, decrement, add, subtract, multiply and divide. It targets an existing number variable and retains its temporary, conversation, user or bot scope.
+- Added the numeric variable-operation block: set, increment, decrement, add, subtract, multiply and divide. It targets an existing number variable and retains its temporary, conversation, user or bot scope. The operand accepts a numeric literal or one complete numeric variable reference such as {{step}}; text variables and malformed references are rejected.
 - The APK graph contract is version 6; older project contracts 2–5 remain accepted. NXB v6 is compatible with the Engine branch's version-6 decoder.
 - Detached nodes are identified from entry-node reachability, highlighted on Canvas and included in a status warning. These nodes are not included in executable package output.
 - Test Lab shows scoped variable snapshots. Each trace row has a «روی گراف» action that returns to the editor and focuses the corresponding node.
@@ -58,8 +58,8 @@ Updated: 2026-12-12
 
 ### Latest verification
 
-- Engine branch: 155 automated tests passed, including nested Repeat, While with a mutable Counter, arithmetic operations, persisted conversation values and division-by-zero handling.
-- APK branch: workflow run [48986528165](https://github.com/mohammadrezaRX/Nexora/actions/runs/48986528165) succeeded on commit 39bc18a1f1a09a128c16f43abb68c81b48870d28.
+- Engine branch: 156 automated tests passed, including nested Repeat, While with a mutable Counter, arithmetic using a second numeric variable reference, persisted conversation values and division-by-zero handling.
+- APK branch: latest workflow run [48986938462](https://github.com/mohammadrezaRX/Nexora/actions/runs/48986938462) succeeded on commit b41a54721570de3065e05e482c96c2586f0b2770.
 - Android resource compilation, Java compilation, DEX conversion, APK packaging, zipalign and signing succeeded. APK signature verification passed for v1, v2 and v3.
 - Artifact: NEXORA-debug-apk, APK size 1,365,918 bytes. Physical-device installation and manual UI/gesture QA remain outstanding.
 
