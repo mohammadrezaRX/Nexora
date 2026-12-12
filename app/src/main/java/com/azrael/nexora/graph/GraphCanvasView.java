@@ -21,6 +21,8 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 
 import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 public final class GraphCanvasView extends View {
     public interface SelectionListener { void onSelected(GraphDocument.Node node); }
@@ -51,6 +53,7 @@ public final class GraphCanvasView extends View {
     private OutputSelectionListener outputSelectionListener;
     private NodeActionListener nodeActionListener;
     private GraphChangedListener graphChangedListener;
+    private Set<String> unreachableNodeIds = new HashSet<>();
     private float panX;
     private float panY;
     private float zoom = 0.88f;
@@ -116,6 +119,19 @@ public final class GraphCanvasView extends View {
     public void setOutputSelectionListener(OutputSelectionListener value) { outputSelectionListener = value; }
     public void setNodeActionListener(NodeActionListener value) { nodeActionListener = value; }
     public void setGraphChangedListener(GraphChangedListener value) { graphChangedListener = value; }
+    public void setUnreachableNodeIds(Set<String> values) {
+        unreachableNodeIds = values == null ? new HashSet<>() : new HashSet<>(values);
+        invalidate();
+    }
+    public void focusNode(String nodeId) {
+        GraphDocument.Node node = graph.findNode(nodeId);
+        if (node == null) return;
+        if (zoom < 0.62f) zoom = 0.82f;
+        panX = getWidth() / 2f - (node.x + NODE_W / 2f) * density * zoom;
+        panY = getHeight() / 2f - (node.y + NODE_H / 2f) * density * zoom;
+        setSelectedNode(node);
+        invalidate();
+    }
     public GraphDocument.Node getSelected() { return selected; }
 
     public void clearSelection() {
@@ -421,6 +437,7 @@ public final class GraphCanvasView extends View {
         paint.setColor(accent);
         canvas.drawRoundRect(new RectF(rect.right - 3, rect.top + 12,
                 rect.right - 1, rect.bottom - 12), 1, 1, paint);
+        boolean unreachable = unreachableNodeIds.contains(node.id);
         paint.setStyle(Paint.Style.STROKE);
         if (node == selected) {
             paint.setColor((0x0063E7FF) | ((int) (0x20 + selectionPulse * 0x28) << 24));
@@ -429,10 +446,12 @@ public final class GraphCanvasView extends View {
             paint.setColor(0xFF9AF4FF);
             paint.setStrokeWidth(2.2f + selectionPulse * 1.1f);
         } else {
-            paint.setColor(darkMode ? accent : 0xFFCBD8EA);
-            paint.setStrokeWidth(1.15f);
+            paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFCBD8EA));
+            paint.setStrokeWidth(unreachable ? 2.2f : 1.15f);
+            if (unreachable) paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
         }
         canvas.drawRoundRect(rect, 20, 20, paint);
+        paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
         // Dedicated line-art icon zone: no glyphs mixed into the node title.
         paint.setColor(darkMode ? 0x2239DDF5 : 0x142563EB);
@@ -451,7 +470,10 @@ public final class GraphCanvasView extends View {
         paint.setTextSize(9.5f);
         int hintColor = darkMode ? 0xFF9EADC2 : 0xFF6C7B91;
         paint.setColor(hintColor);
-        drawFarsiText(canvas, node == selected ? "\u0627\u0646\u062a\u062e\u0627\u0628 \u0634\u062f\u0647" : "\u0628\u0631\u0627\u06cc \u062a\u0646\u0638\u06cc\u0645\u060c \u062f\u0648\u0628\u0627\u0631 \u0644\u0645\u0633 \u06a9\u0646", node.x + 17, node.y + 87, NODE_W - 34, 9.5f, hintColor, false, 1);
+        drawFarsiText(canvas, unreachable ? "جدا از مسیر شروع · در خروجی نیست" :
+                (node == selected ? "\u0627\u0646\u062a\u062e\u0627\u0628 \u0634\u062f\u0647" : "\u0628\u0631\u0627\u06cc \u062a\u0646\u0638\u06cc\u0645\u060c \u062f\u0648\u0628\u0627\u0631 \u0644\u0645\u0633 \u06a9\u0646"),
+                node.x + 17, node.y + 87, NODE_W - 34, 9.5f,
+                unreachable ? 0xFFFFB36D : hintColor, unreachable, 1);
 
         if (!"trigger.message".equals(node.kind)) drawPort(canvas,
                 node.x + NODE_W / 2f, node.y, 0xFFEAF0FA);
