@@ -651,11 +651,11 @@ public final class MainActivity extends Activity {
         if (title.contains("صفحه‌کلید")) return "ic_keypad";
         if (title.contains("پیام") || title.contains("دریافت پاسخ")) return "ic_message";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "ic_support";
-        if (title.contains("شرط")) return "ic_logic";
-        if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
-        if (title.contains("تکرار") || title.contains("تا وقتی")
+        if (title.contains("تکرار") || title.contains("تا وقتی") || title.contains("فقط بار اول")
                 || title.contains("یک‌باره") || title.contains("پایان") || title.contains("مکث"))
             return "ic_flow";
+        if (title.contains("شرط")) return "ic_logic";
+        if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
         return "ic_blocks";
     }
 
@@ -670,11 +670,11 @@ public final class MainActivity extends Activity {
         if (title.contains("صفحه‌کلید")) return "▦";
         if (title.contains("پیام") || title.contains("دریافت پاسخ")) return "✉";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "◎";
-        if (title.contains("شرط")) return "◇";
-        if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "▤";
         if (title.contains("تکرار")) return "⟳";
         if (title.contains("تا وقتی")) return "↻";
-        if (title.contains("یک‌باره")) return "◷";
+        if (title.contains("فقط بار اول") || title.contains("یک‌باره")) return "◷";
+        if (title.contains("شرط")) return "◇";
+        if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "▤";
         if (title.contains("پایان")) return "■";
         if (title.contains("مکث")) return "Ⅱ";
         return "✦";
