@@ -733,15 +733,16 @@ public final class MainActivity extends Activity {
         String oldName = project.getName();
         if (oldName.toLowerCase(java.util.Locale.ROOT).endsWith(".nexproj"))
             oldName = oldName.substring(0, oldName.length() - 8);
+        final String originalProjectName = oldName;
         LinearLayout fields = formContainer();
-        EditText name = addField(fields, "نام جدید پروژه", oldName);
+        EditText name = addField(fields, "نام جدید پروژه", originalProjectName);
         showFormDialog("تغییر نام پروژه", fields, () -> {
             String safe = safeProjectName(name.getText().toString());
             File target = new File(projectDirectory(), safe + ".nexproj");
             if (target.exists()) throw new IllegalArgumentException("پروژه‌ای با این نام وجود دارد.");
             if (!project.renameTo(target))
                 throw new IllegalStateException("تغییر نام پروژه انجام نشد.");
-            if (oldName.equals(currentProjectName)) currentProjectName = safe;
+            if (originalProjectName.equals(currentProjectName)) currentProjectName = safe;
             toast("نام پروژه تغییر کرد.");
         });
     }
