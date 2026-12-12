@@ -3077,6 +3077,9 @@ public final class MainActivity extends Activity {
             if (canvas != null) {
                 canvas.setGraph(graph);
                 canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
+                // Undo/redo can restore a graph whose coordinates differ greatly from
+                // the current viewport; refit after layout so the canvas never appears empty.
+                canvas.post(() -> canvas.fitToContent());
             }
             saveAutosave(snapshot);
             if (status != null) status.setText(message);
