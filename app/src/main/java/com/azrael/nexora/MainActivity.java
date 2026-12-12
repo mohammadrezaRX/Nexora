@@ -246,6 +246,9 @@ public final class MainActivity extends Activity {
         status.setText("برای افزودن بعد از یک بلوک، آن را لمس کن؛ برای درج بین دو بلوک، اتصال را لمس کن؛ برای شاخه‌ها خروجی دلخواه را انتخاب کن. بلوک‌ها را هم می‌توانی بکشانی و به هم وصل کنی.");
         status.setTextColor(colorMuted());
         status.setTextSize(11);
+        status.setMaxLines(2);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setLineSpacing(dp(1), 1f);
         status.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         status.setPadding(dp(14), dp(5), dp(14), dp(5));
         status.setBackground(roundRect(colorCard(), colorBorder(), 12));
