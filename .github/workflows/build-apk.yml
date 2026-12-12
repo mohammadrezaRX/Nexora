@@ -1,0 +1,171 @@
+name: Build NEXORA APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_android_sdk_license:
+        description: "Confirm the core Android SDK license. Optional vendor, preview and emulator licenses will be declined."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug:
+    if: \${{ inputs.accept_android_sdk_license }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout Android application source
+        uses: actions/checkout@v7
+        with:
+          ref: APK
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download and verify official Android command-line tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
+          $downloadDir = Join-Path $env:RUNNER_TEMP 'nexora-sdk-download'
+          New-Item -ItemType Directory -Force -Path $sdkRoot, $downloadDir | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $sdkRoot 'cmdline-tools') | Out-Null
+
+          $version = '15859902'
+          $url = 'https://dl.google.com/android/repository/commandlinetools-win-' + $version + '_latest.zip'
+          $zip = Join-Path $downloadDir 'commandlinetools-win.zip'
+          $expectedSha256 = '90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a'
+
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actualSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Command-line tools SHA-256 mismatch. Expected $expectedSha256, got $actualSha256"
+          }
+
+          $extractDir = Join-Path $downloadDir 'extracted'
+          Expand-Archive -LiteralPath $zip -DestinationPath $extractDir -Force
+          $commandLineSource = Join-Path $extractDir 'cmdline-tools'
+          if (-not (Test-Path -LiteralPath (Join-Path $commandLineSource 'bin\sdkmanager.bat'))) {
+            throw 'The downloaded command-line tools archive has an unexpected layout.'
+          }
+
+          Move-Item -LiteralPath $commandLineSource -Destination (Join-Path $sdkRoot 'cmdline-tools\latest')
+          $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
+
+          "ANDROID_HOME=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ANDROID_SDK_ROOT=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$sdkRoot\cmdline-tools\latest\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$sdkRoot\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+          "Downloaded command-line tools version: $version"
+          "SHA-256 verified: $actualSha256"
+
+      - name: Accept core SDK license and install required packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = Join-Path $env:RUNNER_TEMP 'nexora-android-sdk'
+          $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
+
+          # Keep the same explicit license policy as the SDK packaging workflow:
+          # accept the core Android SDK license only and decline optional licenses.
+          $licenseResponses = @('y', 'n', 'n', 'n', 'y', 'n', 'n', 'n', 'n')
+          $licenseResponses | & $sdkManager "--sdk_root=$sdkRoot" --licenses
+          $licenseCommandExitCode = $LASTEXITCODE
+
+          $coreLicense = Join-Path $sdkRoot 'licenses\android-sdk-license'
+          if (-not (Test-Path -LiteralPath $coreLicense -PathType Leaf)) {
+            throw "The core Android SDK license was not accepted. sdkmanager exit code: $licenseCommandExitCode"
+          }
+
+          $optionalLicenses = @(
+            'android-googletv-license',
+            'android-googlexr-license',
+            'android-sdk-arm-dbt-license',
+            'android-sdk-preview-license',
+            'google-gdk-license',
+            'microxr-sysimage-license',
+            'mips-android-sysimage-license'
+          )
+          foreach ($licenseId in $optionalLicenses) {
+            $licenseFile = Join-Path (Join-Path $sdkRoot 'licenses') $licenseId
+            if (Test-Path -LiteralPath $licenseFile) {
+              throw "Refusing optional license acceptance: $licenseId"
+            }
+          }
+          Write-Host 'Accepted only android-sdk-license. Optional vendor, preview and emulator licenses remain declined.'
+
+          $packages = @('platform-tools', 'platforms;android-36', 'build-tools;36.0.0')
+          & $sdkManager "--sdk_root=$sdkRoot" --install $packages
+          if ($LASTEXITCODE -ne 0) {
+            throw "Android SDK package installation failed (exit code $LASTEXITCODE)."
+          }
+
+      - name: Verify Android SDK and Java toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = $env:ANDROID_SDK_ROOT
+          $requiredFiles = @(
+            'platforms\android-36\android.jar',
+            'build-tools\36.0.0\aapt2.exe',
+            'build-tools\36.0.0\d8.bat',
+            'build-tools\36.0.0\zipalign.exe',
+            'build-tools\36.0.0\apksigner.bat',
+            'platform-tools\adb.exe'
+          )
+
+          foreach ($relativePath in $requiredFiles) {
+            $fullPath = Join-Path $sdkRoot $relativePath
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+              throw "Required Android SDK file is missing: $relativePath"
+            }
+          }
+
+          foreach ($tool in @('javac.exe', 'jar.exe', 'keytool.exe')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin\$tool") -PathType Leaf)) {
+              throw "Required JDK tool is missing: $tool"
+            }
+          }
+
+          & (Join-Path $sdkRoot 'platform-tools\adb.exe') version
+          if ($LASTEXITCODE -ne 0) { throw 'ADB verification failed.' }
+          Write-Host "JAVA_HOME=$env:JAVA_HOME"
+          Write-Host "ANDROID_SDK_ROOT=$sdkRoot"
+
+      - name: Build debug APK
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Calculate APK checksum and write build summary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apk = Get-Item -LiteralPath 'build\NEXORA-debug.apk'
+          $hash = (Get-FileHash -LiteralPath $apk.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          @(
+            '## NEXORA Debug APK'
+            ''
+            '- Source branch: APK'
+            '- Package: com.azrael.nexora'
+            '- Version: 0.1.0'
+            "- Size: $([math]::Round($apk.Length / 1KB, 1)) KB"
+            "- SHA-256: $hash"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: NEXORA-debug-apk
+          path: build/NEXORA-debug.apk
+          if-no-files-found: error
+          retention-days: 14
