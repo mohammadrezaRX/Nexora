@@ -88,7 +88,7 @@ Latest Engine workflow:
 
 ## Not yet verified — do not treat as complete
 
-1. **Android APK build:** the latest Android source, including the Test Lab variable inspector and Trace-to-Canvas return path, built successfully in APK workflow run 48986938462. The Debug APK artifact is available in that run.
+1. **Android APK build:** the latest Android source, including the Test Lab variable inspector and Trace-to-Canvas return path, built successfully in APK workflow run 48987175816. The Debug APK artifact is available in that run.
 2. **Physical Android QA:** installation, touch/layout checks and physical-device visual acceptance have not yet been performed.
 3. **Local/LAN phone-to-PC acceptance:** the local bridge is CI-tested, but an actual phone-to-PC connection has not yet been tried.
 4. **Files and media:** preview file storage and image/audio/document attachment simulation are not implemented.
