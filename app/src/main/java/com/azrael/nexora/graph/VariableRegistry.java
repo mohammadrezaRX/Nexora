@@ -248,6 +248,13 @@ public final class VariableRegistry {
             } else if ("flow.while".equals(node.kind)) {
                 registry.validateCondition(config.optString("variable"),
                         config.optString("operator"), node.id);
+            } else if ("data.modify_variable".equals(node.kind)) {
+                String name = config.optString("name");
+                String scope = config.optString("scope", "temporary");
+                registry.require(name, "number", node.id);
+                Definition definition = registry.get(name);
+                if (definition == null || !scope.equals(definition.scope))
+                    throw new IllegalStateException(node.id + ": محدودهٔ عملیات با محدودهٔ متغیر یکسان نیست.");
             } else if ("file.send".equals(node.kind) || "file.inspect".equals(node.kind)
                     || "file.exists".equals(node.kind) || "file.delete".equals(node.kind)) {
                 registry.require(config.optString("file_variable"), "file_ref", node.id);
