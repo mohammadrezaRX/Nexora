@@ -26,6 +26,7 @@ class PreviewEvent:
     kind: str
     text: str = ""
     rows: tuple[tuple[str, ...], ...] = ()
+    button_ids: tuple[tuple[str, ...], ...] = ()
     metadata: tuple[tuple[str, str], ...] = ()
 
 
@@ -89,9 +90,13 @@ class _PreviewSender:
         return self.session._record_output("text", text)
 
     async def send_keypad(self, bot_id: str, chat_id: str, text: str,
-                          rows: list[list[str]]) -> str:
+                          rows: list[list[str]],
+                          button_ids: list[list[str]] | None = None) -> str:
         return self.session._record_output(
-            "keypad", text, tuple(tuple(str(cell) for cell in row) for row in rows)
+            "keypad",
+            text,
+            tuple(tuple(str(cell) for cell in row) for row in rows),
+            tuple(tuple(str(item) for item in row) for row in (button_ids or [])),
         )
 
     async def remove_keypad(self, bot_id: str, chat_id: str) -> None:
@@ -124,10 +129,16 @@ class PreviewSession:
         return f"{self.session_id}:{self._event_counter}"
 
     def _record_output(self, kind: str, text: str,
-                       rows: tuple[tuple[str, ...], ...] = ()) -> str:
+                       rows: tuple[tuple[str, ...], ...] = (),
+                       button_ids: tuple[tuple[str, ...], ...] = ()) -> str:
         event_id = self._next_id()
         self.events.append(PreviewEvent(
-            event_id=event_id, direction="out", kind=kind, text=str(text), rows=rows,
+            event_id=event_id,
+            direction="out",
+            kind=kind,
+            text=str(text),
+            rows=rows,
+            button_ids=button_ids,
         ))
         return event_id
 
