@@ -1,0 +1,41 @@
+name: Nexora Editor V2 APK Build
+
+on:
+  push:
+    branches: [editor-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Editor V2 source
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 36 build packages
+        shell: pwsh
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and verify debug APK
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Upload Editor V2 debug APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: NEXORA-editor-v2-debug-apk
+          path: build/NEXORA-debug.apk
+          if-no-files-found: error
+          retention-days: 14
