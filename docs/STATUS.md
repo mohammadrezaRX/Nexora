@@ -33,7 +33,7 @@ Updated: 2026-12-12
   - flow.delay
   - flow.end
 - Text, numeric and boolean conditions; numeric comparisons and variable arithmetic use Decimal.
-- Numeric variable updates require an existing number variable and preserve its temporary/conversation/user/bot scope. Division by zero and non-finite results are rejected.
+- Numeric variable updates require an existing number variable and preserve its temporary/conversation/user/bot scope. The operand accepts a finite numeric literal or one complete numeric variable reference (for example, {{step}}). Division by zero, malformed templates and non-finite results are rejected.
 - Repeat and While maintain per-loop-node counters in each ExecutionContext, support nested loops and enforce per-node limits plus the global step/time limits.
 - Runtime event variables include message_text, button_id, chat_id, sender_id and message_id, plus user-defined variables.
 - Temporary variables are scoped to one execution. Conversation variables are scoped by bot and chat, stored in SQLite and expire by TTL (the chat wizard currently sets seven days).
@@ -89,7 +89,7 @@ Updated: 2026-12-12
 
 ## Verification
 
-- Full automated suite: **155 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes Button ID routing, NXB contract-v6 compatibility, nested loops, a While/Counter integration scenario, numeric variable operations, scoped variable persistence and Test Lab variable snapshots.
+- Full automated suite: **156 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes Button ID routing, NXB contract-v6 compatibility, nested loops, While/Counter integration, arithmetic using a second numeric variable reference, scoped variable persistence and Test Lab variable snapshots.
 - compileall -q src tests scripts: passed in GitHub Actions.
 - Tests cover connection/credential safety, management, graph builder flows, graph repository/versioning, conversation state isolation, engine branching/timeouts/cancellation, validation, polling and API error sanitization.
 - Live getMe has previously been verified for the central bot.
