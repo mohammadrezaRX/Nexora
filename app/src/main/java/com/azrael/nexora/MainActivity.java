@@ -656,8 +656,9 @@ public final class MainActivity extends Activity {
         if (title.contains("صفحه‌کلید")) return "ic_keypad";
         if (title.contains("پیام") || title.contains("دریافت پاسخ")) return "ic_message";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "ic_support";
+        if (title.contains("پایان مسیر")) return "";
         if (title.contains("تکرار") || title.contains("تا وقتی") || title.contains("فقط بار اول")
-                || title.contains("یک‌باره") || title.contains("پایان") || title.contains("مکث"))
+                || title.contains("یک‌باره") || title.contains("مکث"))
             return "ic_flow";
         if (title.contains("شرط")) return "ic_logic";
         if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
