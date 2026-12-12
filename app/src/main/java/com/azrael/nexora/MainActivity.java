@@ -1940,6 +1940,84 @@ String[] actions = {"ویرایش بلوک", "حذف بلوک"};
                 node.config.put("field_variables", new JSONObject(mappingsJson.getText().toString()));
                 node.config.put("result_variable", resultVariable.getText().toString().trim());
             }));
+        } else if ("flow.repeat".equals(node.kind)) {
+            EditText iterations = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
+                    String.valueOf(node.config.optInt("iterations", 3)));
+            showFormDialog("ویرایش حلقه Repeat", fields, () -> {
+                int count = Integer.parseInt(iterations.getText().toString().trim());
+                if (count < 1 || count > 100)
+                    throw new IllegalArgumentException("تعداد تکرار باید بین ۱ تا ۱۰۰ باشد.");
+                updateConfig(node, () -> node.config.put("iterations", count));
+            });
+        } else if ("flow.while".equals(node.kind)) {
+            VariablePicker variable = addVariablePicker(
+                    fields, "متغیر شرط", node.config.optString("variable", "message_text"));
+            String[] whileLabels = {
+                    "برابر است با", "برابر نیست با", "شامل می‌شود", "شامل نمی‌شود",
+                    "شروع می‌شود با", "پایان می‌یابد با", "خالی است", "خالی نیست",
+                    "بزرگ‌تر از", "بزرگ‌تر یا برابر", "کوچک‌تر از", "کوچک‌تر یا برابر",
+                    "درست است", "نادرست است"
+            };
+            String[] whileCodes = {
+                    "eq", "ne", "contains", "not_contains", "starts_with", "ends_with",
+                    "is_empty", "not_empty", "gt", "gte", "lt", "lte", "is_true", "is_false"
+            };
+            Spinner operator = spinner(whileLabels);
+            operator.setSelection(Math.max(0, indexOf(whileCodes, node.config.optString("operator", "lt"))));
+            fields.addView(text("عملگر شرط", 11, colorMuted(), true));
+            fields.addView(operator, spinnerParams());
+            EditText value = addField(fields, "مقدار مقایسه", node.config.optString("value", ""));
+            addVariableInsertionRow(fields, value);
+            EditText maximum = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
+                    String.valueOf(node.config.optInt("max_iterations", 20)));
+            showFormDialog("ویرایش حلقه While", fields, () -> {
+                int limit = Integer.parseInt(maximum.getText().toString().trim());
+                if (limit < 1 || limit > 100)
+                    throw new IllegalArgumentException("حداکثر تکرار باید بین ۱ تا ۱۰۰ باشد.");
+                String selected = selectedVariable(variable);
+                if (selected == null || selected.trim().isEmpty())
+                    throw new IllegalArgumentException("متغیر شرط را انتخاب کن.");
+                updateConfig(node, () -> {
+                    node.config.put("variable", selected);
+                    node.config.put("operator", whileCodes[Math.max(0,
+                            Math.min(operator.getSelectedItemPosition(), whileCodes.length - 1))]);
+                    node.config.put("value", value.getText().toString());
+                    node.config.put("max_iterations", limit);
+                });
+            });
+        } else if ("data.modify_variable".equals(node.kind)) {
+            VariablePicker target = addVariablePicker(
+                    fields, "متغیر عددی مقصد", node.config.optString("name", ""));
+            String[] operationCodes = {"set", "increment", "decrement", "add", "subtract", "multiply", "divide"};
+            String[] operationLabels = {"تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق", "ضرب", "تقسیم"};
+            Spinner operation = spinner(operationLabels);
+            operation.setSelection(Math.max(0, indexOf(operationCodes,
+                    node.config.optString("operation", "increment"))));
+            fields.addView(text("عملیات", 11, colorMuted(), true));
+            fields.addView(operation, spinnerParams());
+            EditText value = addField(fields, "مقدار یا گام عددی", node.config.optString("value", "1"));
+            addVariableInsertionRow(fields, value);
+            Spinner scope = spinner(new String[] {
+                    "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
+            });
+            String[] scopeCodes = {"temporary", "conversation", "user", "bot"};
+            scope.setSelection(Math.max(0, indexOf(scopeCodes,
+                    node.config.optString("scope", "temporary"))));
+            fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
+            fields.addView(scope, spinnerParams());
+            showFormDialog("ویرایش عملیات متغیر", fields, () -> {
+                String name = selectedVariable(target);
+                String selectedScope = name.startsWith("user.") ? "user"
+                        : (name.startsWith("bot.") ? "bot"
+                        : scopeCodes[Math.max(0, Math.min(scope.getSelectedItemPosition(), 3))]);
+                updateConfig(node, () -> {
+                    node.config.put("name", name);
+                    node.config.put("operation", operationCodes[Math.max(0,
+                            Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
+                    node.config.put("value", value.getText().toString().trim());
+                    node.config.put("scope", selectedScope);
+                });
+            });
         } else if ("flow.delay".equals(node.kind)) {
             EditText seconds = addField(fields, "مدت مکث به ثانیه",
                     String.valueOf(node.config.optDouble("seconds", 1)));
