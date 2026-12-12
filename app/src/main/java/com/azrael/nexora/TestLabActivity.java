@@ -2,7 +2,6 @@ package com.azrael.nexora;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -20,7 +19,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -663,7 +661,7 @@ public final class TestLabActivity extends Activity {
         if ("localhost".equalsIgnoreCase(host)) {
             addresses = InetAddress.getAllByName("localhost");
         } else {
-            if (!host.matches("[0-9]{1,3}(\\\\.[0-9]{1,3}){3}")) {
+            if (!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) {
                 throw new IllegalArgumentException("فقط localhost یا IP خصوصی IPv4 مجاز است.");
             }
             addresses = InetAddress.getAllByName(host);
