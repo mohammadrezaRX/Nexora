@@ -7,7 +7,7 @@ from src.engine.runtime import BotEngine
 from src.engine.registry import build_builtin_registry
 from src.engine.validation import validate_definition
 from src.storage.conversation_state import SQLiteConversationStateStore
-from src.storage.database import initialize_database
+from src.storage.database import initialize_database, transaction
 
 
 class RecordingSender:
@@ -24,6 +24,13 @@ class UnifiedVariableRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.database = Path(self.temp.name) / "variables.sqlite3"
         initialize_database(self.database)
+        with transaction(self.database) as connection:
+            connection.execute("INSERT INTO users (user_id) VALUES ('owner')")
+            connection.execute(
+                """INSERT INTO bots
+                   (bot_id, owner_user_id, display_name, platform_bot_id, status)
+                   VALUES ('bot-variables', 'owner', 'Variables', 'platform-variables', 'disabled')"""
+            )
         self.store = SQLiteConversationStateStore(self.database)
         self.sender = RecordingSender()
         self.engine = BotEngine(self.sender, conversation_store=self.store)
@@ -128,11 +135,13 @@ class UnifiedVariableRuntimeTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
-        result = await self.engine.execute(
-            graph, chat_id="chat-variables", message_text="start"
-        )
+        self.assert_graph_valid(graph)
+        result = await self.execute_with_diagnostics(graph)
 
-        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(
+            result.status, "succeeded",
+            f"failed_node={result.failed_node_id} code={result.error_code} trace={result.trace}",
+        )
         self.assertNotIn(
             "display_name", self.store.load("bot-variables", "chat-variables")
         )
@@ -166,11 +175,13 @@ class UnifiedVariableRuntimeTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
 
-        result = await self.engine.execute(
-            graph, chat_id="chat-variables", message_text="start"
-        )
+        self.assert_graph_valid(graph)
+        result = await self.execute_with_diagnostics(graph)
 
-        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(
+            result.status, "succeeded",
+            f"failed_node={result.failed_node_id} code={result.error_code} trace={result.trace}",
+        )
         self.assertNotIn("temporary_note", self.engine.last_variable_snapshot["execution"])
 
 
