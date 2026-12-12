@@ -48,10 +48,14 @@ public final class GraphDocument {
         final List<Node> nodes;
         final List<Edge> edges;
         final Map<Node, float[]> positions = new HashMap<>();
+        final String insertionTargetId;
+        final String insertionOutputKey;
 
         Snapshot(GraphDocument graph) {
             nodes = new ArrayList<>(graph.nodes);
             edges = new ArrayList<>(graph.edges);
+            insertionTargetId = graph.insertionTargetId;
+            insertionOutputKey = graph.insertionOutputKey;
             for (Node node : graph.nodes) positions.put(node, new float[] {node.x, node.y});
         }
 
@@ -60,6 +64,8 @@ public final class GraphDocument {
             graph.nodes.addAll(nodes);
             graph.edges.clear();
             graph.edges.addAll(edges);
+            graph.insertionTargetId = insertionTargetId;
+            graph.insertionOutputKey = insertionOutputKey;
             for (Map.Entry<Node, float[]> item : positions.entrySet()) {
                 item.getKey().x = item.getValue()[0];
                 item.getKey().y = item.getValue()[1];
