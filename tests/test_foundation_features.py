@@ -231,6 +231,41 @@ class FoundationRuntimeTests(unittest.IsolatedAsyncioTestCase):
             "A three-pass Repeat is entered a fourth time to take the done output.",
         )
 
+    async def test_while_and_counter_operations_repeat_until_condition_is_false(self):
+        sender = Sender()
+        definition = graph(
+            [
+                Node("start", "trigger.message"),
+                Node("init", "data.set_variable", {
+                    "name": "counter", "value": "0", "value_type": "number",
+                    "scope": "temporary", "only_if_unset": True,
+                }),
+                Node("loop", "flow.while", {
+                    "variable": "counter", "operator": "lt", "value": "3",
+                    "max_iterations": 5,
+                }),
+                Node("increment", "data.modify_variable", {
+                    "name": "counter", "operation": "increment", "value": "1",
+                    "scope": "temporary",
+                }),
+                Node("done", "message.send_text", {"text": "count={{counter}}"}),
+                Node("end", "flow.end"),
+            ],
+            [
+                Edge("start", "next", "init"),
+                Edge("init", "next", "loop"),
+                Edge("loop", "body", "increment"),
+                Edge("loop", "done", "done"),
+                Edge("increment", "next", "loop"),
+                Edge("done", "next", "end"),
+            ],
+        )
+        result = await BotEngine(sender).execute(definition, chat_id="while-counter", message_text="")
+        self.assertEqual(result.status, "succeeded",
+                         f"status={result.status} error={result.error_code} node={result.failed_node_id}")
+        self.assertEqual([item[2] for item in sender.messages], ["count=3"])
+        self.assertEqual(sum(step.node_id == "loop" for step in result.trace), 4)
+
     async def test_numeric_variable_operation_persists_across_preview_turns(self):
         state = State()
         sender = Sender()
