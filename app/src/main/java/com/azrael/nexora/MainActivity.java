@@ -61,7 +61,6 @@ public final class MainActivity extends Activity {
     private static final String DARK_MODE = "dark_mode";
     private static final String OPERATOR_CHAT = "support_operator_chat";
     private static final String OPERATOR_SENDER = "support_operator_sender";
-    private static final String AUTOSAVE_GRAPH = "autosave_graph";
 
     private GraphDocument graph;
     private GraphCanvasView canvas;
@@ -164,8 +163,7 @@ public final class MainActivity extends Activity {
 
         graph = new GraphDocument();
         String saved = state == null ? null : state.getString("graph_json");
-        if (saved == null)
-            saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(AUTOSAVE_GRAPH, null);
+        if (saved == null) saved = readAutosave();
         if (saved != null) {
             try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
             catch (Exception error) {
@@ -262,6 +260,7 @@ public final class MainActivity extends Activity {
             redoHistory.clear();
         }
         historySnapshot = captureGraphSnapshot();
+        saveAutosave(historySnapshot);
         updateHistoryButtons();
     }
 
@@ -622,6 +621,129 @@ public final class MainActivity extends Activity {
             else if (which == 5) showOperatorSettings();
             else createSupportBlueprint();
         });
+    }
+
+    private File projectDirectory() {
+        File directory = new File(getFilesDir(), "projects");
+        if (!directory.exists() && !directory.mkdirs())
+            throw new IllegalStateException("ساخت پوشه پروژه‌ها ممکن نشد.");
+        return directory;
+    }
+
+    private String safeProjectName(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.toLowerCase(java.util.Locale.ROOT).endsWith(".nexproj"))
+            value = value.substring(0, value.length() - 8);
+        StringBuilder safe = new StringBuilder();
+        for (int i = 0; i < value.length() && safe.length() < 64; i++) {
+            char ch = value.charAt(i);
+            safe.append("/\\:*?\"<>|".indexOf(ch) >= 0 ? '_' : ch);
+        }
+        String result = safe.toString().trim();
+        if (result.isEmpty() || ".".equals(result) || "..".equals(result))
+            throw new IllegalArgumentException("نام پروژه معتبر نیست.");
+        return result;
+    }
+
+    private void showProjectManager() {
+        try {
+            File[] files = projectDirectory().listFiles((directory, name) ->
+                    name.toLowerCase(java.util.Locale.ROOT).endsWith(".nexproj"));
+            if (files == null) files = new File[0];
+            final File[] projects = files;
+            String[] labels = new String[projects.length + 1];
+            for (int i = 0; i < projects.length; i++) labels[i] = projects[i].getName();
+            labels[projects.length] = "＋ ذخیره پروژه فعلی";
+            showStyledChoiceDialog("پروژه‌های من", labels, which -> {
+                if (which == projects.length) requestSaveLocalProject(currentProjectName);
+                else showLocalProjectActions(projects[which]);
+            });
+        } catch (Exception error) {
+            toast("مدیریت پروژه‌ها باز نشد: " + error.getMessage());
+        }
+    }
+
+    private void requestSaveLocalProject(String initialName) {
+        LinearLayout fields = formContainer();
+        EditText name = addField(fields, "نام پروژه", initialName == null || initialName.isEmpty()
+                ? "پروژه جدید" : initialName);
+        showFormDialog("ذخیره در پروژه‌های من", fields, () -> {
+            String safe = safeProjectName(name.getText().toString());
+            File destination = new File(projectDirectory(), safe + ".nexproj");
+            if (destination.exists()) {
+                new AlertDialog.Builder(this)
+                        .setTitle("جایگزینی پروژه")
+                        .setMessage("پروژه‌ای با این نام وجود دارد. جایگزین شود؟")
+                        .setNegativeButton("لغو", null)
+                        .setPositiveButton("جایگزینی", (dialog, which) -> writeLocalProject(destination, safe))
+                        .show();
+            } else {
+                writeLocalProject(destination, safe);
+            }
+        });
+    }
+
+    private void writeLocalProject(File destination, String projectName) {
+        try (OutputStream output = new FileOutputStream(destination)) {
+            output.write(graph.toProjectJson().toString(2).getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            currentProjectName = projectName;
+            saveAutosave(captureGraphSnapshot());
+            toast("پروژه در Nexora ذخیره شد.");
+        } catch (Exception error) {
+            toast("ذخیره پروژه انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private void showLocalProjectActions(File project) {
+        showStyledChoiceDialog(project.getName(),
+                new String[] {"باز کردن پروژه", "تغییر نام", "حذف پروژه"},
+                which -> {
+                    if (which == 0) loadLocalProject(project);
+                    else if (which == 1) renameLocalProject(project);
+                    else new AlertDialog.Builder(this)
+                            .setTitle("حذف پروژه")
+                            .setMessage("پروژه «" + project.getName() + "» حذف شود؟")
+                            .setNegativeButton("بازگشت", null)
+                            .setPositiveButton("حذف", (dialog, selected) -> {
+                                if (project.delete()) {
+                                    if (project.getName().equals(currentProjectName + ".nexproj"))
+                                        currentProjectName = "";
+                                    toast("پروژه حذف شد.");
+                                } else toast("حذف پروژه انجام نشد.");
+                                showProjectManager();
+                            }).show();
+                });
+    }
+
+    private void renameLocalProject(File project) {
+        String oldName = project.getName();
+        if (oldName.toLowerCase(java.util.Locale.ROOT).endsWith(".nexproj"))
+            oldName = oldName.substring(0, oldName.length() - 8);
+        LinearLayout fields = formContainer();
+        EditText name = addField(fields, "نام جدید پروژه", oldName);
+        showFormDialog("تغییر نام پروژه", fields, () -> {
+            String safe = safeProjectName(name.getText().toString());
+            File target = new File(projectDirectory(), safe + ".nexproj");
+            if (target.exists()) throw new IllegalArgumentException("پروژه‌ای با این نام وجود دارد.");
+            if (!project.renameTo(target))
+                throw new IllegalStateException("تغییر نام پروژه انجام نشد.");
+            if (oldName.equals(currentProjectName)) currentProjectName = safe;
+            toast("نام پروژه تغییر کرد.");
+        });
+    }
+
+    private void loadLocalProject(File project) {
+        try (InputStream input = new java.io.FileInputStream(project)) {
+            JSONObject document = new JSONObject(
+                    new String(readLimited(input), StandardCharsets.UTF_8));
+            graph = GraphDocument.fromProjectJson(document);
+            currentProjectName = project.getName().replaceFirst("(?i)\\.nexproj$", "");
+            buildScreen();
+            toast("پروژه باز شد.");
+        } catch (Exception error) {
+            toast("باز کردن پروژه انجام نشد: " + error.getMessage());
+        }
     }
 
     private void showOperatorSettings() {
@@ -2621,11 +2743,36 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String readAutosave() {
+        File file = new File(getFilesDir(), "autosave.nexproj");
+        if (!file.isFile()) return null;
+        try (InputStream input = new java.io.FileInputStream(file)) {
+            return new String(readLimited(input), StandardCharsets.UTF_8);
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
     private void saveAutosave(String snapshot) {
         if (snapshot == null) return;
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(AUTOSAVE_GRAPH, snapshot)
-                .apply();
+        File file = new File(getFilesDir(), "autosave.nexproj");
+        File temporary = new File(getFilesDir(), "autosave.nexproj.tmp");
+        try (OutputStream output = new FileOutputStream(temporary)) {
+            output.write(snapshot.getBytes(StandardCharsets.UTF_8));
+            output.flush();
+        } catch (Exception error) {
+            toast("ذخیره خودکار انجام نشد: " + error.getMessage());
+            return;
+        }
+        if (file.exists() && !file.delete()) {
+            temporary.delete();
+            toast("فایل ذخیره خودکار قابل جایگزینی نیست.");
+            return;
+        }
+        if (!temporary.renameTo(file)) {
+            temporary.delete();
+            toast("ثبت فایل ذخیره خودکار انجام نشد.");
+        }
     }
 
     private void changed(String message) {
