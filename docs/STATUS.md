@@ -23,12 +23,18 @@ Updated: 2026-12-12
   - message.remove_keypad
   - input.capture
   - data.set_variable
+  - data.modify_variable (set/increment/decrement/add/subtract/multiply/divide; numeric-only)
+  - flow.repeat (bounded 1–100)
+  - flow.while (bounded 1–100)
+  - flow.once
   - data.set_conversation
   - data.delete_conversation
   - logic.condition
   - flow.delay
   - flow.end
-- Text and numeric conditions; comparisons use Decimal for numeric operators.
+- Text, numeric and boolean conditions; numeric comparisons and variable arithmetic use Decimal.
+- Numeric variable updates require an existing number variable and preserve its temporary/conversation/user/bot scope. Division by zero and non-finite results are rejected.
+- Repeat and While maintain per-loop-node counters in each ExecutionContext, support nested loops and enforce per-node limits plus the global step/time limits.
 - Runtime event variables include message_text, button_id, chat_id, sender_id and message_id, plus user-defined variables.
 - Temporary variables are scoped to one execution. Conversation variables are scoped by bot and chat, stored in SQLite and expire by TTL (the chat wizard currently sets seven days).
 - Graph repository supports draft creation/cloning, saving, validation, version publishing and immutable published versions.
@@ -60,7 +66,8 @@ Updated: 2026-12-12
 - Preview uses the existing production `BotEngine.execute()`; no second graph interpreter exists.
 - Each preview has a unique bot/chat/sender identity, isolated in-memory scoped state and a recording sender. It does not use production SQLite state, bot tokens, Rubika HTTP, publish or activation operations.
 - The Preview sender preserves both keypad rows and stable button IDs. Simulated button clicks are submitted through the built-in `button_id` variable.
-- Added `src/engine/test_lab_bridge.py`: a Bearer-authenticated local HTTP API that accepts validated NXB snapshots and returns text/keypad output plus execution trace.
+- Added `src/engine/test_lab_bridge.py`: a Bearer-authenticated local HTTP API that accepts validated NXB snapshots and returns text/keypad output plus execution trace and scoped variable snapshots.
+- Preview snapshots expose execution-local, conversation, user and bot variable values without exposing message content or internal reserved keys in the Android inspector.
 - Added `scripts/run_test_lab.py`: starts the service with a temporary random token when `NEXORA_TESTLAB_TOKEN` is absent.
 - The bridge binds to loopback by default. LAN mode requires an explicit `--allow-lan` and a specific private/link-local IPv4 interface. Public IPs, IPv6 and `0.0.0.0` are rejected.
 - The Android APK source now includes a Persian Test Lab chat Activity, local connection settings, text input, interactive keypad buttons, reset and trace display. It submits a private NXB snapshot to the local bridge.
@@ -82,7 +89,7 @@ Updated: 2026-12-12
 
 ## Verification
 
-- Full automated suite: **150 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes the Button ID end-to-end route, NXB contract-v5 validation, and local Test Lab bridge tests.
+- Full automated suite: **154 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes Button ID routing, NXB contract-v6 compatibility, nested loops, numeric variable operations, scoped variable persistence and Test Lab variable snapshots.
 - compileall -q src tests scripts: passed in GitHub Actions.
 - Tests cover connection/credential safety, management, graph builder flows, graph repository/versioning, conversation state isolation, engine branching/timeouts/cancellation, validation, polling and API error sanitization.
 - Live getMe has previously been verified for the central bot.
@@ -90,13 +97,13 @@ Updated: 2026-12-12
 - The central polling process was restarted with the latest code and its single process chain was verified.
 - The latest graph-builder changes are automated-test verified; manual visual acceptance in the Rubika chat remains outstanding.
 - Button ID callback-to-condition routing passes the offline ActiveBotRuntime integration test. A customer bot has not yet been activated and tested end-to-end with a real user-owned token.
-- Test Lab bridge and Python Preview are CI-verified. Android Test Lab source has not yet passed a new APK build, physical-device QA or a real local/LAN connection test.
+- Test Lab bridge and Python Preview are CI-verified. The Android Test Lab source now displays scoped variable snapshots and can return a selected trace node to the Canvas; APK build and physical-device QA are tracked on the APK branch.
 
 ## Known limitations / next work
 
 - Visual graph editing is provided by NEXORA; the central bot is management and file intake only.
 - No wait-for-reply/resume node, scheduled triggers, reusable subflows or template marketplace yet.
-- Test Lab file/image/audio simulation, a preview file store and clickable trace-to-node highlighting remain unimplemented.
+- Test Lab file/image/audio simulation and a preview file store remain unimplemented. Trace-node navigation is available in the Android source and requires APK build/device QA.
 - Template button currently explains that the template library is not connected.
 - Token handoff is local Windows DPAPI only and not end-user self-service.
 - Inline Keypad requires the separate HTTPS Webhook receiver.
