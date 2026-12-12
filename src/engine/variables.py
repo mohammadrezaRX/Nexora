@@ -220,6 +220,33 @@ class VariableRegistry:
             return operator in {"contains", "not_contains", "starts_with", "ends_with"}
         return False
 
+    def validate_numeric_operand(self, value: object, node_id: str) -> None:
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise VariableSchemaError(f"{node_id}: مقدار عملیات باید عدد یا متغیر عددی باشد.")
+        candidate = str(value).strip()
+        match = TEMPLATE.fullmatch(candidate)
+        if match:
+            definition = self.get(match.group(1))
+            if definition is not None and definition.value_type not in {"number", "any"}:
+                raise VariableSchemaError(
+                    f"{node_id}: مقدار «{match.group(1)}» عددی نیست."
+                )
+            return
+        if "{{" in candidate or "}}" in candidate:
+            raise VariableSchemaError(
+                f"{node_id}: مقدار عملیات باید یک عدد ثابت یا یک ارجاع متغیر کامل باشد."
+            )
+        try:
+            number = Decimal(candidate)
+        except (InvalidOperation, ValueError):
+            raise VariableSchemaError(
+                f"{node_id}: مقدار عملیات باید عددی باشد."
+            ) from None
+        if not number.is_finite():
+            raise VariableSchemaError(
+                f"{node_id}: مقدار عملیات باید عددی متناهی باشد."
+            )
+
     def validate_condition(self, name: str, operator: str, node_id: str) -> None:
         definition = self.get(name)
         if definition is None:
@@ -261,6 +288,7 @@ class VariableRegistry:
                     raise VariableSchemaError(
                         f"{node_id}: محدودهٔ عملیات با محدودهٔ متغیر «{definition.name}» یکسان نیست."
                     )
+                self.validate_numeric_operand(config.get("value"), node_id)
             elif kind in {"file.send", "file.inspect", "file.exists", "file.delete"}:
                 self.require(str(config.get("file_variable", "")), expected={"file_ref"})
             elif kind == "support.ticket_create":
