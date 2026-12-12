@@ -59,7 +59,7 @@ Updated: 2026-12-12
 ### Latest verification
 
 - Engine branch: 156 automated tests passed, including nested Repeat, While with a mutable Counter, arithmetic using a second numeric variable reference, persisted conversation values and division-by-zero handling.
-- APK branch: latest workflow run [48987175816](https://github.com/mohammadrezaRX/Nexora/actions/runs/48987175816) succeeded on commit d0648346b41f58a6085c4ce2dad3985ddcf6ac14.
+- APK branch: latest workflow run [48987480142](https://github.com/mohammadrezaRX/Nexora/actions/runs/48987480142) succeeded on commit 71328326b17e1acf493e07c273b52121058dbd0c.
 - Android resource compilation, Java compilation, DEX conversion, APK packaging, zipalign and signing succeeded. APK signature verification passed for v1, v2 and v3.
 - Artifact: NEXORA-debug-apk, APK size 1,365,918 bytes. Physical-device installation and manual UI/gesture QA remain outstanding.
 
