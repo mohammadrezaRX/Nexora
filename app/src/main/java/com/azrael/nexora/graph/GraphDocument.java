@@ -903,7 +903,8 @@ public final class GraphDocument {
                 || (root.optInt("engineContractVersion", -1) != 2
                 && root.optInt("engineContractVersion", -1) != 3
                 && root.optInt("engineContractVersion", -1) != 4
-                && root.optInt("engineContractVersion", -1) != 5)) {
+                && root.optInt("engineContractVersion", -1) != 5
+                && root.optInt("engineContractVersion", -1) != 6)) {
             throw new IllegalArgumentException("نسخه یا قالب پروژه پشتیبانی نمی‌شود.");
         }
         String entry = root.optString("entryNodeId");
@@ -974,7 +975,7 @@ public final class GraphDocument {
         JSONObject root = new JSONObject();
         root.put("format", "NEXORA");
         root.put("schemaVersion", 1);
-        root.put("engineContractVersion", 5);
+        root.put("engineContractVersion", 6);
         root.put("entryNodeId", entryNodeId);
 
         JSONArray nodeArray = new JSONArray();
