@@ -1330,7 +1330,10 @@ public final class GraphDocument {
             JSONObject item = new JSONObject();
             item.put("id", node.id);
             item.put("kind", node.kind);
-            item.put("config", new JSONObject(node.config.toString()));
+            JSONObject serializedConfig = new JSONObject(node.config.toString());
+            if (executableOnly && "flow.end".equals(node.kind))
+                serializedConfig.remove("editor_explicit");
+            item.put("config", serializedConfig);
             nodeArray.put(item);
 
             JSONObject layout = new JSONObject();
