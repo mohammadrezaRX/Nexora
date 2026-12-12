@@ -784,7 +784,8 @@ public final class GraphCanvasView extends View {
             case "data.set_variable":
             case "data.modify_variable":
             case "data.set_conversation":
-            case "data.delete_conversation": return 0xFFFFB85C;
+            case "data.delete_conversation":
+            case "data.record": return 0xFFFFB85C;
             case "flow.delay": return 0xFFA9B8CD;
             case "input.capture": return 0xFF67D9EC;
             case "flow.repeat": return 0xFF9B8CFF;
