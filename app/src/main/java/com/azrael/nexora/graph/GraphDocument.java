@@ -136,15 +136,10 @@ public final class GraphDocument {
 
     private String firstAvailableOutput(Node node) {
         if (node == null) return null;
+        // Selecting a node means "continue its primary path". If that output is
+        // already connected, insertion splits the existing edge instead of failing.
         String preferred = continuationOutput(node.kind);
-        if (preferred != null && supportsOutput(node.kind, preferred)) {
-            for (Edge edge : edges)
-                if (edge.from.equals(node.id) && edge.output.equals(preferred)) {
-                    preferred = null;
-                    break;
-                }
-            if (preferred != null) return preferred;
-        }
+        if (preferred != null && supportsOutput(node.kind, preferred)) return preferred;
         for (String output : outputsFor(node.kind)) {
             boolean occupied = false;
             for (Edge edge : edges) {
@@ -302,9 +297,11 @@ public final class GraphDocument {
                     ? firstAvailableOutput(source) : insertionOutputKey;
             if (output == null || !supportsOutput(source.kind, output))
                 throw new IllegalStateException("برای قراردادن پایان، یک خروجی آزاد انتخاب کن.");
-            for (Edge edge : edges)
+            for (int i = edges.size() - 1; i >= 0; i--) {
+                Edge edge = edges.get(i);
                 if (edge.from.equals(source.id) && edge.output.equals(output))
-                    throw new IllegalStateException("این خروجی به مسیر دیگری وصل است؛ ابتدا اتصال آن را جدا کن.");
+                    edges.remove(i);
+            }
             Node end = addNode(id("end"), "flow.end", new JSONObject(),
                     source.x, source.y + 174f);
             edges.add(new Edge(source.id, output, end.id));
