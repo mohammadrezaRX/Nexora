@@ -253,11 +253,20 @@ public final class VariableRegistry {
             } else if ("data.modify_variable".equals(node.kind)) {
                 String name = config.optString("name");
                 String scope = config.optString("scope", "temporary");
-                registry.require(name, "number", node.id);
-                Definition definition = registry.get(name);
-                if (definition == null || !scope.equals(definition.scope))
-                    throw new IllegalStateException(node.id + ": محدودهٔ عملیات با محدودهٔ متغیر یکسان نیست.");
-                registry.validateNumericOperand(config.optString("value", ""), node.id);
+                String operation = config.optString("operation", "");
+                if ("delete".equals(operation)) {
+                    Definition definition = registry.get(name);
+                    if (definition == null)
+                        throw new IllegalStateException(node.id + ": متغیر برای حذف تعریف نشده است.");
+                    if (!scope.equals(definition.scope))
+                        throw new IllegalStateException(node.id + ": محدودهٔ حذف با محدودهٔ متغیر یکسان نیست.");
+                } else {
+                    registry.require(name, "number", node.id);
+                    Definition definition = registry.get(name);
+                    if (definition == null || !scope.equals(definition.scope))
+                        throw new IllegalStateException(node.id + ": محدودهٔ عملیات با محدودهٔ متغیر یکسان نیست.");
+                    registry.validateNumericOperand(config.optString("value", ""), node.id);
+                }
             } else if ("file.send".equals(node.kind) || "file.inspect".equals(node.kind)
                     || "file.exists".equals(node.kind) || "file.delete".equals(node.kind)) {
                 registry.require(config.optString("file_variable"), "file_ref", node.id);
