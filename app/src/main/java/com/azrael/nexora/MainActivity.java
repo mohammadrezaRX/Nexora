@@ -212,8 +212,12 @@ public final class MainActivity extends Activity {
         canvas.setDarkMode(darkMode);
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
-            graph.setInsertionTarget(node == null ? null : node.id);
-            status.setText("«" + label(node.kind) + "» انتخاب شد؛ بلوک جدید فقط به ادامه همین مسیر اضافه می‌شود.");
+            if (node == null) {
+                status.setText("یک بلوک یا خروجی را برای تعیین محل درج انتخاب کن.");
+                return;
+            }
+            graph.setInsertionTarget(node.id);
+            status.setText("«" + label(node.kind) + "» انتخاب شد؛ بلوک جدید بلافاصله پس از همین نقطه درج می‌شود.");
         });
         canvas.setOutputSelectionListener((node, output) -> {
             try {
@@ -2761,33 +2765,44 @@ public final class MainActivity extends Activity {
     private void undoGraph() {
         if (undoHistory.isEmpty()) return;
         String current = captureGraphSnapshot();
-        String target = undoHistory.pop();
+        String target = undoHistory.peek();
+        if (!restoreHistorySnapshot(target, "آخرین تغییر بازگردانده شد.")) return;
+        undoHistory.pop();
         if (current != null) redoHistory.push(current);
-        restoreHistorySnapshot(target, "آخرین تغییر بازگردانده شد.");
+        trimHistory(redoHistory);
+        updateHistoryButtons();
     }
 
     private void redoGraph() {
         if (redoHistory.isEmpty()) return;
         String current = captureGraphSnapshot();
-        String target = redoHistory.pop();
+        String target = redoHistory.peek();
+        if (!restoreHistorySnapshot(target, "تغییر دوباره اعمال شد.")) return;
+        redoHistory.pop();
         if (current != null) undoHistory.push(current);
-        restoreHistorySnapshot(target, "تغییر دوباره اعمال شد.");
+        trimHistory(undoHistory);
+        updateHistoryButtons();
     }
 
-    private void restoreHistorySnapshot(String snapshot, String message) {
-        boolean previous = preserveHistoryOnRebuild;
-        preserveHistoryOnRebuild = true;
+    private void trimHistory(Deque<String> history) {
+        while (history.size() > 50) history.removeLast();
+    }
+
+    private boolean restoreHistorySnapshot(String snapshot, String message) {
         try {
-            graph = GraphDocument.fromProjectJson(new JSONObject(snapshot));
-            buildScreen();
+            GraphDocument restored = GraphDocument.fromProjectJson(new JSONObject(snapshot));
+            graph = restored;
+            if (canvas != null) {
+                canvas.setGraph(graph);
+                canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
+            }
             historySnapshot = captureGraphSnapshot();
             saveAutosave(historySnapshot);
             if (status != null) status.setText(message);
+            return true;
         } catch (Exception error) {
             toast("بازگردانی تغییر انجام نشد: " + error.getMessage());
-        } finally {
-            preserveHistoryOnRebuild = previous;
-            updateHistoryButtons();
+            return false;
         }
     }
 
@@ -2849,7 +2864,7 @@ public final class MainActivity extends Activity {
             if (!preserveHistoryOnRebuild && historySnapshot != null
                     && !historySnapshot.equals(current)) {
                 undoHistory.push(historySnapshot);
-                while (undoHistory.size() > 50) undoHistory.removeLast();
+                trimHistory(undoHistory);
                 redoHistory.clear();
             }
             historySnapshot = current;
