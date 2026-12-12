@@ -23,9 +23,12 @@ class FakeClient:
     def __init__(self, token):
         self.token = token
         self.sent = []
+        self.keypads = []
 
-    async def send_message(self, chat_id, text):
+    async def send_message(self, chat_id, text, **kwargs):
         self.sent.append((chat_id, text))
+        if kwargs:
+            self.keypads.append((chat_id, text, kwargs))
         return "message-id"
 
 
@@ -46,17 +49,38 @@ class RubikaTextSenderKeypadTests(unittest.IsolatedAsyncioTestCase):
         client = Client()
         sender = RubikaTextSender({"bot-1": client})
         message_id = await sender.send_keypad(
-            "bot-1", "chat-1", "انتخاب کن", [["شروع", "راهنما"], ["پشتیبانی"]]
+            "bot-1", "chat-1", "انتخاب کن",
+            [["شروع", "راهنما"], ["پشتیبانی"]],
+            [["start_action", "help_page"], ["support_request"]],
         )
         self.assertEqual(message_id, "message-keypad")
         self.assertEqual(client.sent[0][0:2], ("chat-1", "انتخاب کن"))
         payload = client.sent[0][2]
         self.assertEqual(payload["chat_keypad_type"], "New")
-        self.assertEqual(payload["chat_keypad"]["rows"][0]["buttons"][0], {
-            "id": "nx_0_0", "type": "Simple", "button_text": "شروع",
+        self.assertEqual(payload["chat_keypad"]["rows"][0]["buttons"], [
+            {"id": "start_action", "type": "Simple", "button_text": "شروع"},
+            {"id": "help_page", "type": "Simple", "button_text": "راهنما"},
+        ])
+        self.assertEqual(payload["chat_keypad"]["rows"][1]["buttons"][0], {
+            "id": "support_request", "type": "Simple", "button_text": "پشتیبانی",
         })
         await sender.remove_keypad("bot-1", "chat-1")
         self.assertEqual(client.removed, ["chat-1"])
+
+    async def test_sender_keeps_legacy_fallback_ids_when_ids_are_absent(self):
+        class Client:
+            def __init__(self):
+                self.sent = []
+
+            async def send_message(self, chat_id, text, **kwargs):
+                self.sent.append((chat_id, text, kwargs))
+                return "message-keypad"
+
+        client = Client()
+        sender = RubikaTextSender({"bot-1": client})
+        await sender.send_keypad("bot-1", "chat-1", "انتخاب کن", [["قدیمی"]])
+        buttons = client.sent[0][2]["chat_keypad"]["rows"][0]["buttons"]
+        self.assertEqual(buttons[0]["id"], "nx_0_0")
 
 
 class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
@@ -167,6 +191,98 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
         ])
         self.assertNotIn("message_text", execution_columns)
         self.assertNotIn("text", execution_columns)
+
+    async def test_button_id_round_trip_routes_active_bot_execution(self):
+        self.vault.items["cred-1"] = "secret-token"
+        self.add_bot(bot_id="active-bot", status="active", version_status="published")
+
+        # First inbound text displays the keypad. A later Rubika callback carries
+        # its stable button ID in new_message.aux_data.button_id.
+        nodes = [
+            ("trigger", "trigger.message", {}),
+            ("check_button", "logic.condition", {
+                "variable": "button_id", "operator": "eq", "value": "login_button",
+            }),
+            ("keypad", "message.send_keypad", {
+                "text": "انتخاب کن",
+                "rows": [["ورود"]],
+                "button_ids": [["login_button"]],
+            }),
+            ("login", "message.send_text", {"text": "login route"}),
+            ("end", "flow.end", {}),
+        ]
+        edges = [
+            ("trigger", "next", "check_button"),
+            ("check_button", "true", "login"),
+            ("check_button", "false", "keypad"),
+            ("login", "next", "end"),
+            ("keypad", "next", "end"),
+        ]
+        with transaction(self.db) as con:
+            con.execute("DELETE FROM bot_edges WHERE bot_id='active-bot' AND version=1")
+            con.execute("DELETE FROM bot_nodes WHERE bot_id='active-bot' AND version=1")
+            con.executemany(
+                """INSERT INTO bot_nodes
+                   (bot_id, version, node_id, node_kind, config_json)
+                   VALUES ('active-bot', 1, ?, ?, ?)""",
+                [(node_id, kind, json.dumps(config, ensure_ascii=False))
+                 for node_id, kind, config in nodes],
+            )
+            con.executemany(
+                """INSERT INTO bot_edges
+                   (bot_id, version, source_node_id, output_key, target_node_id)
+                   VALUES ('active-bot', 1, ?, ?, ?)""",
+                edges,
+            )
+
+        self.assertEqual(self.runtime.load(), ("active-bot",))
+        client = self.clients[0]
+
+        display_update = RubikaUpdate.from_api({
+            "type": "NewMessage",
+            "chat_id": "chat-1",
+            "new_message": {"sender_id": "user-1", "text": "شروع"},
+        })
+        await self.runtime("active-bot", display_update)
+
+        self.assertEqual(client.sent, [("chat-1", "انتخاب کن")])
+        self.assertEqual(client.keypads[0][2], {
+            "chat_keypad": {"rows": [{"buttons": [{
+                "id": "login_button", "type": "Simple", "button_text": "ورود",
+            }]}]},
+            "chat_keypad_type": "New",
+        })
+
+        callback_update = RubikaUpdate.from_api({
+            "type": "NewMessage",
+            "chat_id": "chat-1",
+            "new_message": {
+                "sender_id": "user-1",
+                "text": "",
+                "aux_data": {"button_id": "login_button"},
+            },
+        })
+        await self.runtime("active-bot", callback_update)
+
+        self.assertEqual(client.sent, [
+            ("chat-1", "انتخاب کن"),
+            ("chat-1", "login route"),
+        ])
+        with managed_connection(self.db) as con:
+            latest = con.execute(
+                """SELECT execution_id, status FROM executions
+                   WHERE bot_id='active-bot' ORDER BY rowid DESC LIMIT 1"""
+            ).fetchone()
+            trace = con.execute(
+                """SELECT node_id, step_status FROM execution_steps
+                   WHERE execution_id=? ORDER BY step_index""",
+                (latest["execution_id"],),
+            ).fetchall()
+        self.assertEqual(latest["status"], "succeeded")
+        self.assertEqual([row["node_id"] for row in trace], [
+            "trigger", "check_button", "login", "end",
+        ])
+        self.assertTrue(all(row["step_status"] == "succeeded" for row in trace))
 
     async def test_bot_own_messages_are_ignored(self):
         self.vault.items["cred-1"] = "secret-token"
