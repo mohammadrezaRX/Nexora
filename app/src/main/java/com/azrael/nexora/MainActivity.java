@@ -977,6 +977,7 @@ public final class MainActivity extends Activity {
             return;
         }
         boolean isEndNode = "flow.end".equals(node.kind);
+        boolean hasEditableSettings = !isEndNode && !"message.remove_keypad".equals(node.kind);
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
@@ -1031,7 +1032,7 @@ public final class MainActivity extends Activity {
                         }
                     });
         }
-        if (!isEndNode) {
+        if (hasEditableSettings) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
                     () -> { dialog.dismiss(); editNode(node); });
@@ -2446,6 +2447,25 @@ public final class MainActivity extends Activity {
                     node.config.put("max_iterations", limit);
                 });
             });
+        } else if ("flow.once".equals(node.kind)) {
+            Spinner scope = spinner(new String[] {"برای هر کاربر", "برای هر گفتگو", "برای کل ربات"});
+            String[] scopeCodes = {"user", "conversation", "bot"};
+            scope.setSelection(Math.max(0, indexOf(scopeCodes,
+                    node.config.optString("scope", "user"))));
+            fields.addView(text("محدوده اجرای یک‌باره", 11, colorMuted(), true));
+            fields.addView(scope, spinnerParams());
+            EditText interval = addField(fields, "فاصله اجرای مجدد به ثانیه (۰ تا ۲۵۹۲۰۰۰)",
+                    String.valueOf(node.config.optInt("interval_seconds", 0)));
+            showFormDialog("ویرایش اجرای یک‌باره", fields, () -> {
+                int seconds = Integer.parseInt(interval.getText().toString().trim());
+                if (seconds < 0 || seconds > 2592000)
+                    throw new IllegalArgumentException("فاصله باید بین صفر تا ۲۵۹۲۰۰۰ ثانیه باشد.");
+                updateConfig(node, () -> {
+                    node.config.put("scope", scopeCodes[Math.max(0,
+                            Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+                    node.config.put("interval_seconds", seconds);
+                });
+            });
         } else if ("data.modify_variable".equals(node.kind)) {
             VariablePicker target = addVariablePicker(
                     fields, "متغیر عددی مقصد", node.config.optString("name", ""));
@@ -2601,6 +2621,90 @@ public final class MainActivity extends Activity {
                     }
                 });
             });
+        } else if ("file.receive".equals(node.kind)) {
+            EditText variable = addField(fields, "نام متغیر فایل", node.config.optString("variable"));
+            Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
+            String[] scopeCodes = {"user", "conversation", "bot"};
+            scope.setSelection(Math.max(0, indexOf(scopeCodes, node.config.optString("scope", "user"))));
+            fields.addView(text("مالکیت فایل", 11, colorMuted(), true));
+            fields.addView(scope, spinnerParams());
+            Spinner size = spinner(new String[] {"۱ مگابایت", "۲ مگابایت", "۳ مگابایت"});
+            int currentBytes = node.config.optInt("max_bytes", 1048576);
+            size.setSelection(currentBytes <= 1048576 ? 0 : (currentBytes <= 2097152 ? 1 : 2));
+            fields.addView(text("حداکثر اندازه", 11, colorMuted(), true));
+            fields.addView(size, spinnerParams());
+            showFormDialog("ویرایش دریافت فایل", fields, () -> updateConfig(node, () -> {
+                node.config.put("variable", variable.getText().toString().trim());
+                node.config.put("scope", scopeCodes[Math.max(0,
+                        Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+                node.config.put("max_bytes", new int[] {1048576, 2097152, 3145728}[
+                        Math.max(0, Math.min(size.getSelectedItemPosition(), 2))]);
+            }));
+        } else if ("file.project".equals(node.kind)) {
+            List<String> assetIds = new ArrayList<>();
+            List<String> fileNames = new ArrayList<>();
+            int selectedFile = -1;
+            for (int i = 0; i < graph.projectFiles.length(); i++) {
+                JSONObject asset = graph.projectFiles.optJSONObject(i);
+                if (asset == null) continue;
+                assetIds.add(asset.optString("assetId"));
+                fileNames.add(asset.optString("filename", "فایل"));
+                if (assetIds.get(assetIds.size() - 1).equals(node.config.optString("asset_id")))
+                    selectedFile = assetIds.size() - 1;
+            }
+            if (assetIds.isEmpty()) {
+                toast("برای ویرایش این بلوک، ابتدا یک فایل به پروژه اضافه کن.");
+                return;
+            }
+            Spinner file = spinner(fileNames.toArray(new String[0]));
+            file.setSelection(Math.max(0, selectedFile));
+            fields.addView(text("فایل همراه پروژه", 11, colorMuted(), true));
+            fields.addView(file, spinnerParams());
+            if (selectedFile < 0)
+                fields.addView(text("فایل قبلی در پروژه پیدا نشد؛ یک فایل معتبر انتخاب کن.", 10, 0xFFFFB36D, false));
+            EditText variable = addField(fields, "نام متغیر ارجاع فایل",
+                    node.config.optString("variable", "project_file"));
+            showFormDialog("ویرایش فایل پروژه", fields, () -> updateConfig(node, () -> {
+                int selected = Math.max(0, Math.min(file.getSelectedItemPosition(), assetIds.size() - 1));
+                node.config.put("asset_id", assetIds.get(selected));
+                node.config.put("variable", variable.getText().toString().trim());
+            }));
+        } else if ("file.send".equals(node.kind)) {
+            VariablePicker file = addVariablePicker(fields, "متغیر ارجاع فایل",
+                    node.config.optString("file_variable", "user_avatar"));
+            showFormDialog("ویرایش ارسال فایل", fields, () -> updateConfig(node, () -> {
+                node.config.put("file_variable", selectedVariable(file));
+            }));
+        } else if ("file.inspect".equals(node.kind)) {
+            VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل",
+                    node.config.optString("file_variable", "user_avatar"));
+            EditText result = addField(fields, "متغیر نتیجه اطلاعات فایل",
+                    node.config.optString("result_variable", "file_info"));
+            showFormDialog("ویرایش اطلاعات فایل", fields, () -> updateConfig(node, () -> {
+                node.config.put("file_variable", selectedVariable(file));
+                node.config.put("result_variable", result.getText().toString().trim());
+            }));
+        } else if ("file.exists".equals(node.kind) || "file.delete".equals(node.kind)) {
+            VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل",
+                    node.config.optString("file_variable", "user_avatar"));
+            showFormDialog("ویرایش " + ("file.exists".equals(node.kind) ? "بررسی فایل" : "حذف فایل"),
+                    fields, () -> updateConfig(node, () -> {
+                        node.config.put("file_variable", selectedVariable(file));
+                    }));
+        } else if ("file.list".equals(node.kind)) {
+            Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
+            String[] scopeCodes = {"user", "conversation", "bot"};
+            scope.setSelection(Math.max(0, indexOf(scopeCodes,
+                    node.config.optString("scope", "user"))));
+            fields.addView(text("محدوده فهرست", 11, colorMuted(), true));
+            fields.addView(scope, spinnerParams());
+            EditText result = addField(fields, "متغیر فهرست فایل‌ها",
+                    node.config.optString("result_variable", "my_files"));
+            showFormDialog("ویرایش فهرست فایل‌ها", fields, () -> updateConfig(node, () -> {
+                node.config.put("scope", scopeCodes[Math.max(0,
+                        Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+                node.config.put("result_variable", result.getText().toString().trim());
+            }));
         } else if ("support.ticket_create".equals(node.kind)) {
             VariablePicker subject = addVariablePicker(fields, "متغیر عنوان", node.config.optString("subject_variable"));
             VariablePicker description = addVariablePicker(fields, "متغیر شرح", node.config.optString("description_variable"));
