@@ -2420,7 +2420,7 @@ public final class MainActivity extends Activity {
         } else if ("flow.repeat".equals(node.kind)) {
             EditText iterations = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
-            fields.addView(text("خروجی آخر مسیر body را به ورودی Repeat وصل کن تا حلقه تکرار شود.",
+            fields.addView(text("خروجی بدنه مسیر داخل حلقه است و پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی Repeat وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
                     10, colorMuted(), false));
             showFormDialog("ویرایش حلقه Repeat", fields, () -> {
                 int count = Integer.parseInt(iterations.getText().toString().trim());
@@ -2449,7 +2449,7 @@ public final class MainActivity extends Activity {
             addVariableInsertionRow(fields, value);
             EditText maximum = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("max_iterations", 20)));
-            fields.addView(text("خروجی آخر مسیر body باید به ورودی While برگردد؛ مسیر بدون بازگشت فقط یک‌بار اجرا می‌شود.",
+            fields.addView(text("بدنه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی While وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
                     10, colorMuted(), false));
             showFormDialog("ویرایش حلقه While", fields, () -> {
                 int limit = Integer.parseInt(maximum.getText().toString().trim());
