@@ -115,7 +115,6 @@ def _validate_node_config(node) -> None:
             if not math.isfinite(value):
                 raise GraphValidationError(f"Node {node.node_id} operation value must be finite.")
         else:
-            from decimal import Decimal, InvalidOperation
             try:
                 number = Decimal(str(value).strip())
             except (InvalidOperation, ValueError):
