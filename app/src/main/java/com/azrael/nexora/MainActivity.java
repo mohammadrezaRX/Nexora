@@ -573,7 +573,7 @@ public final class MainActivity extends Activity {
         if (title.contains("پیام")) return "ic_message";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "ic_support";
         if (title.contains("شرط")) return "ic_logic";
-        if (title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
+        if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
         if (title.contains("مکث")) return "ic_flow";
         return "";
     }
@@ -583,7 +583,7 @@ public final class MainActivity extends Activity {
         if (title.contains("پیام")) return "✉";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "◎";
         if (title.contains("شرط")) return "◇";
-        if (title.contains("حافظه") || title.contains("مقدار")) return "▤";
+        if (title.contains("متغیر") || title.contains("حافظه") || title.contains("مقدار")) return "▤";
         if (title.contains("مکث")) return "Ⅱ";
         return "✦";
     }
@@ -1327,7 +1327,6 @@ public final class MainActivity extends Activity {
         fields.addView(type, spinnerParams());
 
         EditText value = addField(fields, "مقدار اولیه یا مقدار عملیات", "");
-        addVariableInsertionRow(fields, value);
 
         Spinner retention = retentionSpinner(-1);
         fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
@@ -1357,22 +1356,19 @@ public final class MainActivity extends Activity {
             if (defining) {
                 value.setHint("مقدار اولیه یا مقدار جدید");
                 if (type.getSelectedItemPosition() == 1) {
-                    value.setInputType(InputType.TYPE_CLASS_NUMBER
-                            | InputType.TYPE_NUMBER_FLAG_SIGNED
-                            | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                    value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                            | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                            | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
                 } else {
-                    value.setInputType(InputType.TYPE_CLASS_TEXT
-                            | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                    value.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                            | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                            | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
                 }
             } else if (!deleting) {
                 value.setHint("مقدار یا گام عددی؛ برای افزایش و کاهش معمولاً ۱");
-                value.setInputType(InputType.TYPE_CLASS_NUMBER
-                        | InputType.TYPE_NUMBER_FLAG_SIGNED
-                        | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            }
-            if (!persistent) {
-                retention.setSelection(0);
+                value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
             }
         };
         AdapterView.OnItemSelectedListener refreshListener = new AdapterView.OnItemSelectedListener() {
@@ -2207,6 +2203,10 @@ public final class MainActivity extends Activity {
             fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
 
+            Spinner retention = retentionSpinner(node.config.optInt("ttl_seconds", -1));
+            fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
+            fields.addView(retention, spinnerParams());
+
             CheckBox onlyIfUnset = new CheckBox(this);
             onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
             onlyIfUnset.setTextColor(colorText());
@@ -2221,6 +2221,7 @@ public final class MainActivity extends Activity {
                 node.config.put("scope", scopeCodes[Math.max(0,
                         Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
                 node.config.put("only_if_unset", onlyIfUnset.isChecked());
+                node.config.put("ttl_seconds", selectedRetentionSeconds(retention));
             }));
         } else if ("data.set_conversation".equals(node.kind)) {
             EditText key = addField(fields, "نام حافظه (با حروف لاتین)",
@@ -2321,8 +2322,8 @@ public final class MainActivity extends Activity {
         } else if ("data.modify_variable".equals(node.kind)) {
             VariablePicker target = addVariablePicker(
                     fields, "متغیر عددی مقصد", node.config.optString("name", ""));
-            String[] operationCodes = {"set", "increment", "decrement", "add", "subtract", "multiply", "divide"};
-            String[] operationLabels = {"تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق", "ضرب", "تقسیم"};
+            String[] operationCodes = {"set", "increment", "decrement", "add", "subtract", "multiply", "divide", "delete"};
+            String[] operationLabels = {"تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق", "ضرب", "تقسیم", "حذف"};
             Spinner operation = spinner(operationLabels);
             operation.setSelection(Math.max(0, indexOf(operationCodes,
                     node.config.optString("operation", "increment"))));
@@ -2338,6 +2339,9 @@ public final class MainActivity extends Activity {
                     node.config.optString("scope", "temporary"))));
             fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
+            Spinner retention = retentionSpinner(node.config.optInt("ttl_seconds", -1));
+            fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
+            fields.addView(retention, spinnerParams());
             showFormDialog("ویرایش عملیات متغیر", fields, () -> {
                 String name = selectedVariable(target);
                 String selectedScope = name.startsWith("user.") ? "user"
@@ -2347,8 +2351,11 @@ public final class MainActivity extends Activity {
                     node.config.put("name", name);
                     node.config.put("operation", operationCodes[Math.max(0,
                             Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
-                    node.config.put("value", value.getText().toString().trim());
+                    node.config.put("value", "delete".equals(operationCodes[Math.max(0,
+                            Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))])
+                            ? "0" : value.getText().toString().trim());
                     node.config.put("scope", selectedScope);
+                    node.config.put("ttl_seconds", selectedRetentionSeconds(retention));
                 });
             });
         } else if ("flow.delay".equals(node.kind)) {
