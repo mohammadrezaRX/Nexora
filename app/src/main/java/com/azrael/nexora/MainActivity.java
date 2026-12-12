@@ -591,6 +591,7 @@ public final class MainActivity extends Activity {
         item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(10), dp(10), dp(10), dp(10));
+        item.setMinimumHeight(dp(64));
         item.setBackground(gradientRect(colorCard(), colorSurface(), 16, colorBorder()));
         item.setElevation(dp(1));
         item.setClickable(true);
