@@ -787,6 +787,8 @@ class BotEngine:
                     "not_contains": b not in a, "starts_with": a.startswith(b),
                     "ends_with": a.endswith(b), "is_empty": not a.strip(),
                     "not_empty": bool(a.strip()),
+                    "is_true": a.strip().lower() in {"true", "1"},
+                    "is_false": a.strip().lower() in {"false", "0"},
                 }
                 if operator not in comparisons:
                     raise ValueError("Unsupported while condition operator.")
