@@ -19,7 +19,7 @@ public final class GraphValidator {
     );
     private static final Set<String> KINDS = values(
             "trigger.message", "message.send_text", "message.send_keypad", "message.remove_keypad", "data.set_variable",
-            "data.set_conversation", "data.delete_conversation", "data.record",
+            "data.modify_variable", "data.set_conversation", "data.delete_conversation", "data.record",
             "logic.condition", "flow.delay", "input.capture",
             "flow.repeat", "flow.while", "flow.once",
             "file.receive", "file.project", "file.send", "file.inspect",
@@ -165,6 +165,28 @@ public final class GraphValidator {
                 String variableValue = node.config.optString("value", "");
                 if (variableValueTypeInvalid(variableValue, valueType))
                     throw new IllegalStateException("مقدار ثابت با نوع متغیر سازگار نیست.");
+            } else if ("data.modify_variable".equals(node.kind)) {
+                String name = node.config.optString("name", "").trim();
+                String scope = node.config.optString("scope", "temporary");
+                String operation = node.config.optString("operation", "");
+                Object rawValue = node.config.opt("value");
+                boolean validName = identifier(name)
+                        || (name.startsWith("user.") && identifier(name.substring(5)))
+                        || (name.startsWith("bot.") && identifier(name.substring(4)));
+                if (!validName || name.length() > 64 || RESERVED.contains(name)
+                        || !values("temporary", "conversation", "user", "bot").contains(scope)
+                        || !values("set", "increment", "decrement", "add", "subtract", "multiply", "divide").contains(operation)
+                        || !(rawValue instanceof String || rawValue instanceof Number)
+                        || rawValue instanceof Boolean)
+                    throw new IllegalStateException("تنظیمات عملیات متغیر معتبر نیست.");
+                String value = String.valueOf(rawValue);
+                if (!value.contains("{{")) {
+                    try {
+                        new java.math.BigDecimal(value.trim());
+                    } catch (RuntimeException error) {
+                        throw new IllegalStateException("مقدار عملیات باید عددی باشد.");
+                    }
+                }
             } else if ("data.set_conversation".equals(node.kind)) {
                 String key = node.config.optString("key");
                 Object ttl = node.config.opt("ttl_seconds");
