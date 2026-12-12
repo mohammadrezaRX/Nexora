@@ -285,13 +285,18 @@ class VariableRegistry:
                     str(config.get("operator", "")), node_id,
                 )
             elif kind == "data.modify_variable":
-                definition = self.require(str(config.get("name", "")), expected={"number"})
+                operation = str(config.get("operation", ""))
+                definition = self.require(
+                    str(config.get("name", "")),
+                    expected=None if operation == "delete" else {"number"},
+                )
                 expected_scope = str(config.get("scope", ""))
                 if definition.scope != expected_scope:
                     raise VariableSchemaError(
                         f"{node_id}: محدودهٔ عملیات با محدودهٔ متغیر «{definition.name}» یکسان نیست."
                     )
-                self.validate_numeric_operand(config.get("value"), node_id)
+                if operation != "delete":
+                    self.validate_numeric_operand(config.get("value"), node_id)
             elif kind in {"file.send", "file.inspect", "file.exists", "file.delete"}:
                 self.require(str(config.get("file_variable", "")), expected={"file_ref"})
             elif kind == "support.ticket_create":
