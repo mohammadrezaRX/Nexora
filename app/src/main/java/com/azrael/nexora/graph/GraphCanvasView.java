@@ -931,13 +931,20 @@ public final class GraphCanvasView extends View {
         if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه مکث";
         if ("flow.repeat".equals(node.kind))
             return node.config.optInt("iterations", 1) + " بار · بدنه را به ورودی حلقه برگردان";
-        if ("flow.while".equals(node.kind))
-            return variableLabel(node.config.optString("variable")) + " "
-                    + operatorLabel(node.config.optString("operator")) + " · سقف "
-                    + node.config.optInt("max_iterations", 1) + " تکرار";
+        if ("flow.while".equals(node.kind)) {
+            String operator = node.config.optString("operator");
+            String condition = variableLabel(node.config.optString("variable")) + " " + operatorLabel(operator);
+            if (!"is_empty".equals(operator) && !"not_empty".equals(operator)
+                    && !"is_true".equals(operator) && !"is_false".equals(operator))
+                condition += " «" + node.config.optString("value") + "»";
+            return condition + " · سقف " + node.config.optInt("max_iterations", 1) + " تکرار";
+        }
         if ("flow.once".equals(node.kind)) {
             int seconds = node.config.optInt("interval_seconds", 0);
-            String interval = seconds == 0 ? "فقط یک‌بار" : ("هر " + seconds + " ثانیه");
+            String interval = seconds == 0 ? "فقط یک‌بار" :
+                    (seconds == 3600 ? "هر ساعت" :
+                    (seconds == 86400 ? "هر روز" :
+                    (seconds == 604800 ? "هر هفته" : "هر " + seconds + " ثانیه")));
             return variableScopeLabel(node.config.optString("scope", "user")) + " · " + interval;
         }
         if ("input.capture".equals(node.kind))
