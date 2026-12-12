@@ -71,7 +71,7 @@ def main() -> int:
     print("Press Ctrl+C to stop the service.")
 
     try:
-        server._httpd.serve_forever()
+        server.wait()
     except KeyboardInterrupt:
         print("\nStopping NEXORA Test Lab Preview...")
     finally:
