@@ -102,10 +102,10 @@ class PreviewBridgeTests(unittest.TestCase):
                 token=TOKEN, host="8.8.8.8", port=8765, allow_lan=True
             )
 
-    def test_bridge_requires_explicit_permission_for_all_interface_binding(self):
+    def test_bridge_refuses_all_interface_binding_even_with_lan_opt_in(self):
         with self.assertRaises(ValueError):
             PreviewBridgeServer(
-                token=TOKEN, host="0.0.0.0", port=8765, allow_lan=False
+                token=TOKEN, host="0.0.0.0", port=8765, allow_lan=True
             )
 
     def test_bridge_rejects_short_or_non_ascii_tokens(self):
