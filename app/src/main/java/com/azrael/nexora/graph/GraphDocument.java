@@ -283,6 +283,41 @@ public final class GraphDocument {
         catch (RuntimeException error) { snapshot.restore(this); throw error; }
     }
 
+    public Node addEndAtCursor() {
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            Node source = insertionTargetId == null ? null : findNode(insertionTargetId);
+            if (source == null) {
+                float[] position = nextFreePosition();
+                Node detached = addNode(id("end"), "flow.end", new JSONObject(),
+                        position[0], position[1]);
+                insertionTargetId = detached.id;
+                insertionOutputKey = null;
+                GraphValidator.validate(this);
+                return detached;
+            }
+            if ("flow.end".equals(source.kind))
+                throw new IllegalStateException("این مسیر از قبل پایان دارد.");
+            String output = insertionOutputKey == null
+                    ? firstAvailableOutput(source) : insertionOutputKey;
+            if (output == null || !supportsOutput(source.kind, output))
+                throw new IllegalStateException("برای قراردادن پایان، یک خروجی آزاد انتخاب کن.");
+            for (Edge edge : edges)
+                if (edge.from.equals(source.id) && edge.output.equals(output))
+                    throw new IllegalStateException("این خروجی به مسیر دیگری وصل است؛ ابتدا اتصال آن را جدا کن.");
+            Node end = addNode(id("end"), "flow.end", new JSONObject(),
+                    source.x, source.y + 174f);
+            edges.add(new Edge(source.id, output, end.id));
+            GraphValidator.validate(this);
+            insertionTargetId = end.id;
+            insertionOutputKey = null;
+            return end;
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
+        }
+    }
+
     private Node addActionInternal(String kind, JSONObject config) {
         if ("trigger.message".equals(kind) || "logic.condition".equals(kind)
                 || "input.capture".equals(kind) || "support.ticket_lookup".equals(kind)
@@ -406,12 +441,6 @@ public final class GraphDocument {
             String continuation = continuationOutput(kind);
             if (continuation != null)
                 edges.add(new Edge(branch.id, continuation, source.id));
-            for (int i = 0; i < outputKeys.length; i++) {
-                if (outputKeys[i].equals(continuation)) continue;
-                float center = (outputKeys.length - 1) / 2f;
-                float x = branch.x + (i - center) * 190f;
-                // Unconnected branch outputs are intentional editing targets.
-            }
             GraphValidator.validate(this);
             insertionTargetId = branch.id;
             insertionOutputKey = null;
@@ -907,7 +936,6 @@ public final class GraphDocument {
                 edges.add(new Edge(incoming.from, incoming.output, continuation.to));
         }
 
-        pruneUnreachableNodes();
         try {
             GraphValidator.validate(this);
         } catch (RuntimeException error) {
