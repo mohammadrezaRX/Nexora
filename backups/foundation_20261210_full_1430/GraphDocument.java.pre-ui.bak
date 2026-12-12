@@ -1,0 +1,295 @@
+package com.azrael.nexora.graph;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public final class GraphDocument {
+    public static final class Node {
+        public final String id;
+        public final String kind;
+        public final JSONObject config;
+        public float x;
+        public float y;
+
+        Node(String id, String kind, JSONObject config, float x, float y) {
+            this.id = id;
+            this.kind = kind;
+            this.config = config;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    public static final class Edge {
+        public final String from;
+        public final String output;
+        public final String to;
+
+        Edge(String from, String output, String to) {
+            this.from = from;
+            this.output = output;
+            this.to = to;
+        }
+    }
+
+    public final List<Node> nodes = new ArrayList<>();
+    public final List<Edge> edges = new ArrayList<>();
+    public final String entryNodeId = "trigger_message";
+
+    public GraphDocument() {
+        Node trigger = addNode(entryNodeId, "trigger.message", new JSONObject(), 48, 48);
+        Node end = addNode("flow_end", "flow.end", new JSONObject(), 48, 220);
+        edges.add(new Edge(trigger.id, "next", end.id));
+    }
+
+    private Node addNode(String id, String kind, JSONObject config, float x, float y) {
+        Node node = new Node(id, kind, config, x, y);
+        nodes.add(node);
+        return node;
+    }
+
+    private static JSONObject copyConfig(JSONObject source) {
+        JSONObject copy = new JSONObject();
+        java.util.Iterator<String> keys = source.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            try { copy.put(key, source.opt(key)); } catch (Exception ignored) { }
+        }
+        return copy;
+    }
+
+    public Node addAction(String kind, JSONObject config) {
+        List<Node> terminals = terminals();
+        if (terminals.isEmpty()) return null;
+
+        Node first = null;
+        for (Node terminal : terminals) {
+            List<Edge> inbound = new ArrayList<>();
+            for (Edge edge : edges) {
+                if (edge.to.equals(terminal.id)) inbound.add(edge);
+            }
+            if (inbound.isEmpty()) continue;
+
+            String id = "node_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            float x = terminal.x;
+            float y = terminal.y;
+            Node action = addNode(id, kind, copyConfig(config), x, y);
+            if (first == null) first = action;
+
+            edges.removeAll(inbound);
+            for (Edge edge : inbound) edges.add(new Edge(edge.from, edge.output, action.id));
+            edges.add(new Edge(action.id, "next", terminal.id));
+            terminal.y += 150;
+        }
+        return first;
+    }
+
+    public Node addCondition() {
+        JSONObject first = conditionConfig("message_text", "eq", "سلام");
+        JSONObject second = conditionConfig("message_text", "contains", "خوبی");
+        return addConditionGroup("AND", first, second,
+                "شرط‌ها برقرار هستند.", "شرط‌ها برقرار نیستند.");
+    }
+
+    private JSONObject conditionConfig(String variable, String operator, String value) {
+        JSONObject config = new JSONObject();
+        try {
+            config.put("variable", variable);
+            config.put("operator", operator);
+            config.put("value", value);
+        } catch (Exception ignored) { }
+        return config;
+    }
+
+    public Node addConditionGroup(String mode, JSONObject firstConfig, JSONObject secondConfig,
+                                  String trueText, String falseText) {
+        if (!"AND".equals(mode) && !"OR".equals(mode)) {
+            throw new IllegalArgumentException("نوع ترکیب شرط باید AND یا OR باشد.");
+        }
+        List<Node> terminals = terminals();
+        if (terminals.isEmpty()) return null;
+        Node first = null;
+
+        for (Node terminal : terminals) {
+            List<Edge> inbound = new ArrayList<>();
+            for (Edge edge : edges) if (edge.to.equals(terminal.id)) inbound.add(edge);
+            if (inbound.isEmpty()) continue;
+
+            Node conditionA = addNode(id("condition"), "logic.condition",
+                    copyConfig(firstConfig), terminal.x, terminal.y);
+            Node conditionB = addNode(id("condition"), "logic.condition",
+                    copyConfig(secondConfig), terminal.x, terminal.y + 150);
+
+            JSONObject yesConfig = new JSONObject();
+            JSONObject noConfig = new JSONObject();
+            try {
+                yesConfig.put("text", trueText);
+                noConfig.put("text", falseText);
+            } catch (Exception ignored) { }
+
+            Node yes = addNode(id("yes"), "message.send_text", yesConfig,
+                    terminal.x - 150, terminal.y + 300);
+            Node no = addNode(id("no"), "message.send_text", noConfig,
+                    terminal.x + 150, terminal.y + 300);
+            Node yesEnd = addNode(id("end_yes"), "flow.end", new JSONObject(),
+                    yes.x, yes.y + 150);
+            Node noEnd = addNode(id("end_no"), "flow.end", new JSONObject(),
+                    no.x, no.y + 150);
+
+            edges.removeAll(inbound);
+            for (Edge edge : inbound) edges.add(new Edge(edge.from, edge.output, conditionA.id));
+            nodes.remove(terminal);
+
+            if ("AND".equals(mode)) {
+                edges.add(new Edge(conditionA.id, "true", conditionB.id));
+                edges.add(new Edge(conditionA.id, "false", no.id));
+                edges.add(new Edge(conditionB.id, "true", yes.id));
+                edges.add(new Edge(conditionB.id, "false", no.id));
+            } else {
+                edges.add(new Edge(conditionA.id, "true", yes.id));
+                edges.add(new Edge(conditionA.id, "false", conditionB.id));
+                edges.add(new Edge(conditionB.id, "true", yes.id));
+                edges.add(new Edge(conditionB.id, "false", no.id));
+            }
+            edges.add(new Edge(yes.id, "next", yesEnd.id));
+            edges.add(new Edge(no.id, "next", noEnd.id));
+            if (first == null) first = conditionA;
+        }
+        GraphValidator.validate(this);
+        return first;
+    }
+
+    public void reconnect(String sourceId, String output, String targetId) {
+        List<Edge> backup = new ArrayList<>(edges);
+        for (int i = edges.size() - 1; i >= 0; i--) {
+            Edge edge = edges.get(i);
+            if (edge.from.equals(sourceId) && edge.output.equals(output)) edges.remove(i);
+        }
+        edges.add(new Edge(sourceId, output, targetId));
+        try {
+            GraphValidator.validate(this);
+        } catch (RuntimeException error) {
+            edges.clear();
+            edges.addAll(backup);
+            throw error;
+        }
+    }
+
+    private List<Node> terminals() {
+        List<Node> result = new ArrayList<>();
+        for (Node node : nodes) if ("flow.end".equals(node.kind)) result.add(node);
+        return result;
+    }
+
+    private static String id(String prefix) {
+        return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    }
+
+    public Node findNode(String id) {
+        for (Node node : nodes) if (node.id.equals(id)) return node;
+        return null;
+    }
+
+    public static GraphDocument fromProjectJson(JSONObject root) throws Exception {
+        if (!"NEXORA".equals(root.optString("format"))
+                || root.optInt("schemaVersion", -1) != 1
+                || root.optInt("engineContractVersion", -1) != 2) {
+            throw new IllegalArgumentException("نسخه یا قالب پروژه پشتیبانی نمی‌شود.");
+        }
+        String entry = root.optString("entryNodeId");
+        if (!"trigger_message".equals(entry)) {
+            throw new IllegalArgumentException("شناسهٔ نقطهٔ شروع پروژه معتبر نیست.");
+        }
+
+        JSONArray rawNodes = root.optJSONArray("nodes");
+        JSONArray rawEdges = root.optJSONArray("edges");
+        if (rawNodes == null || rawEdges == null
+                || rawNodes.length() == 0 || rawNodes.length() > 500
+                || rawEdges.length() > 1000) {
+            throw new IllegalArgumentException("ساختار پروژه یا تعداد بلوک‌ها معتبر نیست.");
+        }
+
+        java.util.Map<String, float[]> positions = new java.util.HashMap<>();
+        JSONArray layout = root.optJSONArray("layout");
+        if (layout != null) {
+            for (int i = 0; i < layout.length(); i++) {
+                JSONObject item = layout.optJSONObject(i);
+                if (item == null) continue;
+                String nodeId = item.optString("nodeId");
+                positions.put(nodeId, new float[] {
+                        (float) item.optDouble("x", 48 + i * 24),
+                        (float) item.optDouble("y", 48 + i * 120)
+                });
+            }
+        }
+
+        GraphDocument graph = new GraphDocument();
+        graph.nodes.clear();
+        graph.edges.clear();
+        for (int i = 0; i < rawNodes.length(); i++) {
+            JSONObject item = rawNodes.optJSONObject(i);
+            if (item == null) throw new IllegalArgumentException("تعریف یک بلوک معتبر نیست.");
+            String nodeId = item.optString("id");
+            String kind = item.optString("kind");
+            JSONObject config = item.optJSONObject("config");
+            if (nodeId.isEmpty() || kind.isEmpty()) {
+                throw new IllegalArgumentException("شناسه یا نوع بلوک خالی است.");
+            }
+            float[] position = positions.get(nodeId);
+            float x = position == null ? 48 : position[0];
+            float y = position == null ? 48 + i * 140 : position[1];
+            graph.addNode(nodeId, kind, config == null ? new JSONObject() : copyConfig(config), x, y);
+        }
+
+        for (int i = 0; i < rawEdges.length(); i++) {
+            JSONObject item = rawEdges.optJSONObject(i);
+            if (item == null) throw new IllegalArgumentException("تعریف یک اتصال معتبر نیست.");
+            graph.edges.add(new Edge(item.optString("from"),
+                    item.optString("output"), item.optString("to")));
+        }
+        GraphValidator.validate(graph);
+        return graph;
+    }
+
+    public JSONObject toPackageJson() throws Exception {
+        JSONObject root = new JSONObject();
+        root.put("format", "NEXORA");
+        root.put("schemaVersion", 1);
+        root.put("engineContractVersion", 2);
+        root.put("entryNodeId", entryNodeId);
+
+        JSONArray nodeArray = new JSONArray();
+        JSONArray layoutArray = new JSONArray();
+        for (Node node : nodes) {
+            JSONObject item = new JSONObject();
+            item.put("id", node.id);
+            item.put("kind", node.kind);
+            item.put("config", new JSONObject(node.config.toString()));
+            nodeArray.put(item);
+
+            JSONObject layout = new JSONObject();
+            layout.put("nodeId", node.id);
+            layout.put("x", node.x);
+            layout.put("y", node.y);
+            layoutArray.put(layout);
+        }
+
+        JSONArray edgeArray = new JSONArray();
+        for (Edge edge : edges) {
+            JSONObject item = new JSONObject();
+            item.put("from", edge.from);
+            item.put("output", edge.output);
+            item.put("to", edge.to);
+            edgeArray.put(item);
+        }
+
+        root.put("nodes", nodeArray);
+        root.put("edges", edgeArray);
+        root.put("layout", layoutArray);
+        return root;
+    }
+}

@@ -1,0 +1,675 @@
+package com.azrael.nexora.graph;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+
+public final class GraphCanvasView extends View {
+    public interface SelectionListener { void onSelected(GraphDocument.Node node); }
+    public interface ConnectionListener { void onConnectionResult(boolean success, String message); }
+    public interface NodeActionListener { void onNodeAction(GraphDocument.Node node); }
+
+    private static final float NODE_W = 260f;
+    private static final float NODE_H = 112f;
+    private static final float PORT_R = 10f;
+    private static final float GRID = 30f;
+
+    private final GraphDocument graph;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float density;
+    private final ScaleGestureDetector scaleDetector;
+    private GraphDocument.Node selected;
+    private SelectionListener selectionListener;
+    private ConnectionListener connectionListener;
+    private NodeActionListener nodeActionListener;
+    private float panX;
+    private float panY;
+    private float zoom = 0.88f;
+    private float downX;
+    private float downY;
+    private float nodeStartX;
+    private float nodeStartY;
+    private boolean draggingNode;
+    private boolean panning;
+    private boolean moved;
+    private boolean multiTouch;
+    private String connectingFrom;
+    private String connectingOutput;
+    private float pointerX;
+    private float pointerY;
+    private long lastTapTime;
+    private String lastTapNodeId;
+    private float lastTapX;
+    private float lastTapY;
+    private boolean darkMode;
+
+    public GraphCanvasView(Context context, GraphDocument graph) {
+        super(context);
+        this.graph = graph;
+        density = getResources().getDisplayMetrics().density;
+        scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(ScaleGestureDetector detector) {
+                float focusX = detector.getFocusX();
+                float focusY = detector.getFocusY();
+                float worldX = (focusX - panX) / (density * zoom);
+                float worldY = (focusY - panY) / (density * zoom);
+                zoom = clamp(zoom * detector.getScaleFactor(), 0.38f, 2.4f);
+                panX = focusX - worldX * density * zoom;
+                panY = focusY - worldY * density * zoom;
+                invalidate();
+                return true;
+            }
+        });
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        setBackgroundColor(0xFFF3F5FA);
+        setFocusable(true);
+        setContentDescription("صفحه طراحی و اتصال بلوک‌های ربات");
+    }
+
+    private float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    public void setDarkMode(boolean value) {
+        darkMode = value;
+        setBackgroundColor(darkMode ? 0xFF121722 : 0xFFF3F5FA);
+        invalidate();
+    }
+
+    public void setSelectionListener(SelectionListener value) { selectionListener = value; }
+    public void setConnectionListener(ConnectionListener value) { connectionListener = value; }
+    public void setNodeActionListener(NodeActionListener value) { nodeActionListener = value; }
+    public GraphDocument.Node getSelected() { return selected; }
+
+    public void clearSelection() {
+        selected = null;
+        invalidate();
+    }
+
+    public void zoomIn() {
+        zoomAround(getWidth() / 2f, getHeight() / 2f, 1.18f);
+    }
+
+    public void zoomOut() {
+        zoomAround(getWidth() / 2f, getHeight() / 2f, 1f / 1.18f);
+    }
+
+    public void resetView() {
+        zoom = 0.88f;
+        panX = dp(18);
+        panY = dp(30);
+        invalidate();
+    }
+
+    private void zoomAround(float focusX, float focusY, float factor) {
+        float worldX = (focusX - panX) / (density * zoom);
+        float worldY = (focusY - panY) / (density * zoom);
+        zoom = clamp(zoom * factor, 0.38f, 2.4f);
+        panX = focusX - worldX * density * zoom;
+        panY = focusY - worldY * density * zoom;
+        invalidate();
+    }
+
+    public void fitToContent() {
+        if (graph.nodes.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (GraphDocument.Node node : graph.nodes) {
+            minX = Math.min(minX, node.x);
+            minY = Math.min(minY, node.y);
+            maxX = Math.max(maxX, node.x + NODE_W);
+            maxY = Math.max(maxY, node.y + NODE_H);
+        }
+        float worldW = Math.max(1, maxX - minX);
+        float worldH = Math.max(1, maxY - minY);
+        float availableW = Math.max(dp(120), getWidth() - dp(56));
+        float availableH = Math.max(dp(120), getHeight() - dp(72));
+        zoom = clamp(Math.min(availableW / (worldW * density),
+                availableH / (worldH * density)), 0.38f, 1.4f);
+        panX = (getWidth() - worldW * density * zoom) / 2f - minX * density * zoom;
+        panY = (getHeight() - worldH * density * zoom) / 2f - minY * density * zoom;
+        invalidate();
+    }
+
+    private float dp(float value) { return value * density; }
+
+    @Override
+    protected void onDraw(Canvas screen) {
+        super.onDraw(screen);
+        screen.save();
+        screen.translate(panX, panY);
+        screen.scale(density * zoom, density * zoom);
+        drawGrid(screen);
+        drawEdges(screen);
+        for (GraphDocument.Node node : graph.nodes) drawNode(screen, node);
+        drawConnectionPreview(screen);
+        screen.restore();
+    }
+
+    private int backgroundGrid() { return darkMode ? 0xFF293242 : 0xFFE0E5EF; }
+
+    private void drawGrid(Canvas canvas) {
+        float visibleLeft = -panX / (density * zoom);
+        float visibleTop = -panY / (density * zoom);
+        float visibleRight = visibleLeft + getWidth() / (density * zoom);
+        float visibleBottom = visibleTop + getHeight() / (density * zoom);
+        float startX = (float) Math.floor(visibleLeft / GRID) * GRID;
+        float startY = (float) Math.floor(visibleTop / GRID) * GRID;
+        paint.setStyle(Paint.Style.STROKE);
+        for (float x = startX; x <= visibleRight + GRID; x += GRID) {
+            boolean major = Math.round(x / GRID) % 5 == 0;
+            paint.setColor(major ? (darkMode ? 0xFF344155 : 0xFFD1D9E7) : backgroundGrid());
+            paint.setStrokeWidth(major ? 1.15f : 0.65f);
+            canvas.drawLine(x, visibleTop, x, visibleBottom, paint);
+        }
+        for (float y = startY; y <= visibleBottom + GRID; y += GRID) {
+            boolean major = Math.round(y / GRID) % 5 == 0;
+            paint.setColor(major ? (darkMode ? 0xFF344155 : 0xFFD1D9E7) : backgroundGrid());
+            paint.setStrokeWidth(major ? 1.15f : 0.65f);
+            canvas.drawLine(visibleLeft, y, visibleRight, y, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private String[] outputKeys(GraphDocument.Node node) {
+        switch (node.kind) {
+            case "logic.condition": return new String[] {"true", "false"};
+            case "input.capture": return new String[] {"captured", "waiting", "invalid"};
+            case "support.ticket_lookup": return new String[] {"found", "not_found"};
+            case "support.ticket_update": return new String[] {"updated", "not_found"};
+            case "support.handoff": return new String[] {"sent", "unconfigured"};
+            case "flow.end": return new String[0];
+            default: return new String[] {"next"};
+        }
+    }
+
+    private float outputX(GraphDocument.Node node, String output) {
+        String[] keys = outputKeys(node);
+        for (int i = 0; i < keys.length; i++) {
+            if (!keys[i].equals(output)) continue;
+            float fraction = keys.length == 1 ? 0.5f
+                    : (keys.length == 2 ? (i == 0 ? 0.30f : 0.70f)
+                    : 0.18f + i * 0.32f);
+            return node.x + NODE_W * fraction;
+        }
+        return node.x + NODE_W / 2f;
+    }
+
+    private String outputLabel(String output) {
+        switch (output) {
+            case "true": return "بله";
+            case "false": return "خیر";
+            case "captured": return "دریافت شد";
+            case "waiting": return "انتظار";
+            case "invalid": return "نامعتبر";
+            case "found": return "پیدا شد";
+            case "not_found": return "پیدا نشد";
+            case "updated": return "به‌روز شد";
+            case "sent": return "ارسال شد";
+            case "unconfigured": return "بدون مقصد";
+            default: return "ادامه";
+        }
+    }
+
+    private void drawEdges(Canvas canvas) {
+        for (GraphDocument.Edge edge : graph.edges) {
+            GraphDocument.Node from = graph.findNode(edge.from);
+            GraphDocument.Node to = graph.findNode(edge.to);
+            if (from == null || to == null) continue;
+            float sx = outputX(from, edge.output);
+            float sy = from.y + NODE_H;
+            float tx = to.x + NODE_W / 2f;
+            float ty = to.y;
+            float curve = Math.max(46f, Math.abs(ty - sy) * 0.48f);
+            Path path = new Path();
+            path.moveTo(sx, sy);
+            path.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
+            boolean inverted = "logic.condition".equals(from.kind)
+                    && from.config.optBoolean("editor_negate", false);
+            boolean positive = ("true".equals(edge.output) || "captured".equals(edge.output)
+                    || "found".equals(edge.output) || "updated".equals(edge.output)
+                    || "sent".equals(edge.output));
+            boolean negative = ("false".equals(edge.output) || "invalid".equals(edge.output)
+                    || "not_found".equals(edge.output) || "unconfigured".equals(edge.output));
+            if ("true".equals(edge.output) || "false".equals(edge.output))
+                positive = ("true".equals(edge.output) != inverted);
+            paint.setColor(positive ? 0xFF24A47A
+                    : (negative ? 0xFFE18D45 : (darkMode ? 0xFF8192AE : 0xFF7E8CA5)));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.8f);
+            canvas.drawPath(path, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(10f);
+            paint.setFakeBoldText(true);
+            paint.setColor(darkMode ? 0xFFE7ECF5 : 0xFF394860);
+            String label = outputLabel(edge.output);
+            float labelWidth = paint.measureText(label);
+            canvas.drawText(label, sx - labelWidth / 2f, sy + 25f, paint);
+            paint.setFakeBoldText(false);
+        }
+    }
+
+    private void drawNode(Canvas canvas, GraphDocument.Node node) {
+        int fill = colorFor(node.kind);
+        RectF rect = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
+        paint.setColor(darkMode ? 0x66000000 : 0x260C1B32);
+        canvas.drawRoundRect(new RectF(rect.left, rect.top + 7, rect.right, rect.bottom + 7),
+                20, 20, paint);
+        paint.setShader(new android.graphics.LinearGradient(
+                rect.left, rect.top, rect.right, rect.bottom,
+                fill, shade(fill, 0.78f), android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rect, 20, 20, paint);
+        paint.setShader(null);
+        paint.setColor(shade(fill, 1.18f));
+        canvas.drawRoundRect(new RectF(rect.right - 7, rect.top + 8,
+                rect.right - 2, rect.bottom - 8), 3, 3, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(node == selected ? 3.2f : 1f);
+        paint.setColor(node == selected ? 0xFF9AB8FF
+                : (darkMode ? 0xFF66738B : 0xFFE3E9F3));
+        canvas.drawRoundRect(rect, 20, 20, paint);
+        paint.setStyle(Paint.Style.FILL);
+
+        paint.setColor(0xFFFFFFFF);
+        paint.setTextSize(15f);
+        paint.setFakeBoldText(true);
+        drawFarsiText(canvas, titleFor(node.kind), node.x + 17, node.y + 14, NODE_W - 34, 15f, 0xFFFFFFFF, true, 1);
+        paint.setFakeBoldText(false);
+        paint.setTextSize(11.5f);
+        String detail = detailFor(node);
+        drawFarsiText(canvas, detail, node.x + 17, node.y + 40, NODE_W - 34, 11.5f, 0xFFFFFFFF, false, 2);
+        paint.setTextSize(9.5f);
+        paint.setColor(0xDDEFFFFF);
+        drawFarsiText(canvas, node == selected ? "\u0627\u0646\u062a\u062e\u0627\u0628 \u0634\u062f\u0647" : "\u0628\u0631\u0627\u06cc \u062a\u0646\u0638\u06cc\u0645\u060c \u062f\u0648\u0628\u0627\u0631 \u0644\u0645\u0633 \u06a9\u0646", node.x + 17, node.y + 87, NODE_W - 34, 9.5f, 0xDDEFFFFF, false, 1);
+
+        if (!"trigger.message".equals(node.kind)) drawPort(canvas,
+                node.x + NODE_W / 2f, node.y, 0xFFEAF0FA);
+        for (String output : outputKeys(node)) {
+            int portColor;
+            switch (output) {
+                case "true":
+                case "captured":
+                case "found":
+                case "updated":
+                case "sent":
+                    portColor = 0xFF35C18D;
+                    break;
+                case "false":
+                case "invalid":
+                case "not_found":
+                case "unconfigured":
+                    portColor = 0xFFFFB36D;
+                    break;
+                case "waiting":
+                    portColor = 0xFF8EB5FF;
+                    break;
+                default:
+                    portColor = 0xFFEAF0FA;
+                    break;
+            }
+            if ("logic.condition".equals(node.kind)
+                    && node.config.optBoolean("editor_negate", false)
+                    && ("true".equals(output) || "false".equals(output)))
+                portColor = "true".equals(output) ? 0xFFFFB36D : 0xFF35C18D;
+            drawPort(canvas, outputX(node, output), node.y + NODE_H, portColor);
+        }
+    }
+
+    private void drawFarsiText(Canvas canvas, String value, float x, float y,
+                               float width, float size, int color, boolean bold, int maxLines) {
+        if (value == null || value.length() == 0) return;
+        TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        textPaint.setColor(color);
+        textPaint.setTextSize(size);
+        textPaint.setFakeBoldText(bold);
+        StaticLayout layout = StaticLayout.Builder.obtain(value, 0, value.length(),
+                textPaint, Math.max(1, (int) width))
+                .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setMaxLines(maxLines)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .setIncludePad(false)
+                .build();
+        canvas.save();
+        canvas.translate(x, y);
+        layout.draw(canvas);
+        canvas.restore();
+    }
+    private void drawWrappedText(Canvas canvas, String text, float x, float y,
+                                 float maxWidth, float lineHeight, int maxLines) {
+        if (text == null) text = "";
+        String[] words = text.split("\\s+");
+        String line = "";
+        int lines = 0;
+        for (String word : words) {
+            String candidate = line.isEmpty() ? word : line + " " + word;
+            if (paint.measureText(candidate) > maxWidth && !line.isEmpty()) {
+                canvas.drawText(line, x, y + lines * lineHeight, paint);
+                lines++;
+                line = word;
+                if (lines >= maxLines - 1) break;
+            } else line = candidate;
+        }
+        if (lines < maxLines && !line.isEmpty()) {
+            if (paint.measureText(line) > maxWidth) {
+                while (line.length() > 2 && paint.measureText(line + "…") > maxWidth) {
+                    line = line.substring(0, line.length() - 1);
+                }
+                line += "…";
+            }
+            canvas.drawText(line, x, y + lines * lineHeight, paint);
+        }
+    }
+
+    private void drawPort(Canvas canvas, float x, float y, int color) {
+        paint.setColor(darkMode ? 0xFF15202E : 0xFF263654);
+        canvas.drawCircle(x, y, PORT_R + 3, paint);
+        paint.setColor(color);
+        canvas.drawCircle(x, y, PORT_R, paint);
+    }
+
+    private void drawConnectionPreview(Canvas canvas) {
+        if (connectingFrom == null) return;
+        GraphDocument.Node source = graph.findNode(connectingFrom);
+        if (source == null) return;
+        float sx = outputX(source, connectingOutput);
+        float sy = source.y + NODE_H;
+        float ex = (pointerX - panX) / (density * zoom);
+        float ey = (pointerY - panY) / (density * zoom);
+        Path path = new Path();
+        path.moveTo(sx, sy);
+        path.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
+        paint.setColor(0xFF638BFF);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3.2f);
+        canvas.drawPath(path, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private int shade(int color, float factor) {
+        int a = (color >>> 24) & 0xFF;
+        int r = Math.min(255, Math.max(0, Math.round(((color >>> 16) & 0xFF) * factor)));
+        int g = Math.min(255, Math.max(0, Math.round(((color >>> 8) & 0xFF) * factor)));
+        int b = Math.min(255, Math.max(0, Math.round((color & 0xFF) * factor)));
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private int colorFor(String kind) {
+        switch (kind) {
+            case "trigger.message": return 0xFF466DD9;
+            case "logic.condition": return 0xFF7753B6;
+            case "message.send_text": return 0xFF138B83;
+            case "data.set_variable": return 0xFFAA7131;
+            case "data.set_conversation": return 0xFF93622F;
+            case "data.delete_conversation": return 0xFF9B5262;
+            case "flow.delay": return 0xFF596B84;
+            case "input.capture": return 0xFF147C91;
+            case "support.ticket_create": return 0xFFAD7136;
+            case "support.ticket_lookup": return 0xFF596BB5;
+            case "support.ticket_update": return 0xFFB05D43;
+            case "support.handoff": return 0xFFB65370;
+            default: return 0xFF52617A;
+        }
+    }
+
+    private String titleFor(String kind) {
+        switch (kind) {
+            case "trigger.message": return "شروع ربات";
+            case "message.send_text": return "ارسال پیام";
+            case "logic.condition": return "بررسی شرط";
+            case "data.set_variable": return "ساخت متغیر";
+            case "data.set_conversation": return "ذخیره در حافظه";
+            case "data.delete_conversation": return "پاک کردن حافظه";
+            case "flow.delay": return "مکث";
+            case "input.capture": return "دریافت پاسخ کاربر";
+            case "support.ticket_create": return "ثبت درخواست پشتیبانی";
+            case "support.ticket_lookup": return "پیگیری درخواست";
+            case "support.ticket_update": return "تغییر وضعیت درخواست";
+            case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            default: return "پایان مسیر";
+        }
+    }
+
+    private String variableLabel(String variable) {
+        switch (variable) {
+            case "message_text": return "متن پیام";
+            case "chat_id": return "شناسه گفتگو";
+            case "sender_id": return "فرستنده";
+            case "message_id": return "شناسه پیام";
+            default: return variable;
+        }
+    }
+
+    private String operatorLabel(String op) {
+        switch (op) {
+            case "eq": return "برابر است با";
+            case "ne": return "برابر نیست با";
+            case "contains": return "شامل می‌شود";
+            case "not_contains": return "شامل نمی‌شود";
+            case "starts_with": return "شروع می‌شود با";
+            case "ends_with": return "پایان می‌یابد با";
+            case "is_empty": return "خالی است";
+            case "not_empty": return "خالی نیست";
+            case "gt": return "بزرگ‌تر از";
+            case "gte": return "بزرگ‌تر یا برابر";
+            case "lt": return "کوچک‌تر از";
+            case "lte": return "کوچک‌تر یا برابر";
+            default: return "بررسی مقدار";
+        }
+    }
+
+    private String detailFor(GraphDocument.Node node) {
+        if ("message.send_text".equals(node.kind)) return node.config.optString("text", "");
+        if ("logic.condition".equals(node.kind)) {
+            String op = node.config.optString("operator");
+            String result = variableLabel(node.config.optString("variable")) + " "
+                    + operatorLabel(op);
+            if (!"is_empty".equals(op) && !"not_empty".equals(op))
+                result += " «" + node.config.optString("value") + "»";
+            if (node.config.optBoolean("editor_negate", false))
+                result = "\u0646\u062a\u06cc\u062c\u0647 \u0628\u0631\u0639\u06a9\u0633 \u0634\u062f\u0647 \u00b7 " + result;
+            return result;
+        }
+        if ("data.set_variable".equals(node.kind)) return node.config.optString("name");
+        if ("data.set_conversation".equals(node.kind))
+            return "ذخیره: " + node.config.optString("key");
+        if ("data.delete_conversation".equals(node.kind))
+            return "پاک‌سازی: " + node.config.optString("key");
+        if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه";
+        if ("input.capture".equals(node.kind))
+            return node.config.optString("prompt", "دریافت ورودی کاربر");
+        if ("support.ticket_create".equals(node.kind))
+            return "عنوان: " + node.config.optString("subject", node.config.optString("subject_variable"))
+                    + " · شرح: " + node.config.optString("description_variable");
+        if ("support.ticket_lookup".equals(node.kind))
+            return "شناسه: " + node.config.optString("ticket_id_variable");
+        if ("support.ticket_update".equals(node.kind))
+            return "وضعیت جدید: " + node.config.optString("status");
+        if ("support.handoff".equals(node.kind)) {
+            String chatId = node.config.optString("operator_chat_id");
+            String senderId = node.config.optString("operator_sender_id");
+            return chatId.isEmpty() || senderId.isEmpty()
+                    ? "مقصد یا اپراتور هنوز تنظیم نشده است."
+                    : "گفتگو: " + chatId + " · اپراتور مجاز: " + senderId;
+        }
+        if ("flow.end".equals(node.kind)) return "این شاخه در اینجا تمام می‌شود.";
+        return "با دریافت پیام تازه فعال می‌شود.";
+    }
+
+    private GraphDocument.Node hitNode(float x, float y) {
+        for (int i = graph.nodes.size() - 1; i >= 0; i--) {
+            GraphDocument.Node node = graph.nodes.get(i);
+            if (x >= node.x && x <= node.x + NODE_W
+                    && y >= node.y && y <= node.y + NODE_H) return node;
+        }
+        return null;
+    }
+
+    private GraphDocument.Node hitInput(float x, float y) {
+        for (GraphDocument.Node node : graph.nodes) {
+            if ("trigger.message".equals(node.kind)) continue;
+            float cx = node.x + NODE_W / 2f;
+            if (Math.hypot(x - cx, y - node.y) <= PORT_R * 2.6f) return node;
+        }
+        return null;
+    }
+
+    private GraphDocument.Node hitOutput(float x, float y, String[] output) {
+        for (int i = graph.nodes.size() - 1; i >= 0; i--) {
+            GraphDocument.Node node = graph.nodes.get(i);
+            if ("flow.end".equals(node.kind)) continue;
+            String[] options = outputKeys(node);
+            for (String key : options) {
+                if (Math.hypot(x - outputX(node, key), y - (node.y + NODE_H))
+                        <= PORT_R * 2.8f) {
+                    output[0] = key;
+                    return node;
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean isDoubleTap(GraphDocument.Node node, float x, float y) {
+        long now = System.currentTimeMillis();
+        boolean doubleTap = node != null && node.id.equals(lastTapNodeId)
+                && now - lastTapTime < 360
+                && Math.hypot(x - lastTapX, y - lastTapY) < dp(30);
+        lastTapTime = now;
+        lastTapNodeId = node == null ? null : node.id;
+        lastTapX = x;
+        lastTapY = y;
+        return doubleTap;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        scaleDetector.onTouchEvent(event);
+
+        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+            multiTouch = true;
+            draggingNode = false;
+            panning = false;
+            connectingFrom = null;
+            moved = true;
+            return true;
+        }
+
+        if (multiTouch || event.getPointerCount() > 1) {
+            if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP
+                    && event.getPointerCount() <= 2) {
+                int remaining = event.getActionIndex() == 0 ? 1 : 0;
+                downX = event.getX(remaining);
+                downY = event.getY(remaining);
+                multiTouch = false;
+                panning = true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) multiTouch = false;
+            invalidate();
+            return true;
+        }
+
+        float x = (event.getX() - panX) / (density * zoom);
+        float y = (event.getY() - panY) / (density * zoom);
+
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                downX = event.getX();
+                downY = event.getY();
+                moved = false;
+                String[] output = new String[1];
+                GraphDocument.Node source = hitOutput(x, y, output);
+                if (source != null) {
+                    connectingFrom = source.id;
+                    connectingOutput = output[0];
+                    pointerX = event.getX();
+                    pointerY = event.getY();
+                    selected = source;
+                    draggingNode = false;
+                    panning = false;
+                } else {
+                    selected = hitNode(x, y);
+                    draggingNode = selected != null;
+                    panning = selected == null;
+                    if (draggingNode) {
+                        nodeStartX = selected.x;
+                        nodeStartY = selected.y;
+                    }
+                }
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (Math.hypot(dx, dy) > dp(5)) moved = true;
+                if (connectingFrom != null) {
+                    pointerX = event.getX();
+                    pointerY = event.getY();
+                } else if (draggingNode && selected != null) {
+                    selected.x = Math.max(0, nodeStartX + dx / (density * zoom));
+                    selected.y = Math.max(0, nodeStartY + dy / (density * zoom));
+                } else if (panning) {
+                    panX += dx;
+                    panY += dy;
+                    downX = event.getX();
+                    downY = event.getY();
+                }
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (connectingFrom != null) {
+                    GraphDocument.Node target = hitInput(x, y);
+                    if (target != null) {
+                        try {
+                            graph.reconnect(connectingFrom, connectingOutput, target.id);
+                            if (connectionListener != null)
+                                connectionListener.onConnectionResult(true, "اتصال با موفقیت انجام شد.");
+                        } catch (RuntimeException error) {
+                            if (connectionListener != null)
+                                connectionListener.onConnectionResult(false, error.getMessage());
+                        }
+                    } else if (connectionListener != null) {
+                        connectionListener.onConnectionResult(false,
+                                "برای اتصال، نقطه رنگی را روی ورودی بلوک مقصد رها کن.");
+                    }
+                    connectingFrom = null;
+                    connectingOutput = null;
+                } else if (selected != null && !moved) {
+                    if (selectionListener != null) selectionListener.onSelected(selected);
+                    if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
+                        nodeActionListener.onNodeAction(selected);
+                }
+                draggingNode = false;
+                panning = false;
+                performClick();
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                connectingFrom = null;
+                draggingNode = false;
+                panning = false;
+                invalidate();
+                return true;
+        }
+        return true;
+    }
+
+    @Override public boolean performClick() {
+        super.performClick();
+        return true;
+    }
+}

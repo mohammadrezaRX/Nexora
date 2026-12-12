@@ -1,0 +1,1878 @@
+package com.azrael.nexora;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.AdapterView;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.azrael.nexora.graph.GraphCanvasView;
+import com.azrael.nexora.graph.GraphDocument;
+import com.azrael.nexora.graph.GraphValidator;
+import com.azrael.nexora.graph.NxbCompiler;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+public final class MainActivity extends Activity {
+    private static final int CREATE_PACKAGE = 4101;
+    private static final int SAVE_PROJECT = 4102;
+    private static final int OPEN_PROJECT = 4103;
+    private static final int SAVE_SUPPORT_PROJECT = 4104;
+    private static final int CREATE_SUPPORT_PACKAGE = 4105;
+    private static final String PREFS = "nexora_preferences";
+    private static final String DARK_MODE = "dark_mode";
+    private static final String OPERATOR_CHAT = "support_operator_chat";
+    private static final String OPERATOR_SENDER = "support_operator_sender";
+
+    private GraphDocument graph;
+    private GraphCanvasView canvas;
+    private TextView status;
+    private FrameLayout rootFrame;
+    private LinearLayout drawer;
+    private View drawerScrim;
+    private boolean darkMode;
+    private Uri supportProjectUri;
+
+    private static final String[] VARIABLE_LABELS = {
+            "متن پیام", "شناسه دکمه", "شناسه گفتگو", "شناسه فرستنده", "شناسه پیام"
+    };
+    private static final String[] VARIABLE_CODES = {
+            "message_text", "button_id", "chat_id", "sender_id", "message_id"
+    };
+    private static final String[] OPERATOR_LABELS = {
+            "برابر است با", "برابر نیست با", "شامل می‌شود", "شامل نمی‌شود",
+            "شروع می‌شود با", "پایان می‌یابد با", "خالی است", "خالی نیست",
+            "بزرگ‌تر از", "بزرگ‌تر یا برابر", "کوچک‌تر از", "کوچک‌تر یا برابر"
+    };
+    private static final String[] OPERATOR_CODES = {
+            "eq", "ne", "contains", "not_contains", "starts_with", "ends_with",
+            "is_empty", "not_empty", "gt", "gte", "lt", "lte"
+    };
+    private static final String[] BASIC_OPERATOR_LABELS = {"برابر باشد", "شامل این عبارت باشد"};
+    private static final String[] BASIC_OPERATOR_CODES = {"eq", "contains"};
+
+    private interface ConfigSaver { void save() throws Exception; }
+
+    private static final class ConditionForm {
+        Button variableButton;
+        String[] variableCodes;
+        String[] variableLabels;
+        String selectedVariable;
+        Spinner operator;
+        String[] operatorCodes;
+        EditText value;
+        CheckBox negate;
+        LinearLayout container;
+    }
+
+    private static final class VariablePicker {
+        Spinner spinner;
+        EditText custom;
+        String[] codes;
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        darkMode = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(DARK_MODE, true);
+        int themeId = getResources().getIdentifier(
+                darkMode ? "AppThemeDark" : "AppThemeLight", "style", getPackageName());
+        setTheme(themeId != 0 ? themeId : (darkMode
+                ? android.R.style.Theme_Material_NoActionBar
+                : android.R.style.Theme_Material_Light_NoActionBar));
+        super.onCreate(state);
+
+        graph = new GraphDocument();
+        if (state != null) {
+            String saved = state.getString("graph_json");
+            if (saved != null) {
+                try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
+                catch (Exception ignored) { graph = new GraphDocument(); }
+            }
+        }
+        buildScreen();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        try { outState.putString("graph_json", graph.toProjectJson().toString()); }
+        catch (Exception ignored) { }
+        super.onSaveInstanceState(outState);
+    }
+
+    private void buildScreen() {
+        rootFrame = new FrameLayout(this);
+        rootFrame.setBackgroundColor(colorBackground());
+        rootFrame.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackground(gradientRect(colorBackground(), colorSurface(), 0, 0));
+        rootFrame.addView(page, new FrameLayout.LayoutParams(-1, -1));
+
+        page.addView(buildHeader(), new LinearLayout.LayoutParams(-1, dp(62)));
+
+        FrameLayout workArea = new FrameLayout(this);
+        workArea.setBackgroundColor(colorBackground());
+        page.addView(workArea, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        canvas = new GraphCanvasView(this, graph);
+        canvas.setDarkMode(darkMode);
+        canvas.setSelectionListener(node -> {
+            graph.setInsertionTarget(node == null ? null : node.id);
+            status.setText("«" + label(node.kind) + "» انتخاب شد؛ بلوک جدید فقط به ادامه همین مسیر اضافه می‌شود.");
+        });
+        canvas.setConnectionListener((success, message) -> {
+            status.setText(message == null ? "اتصال انجام نشد." : message);
+            if (success) canvas.invalidate();
+        });
+        canvas.setNodeActionListener(this::showNodeMenu);
+        workArea.addView(canvas, new FrameLayout.LayoutParams(-1, -1));
+        workArea.addView(buildZoomControls(), frameEndTop());
+
+        status = new TextView(this);
+        status.setText("برای جابه‌جایی، بلوک را بکش؛ برای اتصال، نقطه پایین را به ورودی بلوک مقصد بکش.");
+        status.setTextColor(colorMuted());
+        status.setTextSize(11);
+        status.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        status.setPadding(dp(14), dp(5), dp(14), dp(5));
+        status.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(40));
+        statusParams.setMargins(dp(10), dp(5), dp(10), dp(5));
+        page.addView(status, statusParams);
+
+        page.addView(buildBottomBar(), new LinearLayout.LayoutParams(-1, dp(58)));
+
+        drawerScrim = new View(this);
+        drawerScrim.setBackgroundColor(0x88000000);
+        drawerScrim.setVisibility(View.GONE);
+        drawerScrim.setOnClickListener(v -> closeDrawer());
+        rootFrame.addView(drawerScrim, new FrameLayout.LayoutParams(-1, -1));
+
+        drawer = buildDrawer();
+        int drawerWidth = Math.min(dp(360),
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.86f));
+        FrameLayout.LayoutParams drawerParams =
+                new FrameLayout.LayoutParams(drawerWidth, -1, Gravity.END);
+        drawerParams.setMargins(0, 0, 0, 0);
+        drawer.setVisibility(View.GONE);
+        rootFrame.addView(drawer, drawerParams);
+
+        setContentView(rootFrame);
+        getWindow().setStatusBarColor(colorBackground());
+        getWindow().setNavigationBarColor(colorBackground());
+        getWindow().getDecorView().setSystemUiVisibility(
+                darkMode ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        canvas.post(() -> canvas.fitToContent());
+    }
+
+    private View buildHeader() {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(6), dp(12), dp(4));
+        header.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
+
+        ImageView brand = new ImageView(this);
+        int brandResource = getResources().getIdentifier("ic_nexora_mark", "drawable", getPackageName());
+        if (brandResource != 0) brand.setImageResource(brandResource);
+        brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        brandParams.setMargins(0, 0, dp(10), 0);
+        header.addView(brand, brandParams);
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("نکسورا", 19, colorText(), true);
+        TextView subtitle = text("ویرایشگر دیداری ربات", 10, colorMuted(), false);
+        titles.addView(title);
+        titles.addView(subtitle);
+        header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        Button settings = button("تنظیمات", false);
+        int settingsIcon = getResources().getIdentifier("ic_settings", "drawable", getPackageName());
+        if (settingsIcon != 0) {
+            android.graphics.drawable.Drawable drawable = getDrawable(settingsIcon);
+            if (drawable != null) {
+                drawable.setTint(colorAccent());
+                settings.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable, null, null, null);
+                settings.setCompoundDrawablePadding(dp(6));
+            }
+        }
+        settings.setOnClickListener(v -> showSettings());
+        header.addView(settings, new LinearLayout.LayoutParams(-2, dp(42)));
+        return header;
+    }
+
+    private View buildZoomControls() {
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(dp(4), dp(4), dp(4), dp(4));
+        controls.setBackground(roundRect(colorSurface(), colorBorder(), 18));
+        controls.setElevation(dp(5));
+
+        View plus = iconButton("ic_zoom_in", "بزرگ‌نمایی", () -> canvas.zoomIn());
+        controls.addView(plus, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        View minus = iconButton("ic_zoom_out", "کوچک‌نمایی", () -> canvas.zoomOut());
+        controls.addView(minus, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        Button fit = compactButton("مرکز");
+        fit.setText("\u0647\u0645\u0647");
+        fit.setTextSize(10);
+        fit.setOnClickListener(v -> canvas.fitToContent());
+        controls.addView(fit, new LinearLayout.LayoutParams(dp(42), dp(38)));
+
+        return controls;
+    }
+
+    private View iconButton(String drawableName, String description, Runnable action) {
+        ImageView icon = new ImageView(this);
+        int resource = getResources().getIdentifier(drawableName, "drawable", getPackageName());
+        if (resource != 0) icon.setImageResource(resource);
+        icon.setColorFilter(colorAccent());
+        icon.setPadding(dp(10), dp(10), dp(10), dp(10));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        icon.setContentDescription(description);
+        icon.setOnClickListener(v -> action.run());
+        return icon;
+    }
+
+    private FrameLayout.LayoutParams frameEndTop() {
+        FrameLayout.LayoutParams params =
+                new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.TOP);
+        params.setMargins(0, dp(12), dp(10), 0);
+        return params;
+    }
+
+    private View buildBottomBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER);
+        bar.setPadding(dp(6), dp(5), dp(6), dp(5));
+        bar.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
+
+        addBottomAction(bar, "بلوک‌ها", () -> openDrawer());
+        addBottomAction(bar, "ذخیره", () -> saveProject());
+        addBottomAction(bar, "باز کردن", () -> openProject());
+        addBottomAction(bar, "خروجی", () -> exportPackage());
+        return bar;
+    }
+
+    private void addBottomAction(LinearLayout bar, String title, Runnable action) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        item.setPadding(dp(4), dp(3), dp(4), dp(3));
+        item.setBackground(roundRect(colorSurface(), colorBorder(), 13));
+        ImageView icon = new ImageView(this);
+        String drawableName = "ic_blocks";
+        if ("ذخیره".equals(title)) drawableName = "ic_save";
+        else if ("باز کردن".equals(title)) drawableName = "ic_open";
+        else if ("خروجی".equals(title)) drawableName = "ic_export";
+        int resource = getResources().getIdentifier(drawableName, "drawable", getPackageName());
+        if (resource != 0) icon.setImageResource(resource);
+        icon.setColorFilter(colorAccent());
+        item.addView(icon, new LinearLayout.LayoutParams(dp(21), dp(21)));
+        TextView caption = text(title, 10, colorText(), true);
+        caption.setGravity(Gravity.CENTER);
+        caption.setPadding(0, dp(2), 0, 0);
+        item.addView(caption);
+        item.setContentDescription(title);
+        item.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
+        params.setMargins(dp(3), 0, dp(3), 0);
+        bar.addView(item, params);
+    }
+
+    private LinearLayout buildDrawer() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(14), dp(14), dp(10));
+        panel.setBackground(gradientRect(colorSurface(), colorCard(), 22, colorBorder()));
+        panel.setElevation(dp(18));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setOrientation(LinearLayout.HORIZONTAL);
+        TextView title = text("افزودن بلوک", 18, colorText(), true);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button close = button("بستن", false);
+        close.setOnClickListener(v -> closeDrawer());
+        heading.addView(close);
+        panel.addView(heading);
+
+        TextView hint = text("یک بخش را انتخاب کن تا به مسیر ربات اضافه شود.", 11,
+                colorMuted(), false);
+        hint.setPadding(0, dp(5), 0, dp(10));
+        panel.addView(hint);
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(13);
+        search.setHint("جست‌وجوی بلوک‌ها...");
+        search.setTextColor(colorText());
+        search.setHintTextColor(colorMuted());
+        search.setPadding(dp(13), dp(7), dp(13), dp(7));
+        search.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
+        searchParams.bottomMargin = dp(10);
+        panel.addView(search, searchParams);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.VERTICAL);
+        addDrawerSection(items, "پیام و پاسخ");
+        addDrawerItem(items, "ارسال پیام", "یک پیام متنی برای کاربر می‌فرستد.",
+                () -> addText());
+        addDrawerItem(items, "نمایش صفحه‌کلید", "پیام را همراه دکمه‌های قابل انتخاب در روبیکا می‌فرستد.",
+                () -> addKeypad());
+        addDrawerItem(items, "حذف صفحه‌کلید", "صفحه‌کلید فعال گفتگو را جمع می‌کند.",
+                () -> addAction("message.remove_keypad", new JSONObject(), "بلوک حذف صفحه‌کلید اضافه شد."));
+        addDrawerItem(items, "دریافت پاسخ کاربر", "سؤال می‌پرسد، منتظر پاسخ می‌ماند و مقدار را در متغیر ذخیره می‌کند.",
+                () -> addInputCapture());
+        addDrawerSection(items, "پشتیبانی و تیکت");
+        addDrawerItem(items, "ثبت درخواست", "عنوان و شرح درخواست کاربر را در پایگاه داده ثبت می‌کند.",
+                () -> addTicketCreate());
+        addDrawerItem(items, "پیگیری درخواست", "با شناسه تیکت، وضعیت همان کاربر را بررسی می‌کند.",
+                () -> addTicketLookup());
+        addDrawerItem(items, "تغییر وضعیت درخواست", "وضعیت درخواست را به‌روزرسانی می‌کند.",
+                () -> addTicketUpdate());
+        addDrawerItem(items, "ارجاع به پشتیبان انسانی", "جزئیات تیکت را برای مقصد اپراتور ارسال می‌کند.",
+                () -> addHandoff());
+        addDrawerSection(items, "تصمیم‌گیری");
+        addDrawerItem(items, "بررسی یک شرط", "مثلاً برابر بودن یا شامل شدن یک واژه.",
+                () -> addCondition());
+        addDrawerSection(items, "اطلاعات و حافظه");
+        addDrawerItem(items, "ذخیره یک مقدار", "یک مقدار موقت برای ادامه مسیر نگه می‌دارد.",
+                () -> addVariable());
+        addDrawerItem(items, "نگهداری در حافظه", "اطلاعات را برای پیام‌های بعدی نگه می‌دارد.",
+                () -> addConversation());
+        addDrawerItem(items, "پاک کردن از حافظه", "یک مقدار ذخیره‌شده را پاک می‌کند.",
+                () -> addConversationDelete());
+        addDrawerSection(items, "کنترل مسیر");
+        addDrawerItem(items, "مکث کوتاه", "اجرای این مسیر را چند لحظه متوقف می‌کند.",
+                () -> addDelay());
+
+        scroll.addView(items);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                for (int i = 0; i < items.getChildCount(); i++) {
+                    View child = items.getChildAt(i);
+                    Object tag = child.getTag();
+                    if (tag instanceof String) {
+                        child.setVisibility(((String) tag).contains(query) ? View.VISIBLE : View.GONE);
+                    }
+                }
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        return panel;
+    }
+
+    private void addDrawerSection(LinearLayout parent, String title) {
+        TextView section = text(title, 12, colorAccent(), true);
+        section.setPadding(dp(4), dp(13), dp(4), dp(5));
+        parent.addView(section);
+    }
+
+    private void addDrawerItem(LinearLayout parent, String title, String detail, Runnable action) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(11), dp(10), dp(11), dp(10));
+        item.setBackground(gradientRect(colorCard(), colorSurface(), 15, colorBorder()));
+        item.setElevation(dp(2));
+        item.setClickable(true);
+        item.setFocusable(true);
+        item.setTag((title + " " + detail).toLowerCase(java.util.Locale.ROOT));
+
+        int iconResource = getResources().getIdentifier(drawerDrawable(title), "drawable", getPackageName());
+        View iconTile;
+        if (iconResource != 0) {
+            ImageView vector = new ImageView(this);
+            vector.setImageResource(iconResource);
+            vector.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            vector.setPadding(dp(8), dp(8), dp(8), dp(8));
+            vector.setColorFilter(colorAccent());
+            iconTile = vector;
+        } else {
+            TextView glyph = text(drawerGlyph(title), 18, colorAccent(), true);
+            glyph.setGravity(Gravity.CENTER);
+            iconTile = glyph;
+        }
+        iconTile.setBackground(roundRect(colorSurface(), colorBorder(), 11));
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        iconParams.setMargins(0, 0, dp(10), 0);
+        item.addView(iconTile, iconParams);
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView name = text(title, 13, colorText(), true);
+        TextView description = text(detail, 10, colorMuted(), false);
+        description.setPadding(0, dp(3), 0, 0);
+        labels.addView(name);
+        labels.addView(description);
+        item.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        item.setOnClickListener(v -> {
+            closeDrawer();
+            action.run();
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        parent.addView(item, params);
+    }
+
+    private String drawerDrawable(String title) {
+        if (title.contains("صفحه‌کلید")) return "ic_keypad";
+        if (title.contains("پیام")) return "ic_message";
+        if (title.contains("پشتیبان") || title.contains("درخواست")) return "ic_support";
+        if (title.contains("شرط")) return "ic_logic";
+        if (title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
+        if (title.contains("مکث")) return "ic_flow";
+        return "";
+    }
+
+    private String drawerGlyph(String title) {
+        if (title.contains("صفحه‌کلید")) return "▦";
+        if (title.contains("پیام")) return "✉";
+        if (title.contains("پشتیبان") || title.contains("درخواست")) return "◎";
+        if (title.contains("شرط")) return "◇";
+        if (title.contains("حافظه") || title.contains("مقدار")) return "▤";
+        if (title.contains("مکث")) return "Ⅱ";
+        return "✦";
+    }
+
+    private void openDrawer() {
+        if (drawerScrim == null || drawer == null) return;
+        drawerScrim.setAlpha(0f);
+        drawerScrim.setVisibility(View.VISIBLE);
+        drawerScrim.animate().alpha(1f).setDuration(190).start();
+        drawer.setVisibility(View.VISIBLE);
+        drawer.setAlpha(0f);
+        drawer.setTranslationX(-Math.max(dp(40), drawer.getLayoutParams().width * 0.24f));
+        drawer.animate().translationX(0f).alpha(1f).setDuration(230)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    private void closeDrawer() {
+        if (drawerScrim != null) {
+            drawerScrim.animate().alpha(0f).setDuration(150)
+                    .withEndAction(() -> drawerScrim.setVisibility(View.GONE)).start();
+        }
+        if (drawer != null && drawer.getVisibility() == View.VISIBLE) {
+            drawer.animate().translationX(-Math.max(dp(40), drawer.getLayoutParams().width * 0.24f))
+                    .alpha(0f).setDuration(170)
+                    .withEndAction(() -> {
+                        drawer.setVisibility(View.GONE);
+                        drawer.setTranslationX(0f);
+                        drawer.setAlpha(1f);
+                    }).start();
+        }
+    }
+
+    private void showSettings() {
+        String[] options = {
+                darkMode ? "فعال کردن حالت روشن" : "فعال کردن حالت شب",
+                "ذخیره پروژه", "باز کردن پروژه", "گرفتن خروجی برای موتور ربات",
+                "تنظیم حساب پشتیبان انسانی", "ساخت قالب ربات پشتیبانی"
+        };
+        AlertDialog settingsDialog = new AlertDialog.Builder(this)
+                .setTitle("تنظیمات")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) toggleTheme();
+                    else if (which == 1) saveProject();
+                    else if (which == 2) openProject();
+                    else if (which == 3) exportPackage();
+                    else if (which == 4) showOperatorSettings();
+                    else createSupportBlueprint();
+                })
+                .setNegativeButton("بستن", null)
+                .create();
+        settingsDialog.show();
+        if (settingsDialog.getWindow() != null)
+            settingsDialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 20, colorBorder()));
+        settingsDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorAccent());
+    }
+
+    private void showOperatorSettings() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        LinearLayout fields = formContainer();
+        EditText chat = addField(fields, "شناسه گفتگوی پشتیبان در روبیکا", prefs.getString(OPERATOR_CHAT, ""));
+        EditText sender = addField(fields, "شناسه کاربری اپراتور مجاز", prefs.getString(OPERATOR_SENDER, ""));
+        fields.addView(text("این اطلاعات برای مقصد ارجاع تیکت استفاده می‌شوند. اپراتور باید ابتدا گفتگوی ربات را در روبیکا باز کرده باشد. هر دو شناسه را با هم ثبت کن.", 11, colorMuted(), false));
+        showFormDialog("حساب پشتیبان انسانی", fields, () -> {
+            String chatId = chat.getText().toString().trim();
+            String senderId = sender.getText().toString().trim();
+            if (chatId.isEmpty() != senderId.isEmpty())
+                throw new IllegalArgumentException("برای تنظیم پشتیبان، هر دو شناسه لازم هستند.");
+            prefs.edit().putString(OPERATOR_CHAT, chatId)
+                    .putString(OPERATOR_SENDER, senderId).apply();
+            toast(chatId.isEmpty() ? "تنظیمات پشتیبان پاک شد." : "حساب پشتیبان ذخیره شد.");
+        });
+    }
+
+    private void toggleTheme() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(DARK_MODE, !darkMode).apply();
+        recreate();
+    }
+
+    private void showNodeMenu(GraphDocument.Node node) {
+        if (node == null) return;
+        if ("trigger.message".equals(node.kind)) {
+            toast("این بلوک، نقطه شروع ربات است و قابل حذف نیست.");
+            return;
+        }
+        if ("flow.end".equals(node.kind)) {
+            toast("\u0628\u0644\u0648\u06a9 \u067e\u0627\u06cc\u0627\u0646 \u0645\u0633\u06cc\u0631 \u0633\u0627\u062e\u062a\u0627\u0631\u06cc \u0627\u0633\u062a \u0648 \u0642\u0627\u0628\u0644 \u062d\u0630\u0641 \u0646\u06cc\u0633\u062a.");
+            return;
+        }
+String[] actions = {"ویرایش بلوک", "حذف بلوک"};
+        new AlertDialog.Builder(this)
+                .setTitle(label(node.kind))
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) editNode(node);
+                    else confirmDelete(node);
+                })
+                .setNegativeButton("انصراف", null)
+                .show();
+    }
+
+    private void confirmDelete(GraphDocument.Node node) {
+        new AlertDialog.Builder(this)
+                .setTitle("حذف بلوک")
+                .setMessage("این بلوک از گراف حذف شود؟ مسیرهای وابسته‌ای که دیگر به شروع ربات راه ندارند نیز پاک می‌شوند.")
+                .setNegativeButton("بازگشت", null)
+                .setPositiveButton("حذف", (dialog, which) -> {
+                    try {
+                        graph.deleteNode(node.id);
+                        changed("بلوک حذف شد و مسیرهای بدون استفاده پاک‌سازی شدند.");
+                    } catch (Exception error) {
+                        toast(error.getMessage());
+                    }
+                })
+                .show();
+    }
+
+    private void addText() {
+        JSONObject config = new JSONObject();
+        try { config.put("text", "سلام!"); } catch (Exception ignored) { }
+        addAction("message.send_text", config, "بلوک ارسال پیام اضافه شد.");
+    }
+
+    private void addCondition() {
+        LinearLayout fields = formContainer();
+        fields.addView(text("یک شرط بساز؛ در صورت نیاز با «افزودن شرط» آن را گسترش بده.", 12, colorMuted(), false));
+        Spinner mode = spinner(new String[] {"همه شرط‌ها برقرار باشند (و)", "حداقل یکی برقرار باشد (یا)"});
+        fields.addView(mode, spinnerParams());
+
+        LinearLayout conditionList = formContainer();
+        fields.addView(conditionList);
+        List<ConditionForm> conditions = new ArrayList<>();
+        conditions.add(createConditionForm(conditionList, "شرط ۱", null));
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        Button add = button("＋ افزودن شرط", false);
+        Button remove = button("− حذف آخرین", false);
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        controlParams.setMargins(dp(3), dp(4), dp(3), dp(8));
+        controls.addView(add, controlParams);
+        controls.addView(remove, controlParams);
+        fields.addView(controls);
+        add.setOnClickListener(v -> {
+            if (conditions.size() >= 8) { toast("حداکثر ۸ شرط می‌توانی اضافه کنی."); return; }
+            conditions.add(createConditionForm(conditionList, "شرط " + (conditions.size() + 1), null));
+        });
+        remove.setOnClickListener(v -> {
+            if (conditions.size() <= 1) { toast("حداقل یک شرط لازم است."); return; }
+            ConditionForm last = conditions.remove(conditions.size() - 1);
+            conditionList.removeView(last.container);
+        });
+
+        EditText yes = addField(fields, "اگر برقرار بود", "شرط برقرار است.");
+        EditText no = addField(fields, "اگر برقرار نبود", "شرط برقرار نیست.");
+        showFormDialog("ساخت شرط", fields, () -> {
+            List<JSONObject> configs = new ArrayList<>();
+            for (ConditionForm condition : conditions) configs.add(conditionConfig(condition));
+            if (configs.size() == 1) {
+                graph.addSingleCondition(configs.get(0), yes.getText().toString(), no.getText().toString());
+            } else {
+                graph.addConditionGroup(mode.getSelectedItemPosition() == 0 ? "AND" : "OR",
+                        configs, yes.getText().toString(), no.getText().toString());
+            }
+            GraphValidator.validate(graph);
+            changed("شرط اضافه شد؛ می‌توانی مسیر بله و خیر را جداگانه ادامه بدهی.");
+        });
+    }
+
+    private void addConditionGroup() {
+        LinearLayout fields = formContainer();
+        fields.addView(text("\u0631\u0648\u0634\u0020\u062a\u0631\u06a9\u06cc\u0628\u0020\u0634\u0631\u0637\u200c\u0647\u0627", 12, colorMuted(), true));
+        Spinner mode = spinner(new String[] {
+                "\u0647\u0645\u0647\u0020\u0634\u0631\u0637\u200c\u0647\u0627\u0020\u0628\u0631\u0642\u0631\u0627\u0631\u0020\u0628\u0627\u0634\u0646\u062f",
+                "\u062f\u0633\u062a\u200c\u06a9\u0645\u0020\u06cc\u06a9\u06cc\u0020\u0627\u0632\u0020\u0634\u0631\u0637\u200c\u0647\u0627\u0020\u0628\u0631\u0642\u0631\u0627\u0631\u0020\u0628\u0627\u0634\u062f"
+        });
+        fields.addView(mode, spinnerParams());
+
+        LinearLayout conditionList = formContainer();
+        fields.addView(conditionList);
+        List<ConditionForm> conditions = new ArrayList<>();
+        conditions.add(createConditionForm(conditionList, "\u0634\u0631\u0637\u0020\u06f1", null));
+        conditions.add(createConditionForm(conditionList, "\u0634\u0631\u0637\u0020\u06f2", null));
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        Button add = button("\u0627\u0641\u0632\u0648\u062f\u0646\u0020\u0634\u0631\u0637", false);
+        Button remove = button("\u062d\u0630\u0641\u0020\u0634\u0631\u0637\u0020\u0622\u062e\u0631", false);
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        controlParams.setMargins(dp(3), dp(4), dp(3), dp(8));
+        controls.addView(add, controlParams);
+        controls.addView(remove, controlParams);
+        fields.addView(controls);
+
+        add.setOnClickListener(v -> {
+            if (conditions.size() >= 8) {
+                toast("\u062f\u0631\u0020\u0647\u0631\u0020\u06af\u0631\u0648\u0647\u0020\u062d\u062f\u0627\u06a9\u062b\u0631\u0020\u0647\u0634\u062a\u0020\u0634\u0631\u0637\u0020\u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u0020\u06af\u0630\u0627\u0634\u062a\u002e");
+                return;
+            }
+            int number = conditions.size() + 1;
+            conditions.add(createConditionForm(conditionList, "\u0634\u0631\u0637\u0020" + number, null));
+        });
+        remove.setOnClickListener(v -> {
+            if (conditions.size() <= 2) {
+                toast("\u06af\u0631\u0648\u0647\u0020\u0634\u0631\u0637\u0020\u0628\u0627\u06cc\u062f\u0020\u062f\u0633\u062a\u200c\u06a9\u0645\u0020\u062f\u0648\u0020\u0634\u0631\u0637\u0020\u062f\u0627\u0634\u062a\u0647\u0020\u0628\u0627\u0634\u062f\u002e");
+                return;
+            }
+            ConditionForm last = conditions.remove(conditions.size() - 1);
+            conditionList.removeView(last.container);
+        });
+
+        EditText yes = addField(fields, "\u067e\u0627\u0633\u062e\u0020\u062f\u0631\u0020\u0635\u0648\u0631\u062a\u0020\u0628\u0631\u0642\u0631\u0627\u0631\u0020\u0628\u0648\u062f\u0646\u0020\u06af\u0631\u0648\u0647",
+                "\u0634\u0631\u0637\u200c\u0647\u0627\u0020\u0628\u0631\u0642\u0631\u0627\u0631\u0646\u062f\u002e");
+        EditText no = addField(fields, "\u067e\u0627\u0633\u062e\u0020\u062f\u0631\u0020\u0635\u0648\u0631\u062a\u0020\u0628\u0631\u0642\u0631\u0627\u0631\u0020\u0646\u0628\u0648\u062f\u0646\u0020\u06af\u0631\u0648\u0647",
+                "\u0634\u0631\u0637\u200c\u0647\u0627\u0020\u0628\u0631\u0642\u0631\u0627\u0631\u0020\u0646\u06cc\u0633\u062a\u0646\u062f\u002e");
+
+        showFormDialog("\u0633\u0627\u062e\u062a\u0020\u06af\u0631\u0648\u0647\u0020\u0634\u0631\u0637", fields, () -> {
+            List<JSONObject> configs = new ArrayList<>();
+            for (ConditionForm condition : conditions)
+                configs.add(conditionConfig(condition));
+            String combination = mode.getSelectedItemPosition() == 0 ? "AND" : "OR";
+            graph.addConditionGroup(combination, configs,
+                    yes.getText().toString(), no.getText().toString());
+            GraphValidator.validate(graph);
+            changed("\u06af\u0631\u0648\u0647\u0020\u0634\u0631\u0637\u0020\u0628\u0627\u0020" + conditions.size()
+                    + "\u0020\u0634\u0631\u0637\u0020\u0648\u0020\u062f\u0648\u0020\u0634\u0627\u062e\u0647\u0020\u0633\u0627\u062e\u062a\u0647\u0020\u0634\u062f\u002e");
+        });
+    }
+    private ConditionForm createConditionForm(LinearLayout parent, String title,
+                                               JSONObject existing) {
+        ConditionForm form = new ConditionForm();
+        LinearLayout section = formContainer();
+        section.setPadding(dp(12), dp(8), dp(12), dp(8));
+        section.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        form.container = section;
+
+        TextView heading = text(title, 14, colorText(), true);
+        heading.setPadding(0, dp(2), 0, dp(7));
+        section.addView(heading);
+
+        section.addView(text("\u06a9\u062f\u0627\u0645\u0020\u0628\u062e\u0634\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f\u061f", 11, colorMuted(), false));
+        String[][] availableVariables = availableVariableChoices();
+        form.variableCodes = availableVariables[0];
+        form.variableLabels = availableVariables[1];
+        form.selectedVariable = existing == null ? "message_text" : existing.optString("variable", "message_text");
+        int selectedVariableIndex = indexOf(form.variableCodes, form.selectedVariable);
+        if (selectedVariableIndex < 0) {
+            form.variableCodes = java.util.Arrays.copyOf(form.variableCodes, form.variableCodes.length + 1);
+            form.variableLabels = java.util.Arrays.copyOf(form.variableLabels, form.variableLabels.length + 1);
+            form.variableCodes[form.variableCodes.length - 1] = form.selectedVariable;
+            form.variableLabels[form.variableLabels.length - 1] = "متغیر فعلی: " + form.selectedVariable;
+            selectedVariableIndex = form.variableCodes.length - 1;
+        }
+        form.variableButton = button(form.variableLabels[selectedVariableIndex] + "  ▾", false);
+        form.variableButton.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        form.variableButton.setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("انتخاب متغیر برای شرط")
+                    .setItems(form.variableLabels, (dialog, which) -> {
+                        form.selectedVariable = form.variableCodes[which];
+                        form.variableButton.setText(form.variableLabels[which] + "  ▾");
+                    })
+                    .setNeutralButton("متغیر سفارشی", (dialog, which) -> {
+                        EditText custom = new EditText(this);
+                        custom.setSingleLine(true);
+                        custom.setHint("نام متغیر (لاتین)");
+                        custom.setText(form.selectedVariable);
+                        new AlertDialog.Builder(this)
+                                .setTitle("انتخاب متغیر سفارشی")
+                                .setView(custom)
+                                .setNegativeButton("لغو", null)
+                                .setPositiveButton("انتخاب", (d, w) -> {
+                                    String value = custom.getText().toString().trim();
+                                    if (!value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                                        toast("نام متغیر معتبر نیست.");
+                                        return;
+                                    }
+                                    form.selectedVariable = value;
+                                    form.variableButton.setText("متغیر سفارشی: " + value + "  ▾");
+                                }).show();
+                    })
+                    .setNegativeButton("بستن", null)
+                    .show();
+        });
+        section.addView(form.variableButton, spinnerParams());
+        section.addView(text("چه چیزی بررسی شود؟", 11, colorMuted(), false));
+        form.operatorCodes = existing == null ? BASIC_OPERATOR_CODES : OPERATOR_CODES;
+        form.operator = spinner(existing == null ? BASIC_OPERATOR_LABELS : OPERATOR_LABELS);
+        section.addView(form.operator, spinnerParams());
+
+        String currentValue = existing == null ? "\u0633\u0644\u0627\u0645" : existing.optString("value");
+        form.value = addField(section, "\u0645\u0642\u062f\u0627\u0631\u06cc\u0020\u06a9\u0647\u0020\u0628\u0627\u06cc\u062f\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f", currentValue);
+        form.negate = new CheckBox(this);
+        form.negate.setText("\u0646\u062a\u06cc\u062c\u0647\u0020\u0627\u06cc\u0646\u0020\u0634\u0631\u0637\u0020\u0628\u0631\u0639\u06a9\u0633\u0020\u0634\u0648\u062f");
+        form.negate.setTextSize(12);
+        form.negate.setTextColor(colorText());
+        form.negate.setButtonTintList(ColorStateList.valueOf(colorAccent()));
+        form.negate.setChecked(existing != null
+                && existing.optBoolean("editor_negate", false));
+        section.addView(form.negate);
+
+        form.operator.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view,
+                                                 int position, long id) {
+                String selectedOperator = form.operatorCodes[Math.max(0, Math.min(position, form.operatorCodes.length - 1))];
+                boolean needsValue = !"is_empty".equals(selectedOperator) && !"not_empty".equals(selectedOperator);
+                form.value.setEnabled(needsValue);
+                form.value.setAlpha(needsValue ? 1f : 0.45f);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
+        });
+
+        if (existing != null) {
+            String currentVariable = existing.optString("variable", "message_text");
+            form.selectedVariable = currentVariable;
+            int variableIndex = indexOf(form.variableCodes, currentVariable);
+            String variableLabel = variableIndex >= 0
+                    ? form.variableLabels[variableIndex] : "متغیر فعلی: " + currentVariable;
+            form.variableButton.setText(variableLabel + "  ▾");
+            int operatorIndex = indexOf(form.operatorCodes, existing.optString("operator", "eq"));
+            if (operatorIndex >= 0) form.operator.setSelection(operatorIndex);
+        }
+
+        LinearLayout.LayoutParams sectionParams =
+                new LinearLayout.LayoutParams(-1, -2);
+        sectionParams.bottomMargin = dp(8);
+        parent.addView(section, sectionParams);
+        return form;
+    }
+
+    private String[][] availableVariableChoices() {
+        List<String> codes = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < VARIABLE_CODES.length; i++) {
+            codes.add(VARIABLE_CODES[i]);
+            labels.add(VARIABLE_LABELS[i]);
+        }
+        int savedIndex = 1;
+        int responseIndex = 1;
+        for (GraphDocument.Node node : graph.nodes) {
+            String name = null;
+            String display = null;
+            if ("data.set_variable".equals(node.kind)) {
+                name = node.config.optString("name");
+                display = "متغیر ذخیره‌شده " + savedIndex++;
+            } else if ("data.set_conversation".equals(node.kind)) {
+                name = node.config.optString("key");
+                display = "مقدار حافظه " + savedIndex++;
+            } else if ("input.capture".equals(node.kind)) {
+                name = node.config.optString("variable");
+                display = "پاسخ کاربر " + responseIndex++;
+            }
+            if (name != null && !name.trim().isEmpty() && !codes.contains(name)) {
+                codes.add(name);
+                labels.add(display == null ? "متغیر ذخیره‌شده" : display);
+            }
+        }
+        String[] ticketCodes = {
+                "ticket_id", "ticket_subject", "ticket_description", "ticket_category",
+                "ticket_status", "ticket_status_label", "ticket_created_at", "ticket_updated_at", "ticket_found",
+                "ticket_history", "last_ticket_id", "handoff_status"
+        };
+        String[] ticketLabels = {
+                "شناسه پیگیری", "عنوان درخواست", "شرح درخواست", "دسته درخواست",
+                "وضعیت درخواست", "نام وضعیت", "زمان ثبت", "زمان آخرین تغییر", "نتیجه پیگیری",
+                "سوابق درخواست", "آخرین شناسه پیگیری", "وضعیت ارجاع"
+        };
+        for (int i = 0; i < ticketCodes.length; i++) {
+            if (!codes.contains(ticketCodes[i])) {
+                codes.add(ticketCodes[i]);
+                labels.add(ticketLabels[i]);
+            }
+        }
+        return new String[][] {codes.toArray(new String[0]), labels.toArray(new String[0])};
+    }
+
+    private VariablePicker addVariablePicker(
+            LinearLayout parent, String title, String defaultValue) {
+        String[][] choices = availableVariableChoices();
+        VariablePicker picker = new VariablePicker();
+        picker.codes = choices[0];
+        parent.addView(text(title, 11, colorMuted(), true));
+        picker.spinner = spinner(choices[1]);
+        parent.addView(picker.spinner, spinnerParams());
+        picker.custom = addField(parent, "یا نام متغیر دلخواه (با حروف لاتین)", "");
+        int selected = indexOf(picker.codes, defaultValue == null ? "" : defaultValue);
+        if (selected >= 0) picker.spinner.setSelection(selected);
+        else picker.custom.setText(defaultValue == null ? "" : defaultValue);
+        return picker;
+    }
+
+    private String selectedVariable(VariablePicker picker) {
+        String custom = picker.custom.getText().toString().trim();
+        if (!custom.isEmpty()) return custom;
+        int position = Math.max(0,
+                Math.min(picker.spinner.getSelectedItemPosition(), picker.codes.length - 1));
+        return picker.codes[position];
+    }
+
+    private JSONObject conditionConfig(ConditionForm form) throws Exception {
+        String variable = form.selectedVariable;
+        if (variable == null || variable.trim().isEmpty())
+            throw new IllegalArgumentException("ابتدا یک متغیر را انتخاب کن.");
+        String operator = form.operatorCodes[Math.max(0, Math.min(form.operator.getSelectedItemPosition(), form.operatorCodes.length - 1))];
+        String value = ("is_empty".equals(operator) || "not_empty".equals(operator))
+                ? "" : form.value.getText().toString();
+        JSONObject config = new JSONObject();
+        config.put("variable", variable);
+        config.put("operator", operator);
+        config.put("value", value);
+        config.put("editor_negate", form.negate.isChecked());
+        return config;
+    }
+    private void addVariable() {
+        LinearLayout fields = formContainer();
+        EditText name = addField(fields, "نام متغیر (با حروف لاتین)", "");
+        EditText value = addField(fields, "\u0645\u0642\u062f\u0627\u0631\u06cc \u06a9\u0647 \u0630\u062e\u06cc\u0631\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f", "1");
+        showFormDialog("ساخت متغیر", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("name", name.getText().toString().trim());
+            config.put("value", value.getText().toString());
+            addAction("data.set_variable", config, "متغیر اضافه شد.");
+        });
+    }
+
+    private void addConversation() {
+        LinearLayout fields = formContainer();
+        EditText key = addField(fields, "نام حافظه (با حروف لاتین)", "");
+        EditText value = addField(fields, "مقداری که نگهداری می‌شود", "\u0633\u0644\u0627\u0645");
+        EditText days = addField(fields, "مدت نگهداری به روز", "7");
+        showFormDialog("نگهداری در حافظه", fields, () -> {
+            int dayCount = Integer.parseInt(days.getText().toString().trim());
+            if (dayCount < 1 || dayCount > 30)
+                throw new IllegalArgumentException("مدت نگهداری باید بین یک تا سی روز باشد.");
+            JSONObject config = new JSONObject();
+            config.put("key", key.getText().toString().trim());
+            config.put("value", value.getText().toString());
+            config.put("ttl_seconds", dayCount * 86400);
+            addAction("data.set_conversation", config, "بلوک نگهداری در حافظه اضافه شد.");
+        });
+    }
+
+    private void addConversationDelete() {
+        LinearLayout fields = formContainer();
+        EditText key = addField(fields, "نام حافظه برای پاک کردن", "");
+        showFormDialog("پاک کردن از حافظه", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("key", key.getText().toString().trim());
+            addAction("data.delete_conversation", config, "بلوک پاک کردن حافظه اضافه شد.");
+        });
+    }
+
+    private void addDelay() {
+        LinearLayout fields = formContainer();
+        EditText seconds = addField(fields, "مدت مکث به ثانیه (صفر تا پنج)", "1");
+        showFormDialog("افزودن مکث", fields, () -> {
+            double value = Double.parseDouble(seconds.getText().toString().trim());
+            if (Double.isNaN(value) || value < 0 || value > 5)
+                throw new IllegalArgumentException("مدت مکث باید بین صفر تا پنج ثانیه باشد.");
+            JSONObject config = new JSONObject();
+            config.put("seconds", value);
+            addAction("flow.delay", config, "بلوک مکث اضافه شد.");
+        });
+    }
+
+    private void addInputCapture() {
+        LinearLayout fields = formContainer();
+        EditText variable = addField(fields, "نام متغیر برای ذخیره پاسخ", "customer_input");
+        EditText prompt = addMultilineField(fields, "متن راهنمای اختیاری", "لطفاً پاسخ خود را وارد کن.");
+        CheckBox sendPrompt = new CheckBox(this);
+        sendPrompt.setText("ارسال پیام راهنما (اگر قبلش صفحه‌کلید فرستادی، خاموشش کن)");
+        sendPrompt.setTextColor(colorText());
+        sendPrompt.setChecked(true);
+        fields.addView(sendPrompt);
+        sendPrompt.setOnCheckedChangeListener((button, checked) -> {
+            prompt.setEnabled(checked);
+            prompt.setAlpha(checked ? 1f : 0.45f);
+        });
+        Spinner source = spinner(new String[] {"متن پیام کاربر", "شناسه دکمه انتخاب‌شده"});
+        fields.addView(text("دریافت چه چیزی؟", 11, colorMuted(), true));
+        fields.addView(source, spinnerParams());
+        source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                boolean buttonMode = position == 1;
+                if (buttonMode) sendPrompt.setChecked(false);
+                prompt.setEnabled(!buttonMode && sendPrompt.isChecked());
+                prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
+        });
+        Spinner type = spinner(new String[] {"متن", "عدد", "انتخاب از فهرست"});
+        fields.addView(text("نوع ورودی", 11, colorMuted(), true));
+        fields.addView(type, spinnerParams());
+        EditText minimum = addField(fields, "حداقل تعداد نویسه", "1");
+        EditText maximum = addField(fields, "حداکثر تعداد نویسه", "500");
+        EditText ttl = addField(fields, "مدت نگهداری پاسخ به روز", "7");
+        EditText choices = addField(fields, "گزینه‌ها با ویرگول جدا شوند (فقط نوع فهرست)", "1, 2, 3");
+        EditText invalid = addField(fields, "پیام راهنمای ورودی نامعتبر", "مقدار واردشده معتبر نیست؛ دوباره تلاش کن.");
+        showFormDialog("دریافت پاسخ کاربر", fields, () -> {
+            String name = variable.getText().toString().trim();
+            String question = prompt.getText().toString().trim();
+            int min = Integer.parseInt(minimum.getText().toString().trim());
+            int max = Integer.parseInt(maximum.getText().toString().trim());
+            int days = Integer.parseInt(ttl.getText().toString().trim());
+            if (days < 1 || days > 30)
+                throw new IllegalArgumentException("مدت نگهداری باید بین یک تا سی روز باشد.");
+            JSONObject config = new JSONObject();
+            config.put("variable", name);
+            config.put("prompt", question);
+            config.put("send_prompt", source.getSelectedItemPosition() == 0 && sendPrompt.isChecked());
+            config.put("input_source", source.getSelectedItemPosition() == 1 ? "button_id" : "text");
+            config.put("ttl_seconds", days * 86400);
+            config.put("input_type", source.getSelectedItemPosition() == 1 ? "text"
+                    : (type.getSelectedItemPosition() == 1 ? "number"
+                    : (type.getSelectedItemPosition() == 2 ? "choice" : "text")));
+            config.put("min_length", source.getSelectedItemPosition() == 1 ? 1 : min);
+            config.put("max_length", source.getSelectedItemPosition() == 1 ? 64 : max);
+            config.put("invalid_message", invalid.getText().toString().trim());
+            if (type.getSelectedItemPosition() == 2) {
+                org.json.JSONArray values = new org.json.JSONArray();
+                for (String item : choices.getText().toString().split(",")) {
+                    String option = item.trim();
+                    if (!option.isEmpty()) values.put(option);
+                }
+                config.put("choices", values);
+            }
+            graph.addBranchAction("input.capture", config,
+                    new String[] {"captured", "waiting", "invalid"});
+            changed("بلوک دریافت پاسخ اضافه شد؛ خروجی‌های دریافت، انتظار و نامعتبر را به مسیرها وصل کن.");
+        });
+    }
+
+    private void addTicketCreate() {
+        LinearLayout fields = formContainer();
+        VariablePicker subject = addVariablePicker(fields, "متغیر عنوان درخواست", "ticket_subject");
+        VariablePicker description = addVariablePicker(fields, "متغیر شرح درخواست", "ticket_description");
+        EditText fixedSubject = addField(fields, "عنوان ثابت اختیاری (برای درخواست‌های ثابت)", "");
+        EditText category = addField(fields, "دسته‌بندی درخواست", "general");
+        showFormDialog("ثبت درخواست پشتیبانی", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("subject_variable", selectedVariable(subject));
+            config.put("description_variable", selectedVariable(description));
+            String title = fixedSubject.getText().toString().trim();
+            if (!title.isEmpty()) config.put("subject", title);
+            config.put("category", category.getText().toString().trim());
+            addAction("support.ticket_create", config, "بلوک ثبت درخواست اضافه شد.");
+        });
+    }
+
+    private void addTicketLookup() {
+        LinearLayout fields = formContainer();
+        VariablePicker variable = addVariablePicker(
+                fields, "متغیری که شناسه پیگیری را نگه می‌دارد", "ticket_id_query");
+        showFormDialog("پیگیری درخواست", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("ticket_id_variable", selectedVariable(variable));
+            graph.addBranchAction("support.ticket_lookup", config,
+                    new String[] {"found", "not_found"});
+            changed("بلوک پیگیری درخواست اضافه شد؛ دو خروجی پیدا شد و پیدا نشد را وصل کن.");
+        });
+    }
+
+    private void addTicketUpdate() {
+        LinearLayout fields = formContainer();
+        VariablePicker variable = addVariablePicker(
+                fields, "متغیر حاوی شناسه درخواست", "ticket_id");
+        Spinner statusChoice = spinner(new String[] {
+                "باز", "در انتظار اپراتور", "در حال بررسی", "حل‌شده", "بسته"
+        });
+        fields.addView(text("وضعیت جدید", 11, colorMuted(), true));
+        fields.addView(statusChoice, spinnerParams());
+        showFormDialog("تغییر وضعیت درخواست", fields, () -> {
+            String[] statuses = {"open", "waiting_operator", "in_progress", "resolved", "closed"};
+            JSONObject config = new JSONObject();
+            config.put("ticket_id_variable", selectedVariable(variable));
+            config.put("status", statuses[Math.max(0, statusChoice.getSelectedItemPosition())]);
+            graph.addBranchAction("support.ticket_update", config,
+                    new String[] {"updated", "not_found"});
+            changed("بلوک تغییر وضعیت اضافه شد.");
+        });
+    }
+
+    private void addKeypad() {
+        LinearLayout fields = formContainer();
+        EditText message = addMultilineField(fields, "متن پیام همراه صفحه‌کلید", "یکی از گزینه‌ها را انتخاب کن:");
+        fields.addView(text("برای هر دکمه یک عنوان نمایشی و یک شناسهٔ یکتا تعیین کن. شناسه در شرط‌ها قابل انتخاب است.", 11, colorMuted(), false));
+        LinearLayout rowsContainer = formContainer();
+        fields.addView(rowsContainer);
+        List<List<EditText>> buttonFields = new ArrayList<>();
+        List<List<EditText>> buttonIdFields = new ArrayList<>();
+        appendKeypadRow(rowsContainer, buttonFields, buttonIdFields);
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        Button addRow = button("＋ ردیف جدید", false);
+        Button removeRow = button("− حذف ردیف", false);
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        controlParams.setMargins(dp(3), dp(4), dp(3), dp(8));
+        controls.addView(addRow, controlParams);
+        controls.addView(removeRow, controlParams);
+        fields.addView(controls);
+        addRow.setOnClickListener(v -> appendKeypadRow(rowsContainer, buttonFields, buttonIdFields));
+        removeRow.setOnClickListener(v -> {
+            if (buttonFields.size() <= 1) { toast("حداقل یک ردیف لازم است."); return; }
+            buttonFields.remove(buttonFields.size() - 1);
+            buttonIdFields.remove(buttonIdFields.size() - 1);
+            rowsContainer.removeViewAt(rowsContainer.getChildCount() - 1);
+        });
+
+        showFormDialog("ساخت صفحه‌کلید روبیکا", fields, () -> {
+            org.json.JSONArray rowArray = new org.json.JSONArray();
+            org.json.JSONArray idsArray = new org.json.JSONArray();
+            java.util.Set<String> uniqueIds = new java.util.HashSet<>();
+            int total = 0;
+            for (int r = 0; r < buttonFields.size(); r++) {
+                List<EditText> row = buttonFields.get(r);
+                List<EditText> ids = buttonIdFields.get(r);
+                org.json.JSONArray buttonArray = new org.json.JSONArray();
+                org.json.JSONArray idArray = new org.json.JSONArray();
+                for (int c = 0; c < row.size(); c++) {
+                    String label = row.get(c).getText().toString().trim();
+                    String buttonId = ids.get(c).getText().toString().trim();
+                    if (label.isEmpty()) continue;
+                    if (buttonId.isEmpty())
+                        throw new IllegalArgumentException("برای هر دکمهٔ دارای عنوان، شناسه هم لازم است.");
+                    if (!buttonId.matches("[A-Za-z_][A-Za-z0-9_]*") || buttonId.length() > 64)
+                        throw new IllegalArgumentException("شناسه دکمه باید با حروف لاتین یا _ آغاز شود.");
+                    if (!uniqueIds.add(buttonId))
+                        throw new IllegalArgumentException("شناسه دکمه تکراری است: " + buttonId);
+                    buttonArray.put(label);
+                    idArray.put(buttonId);
+                }
+                if (buttonArray.length() > 0) {
+                    if (buttonArray.length() > 4) throw new IllegalArgumentException("هر ردیف حداکثر ۴ دکمه دارد.");
+                    total += buttonArray.length();
+                    rowArray.put(buttonArray);
+                    idsArray.put(idArray);
+                }
+            }
+            if (rowArray.length() < 1 || rowArray.length() > 8 || total > 20)
+                throw new IllegalArgumentException("صفحه‌کلید باید ۱ تا ۸ ردیف و حداکثر ۲۰ دکمه داشته باشد.");
+            JSONObject config = new JSONObject();
+            config.put("text", message.getText().toString().trim());
+            config.put("rows", rowArray);
+            config.put("button_ids", idsArray);
+            addAction("message.send_keypad", config, "صفحه‌کلید با شناسه‌های اختصاصی ساخته شد؛ حالا حالت دریافت «شناسه دکمه» را به آن وصل کن.");
+        });
+    }
+
+    private void appendKeypadRow(LinearLayout parent, List<List<EditText>> rows,
+                                 List<List<EditText>> idRows) {
+        if (rows.size() >= 8) { toast("حداکثر ۸ ردیف مجاز است."); return; }
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        List<EditText> cells = new ArrayList<>();
+        List<EditText> ids = new ArrayList<>();
+        rows.add(cells);
+        idRows.add(ids);
+        addKeypadCell(row, cells, ids, rows.size(), 1);
+        addKeypadCell(row, cells, ids, rows.size(), 2);
+        Button plus = button("＋", false);
+        plus.setOnClickListener(v -> {
+            if (cells.size() >= 4) { toast("هر ردیف حداکثر ۴ دکمه دارد."); return; }
+            addKeypadCell(row, cells, ids, rows.size(), cells.size() + 1);
+        });
+        LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(42), dp(44));
+        plusParams.setMargins(dp(3), 0, dp(3), 0);
+        row.addView(plus, plusParams);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(6);
+        parent.addView(row, rowParams);
+    }
+
+    private void addKeypadCell(LinearLayout row, List<EditText> cells, List<EditText> ids,
+                               int rowNumber, int columnNumber) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(3), dp(4), dp(3), dp(4));
+        cell.setBackground(roundRect(colorCard(), colorBorder(), 12));
+
+        EditText label = new EditText(this);
+        label.setSingleLine(true);
+        label.setTextSize(12);
+        label.setHint("عنوان دکمه");
+        label.setTextColor(colorText());
+        label.setHintTextColor(colorMuted());
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(dp(4), dp(3), dp(4), dp(3));
+        label.setBackground(gradientRect(colorSurface(), colorCard(), 8, colorBorder()));
+        cell.addView(label, new LinearLayout.LayoutParams(-1, dp(38)));
+
+        EditText idField = new EditText(this);
+        idField.setSingleLine(true);
+        idField.setTextSize(10);
+        idField.setHint("شناسه");
+        idField.setText("button_" + rowNumber + "_" + columnNumber);
+        idField.setTextColor(colorAccent());
+        idField.setHintTextColor(colorMuted());
+        idField.setGravity(Gravity.CENTER);
+        idField.setPadding(dp(4), dp(2), dp(4), dp(2));
+        idField.setBackground(gradientRect(colorSurface(), colorCard(), 8, colorBorder()));
+        LinearLayout.LayoutParams idParams = new LinearLayout.LayoutParams(-1, dp(34));
+        idParams.topMargin = dp(4);
+        cell.addView(idField, idParams);
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        row.addView(cell, params);
+        cells.add(label);
+        ids.add(idField);
+    }
+
+    private void addHandoff() {
+        LinearLayout fields = formContainer();
+        SharedPreferences supportPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        EditText operator = addField(fields, "شناسه گفتگوی اپراتور در روبیکا", supportPrefs.getString(OPERATOR_CHAT, ""));
+        EditText operatorSender = addField(fields, "شناسه کاربری مجاز برای پاسخ‌گویی", supportPrefs.getString(OPERATOR_SENDER, ""));
+        fields.addView(text("هر دو شناسه را وارد کن. در گروه، فقط کاربری با شناسهٔ دوم اجازهٔ پاسخ و بستن تیکت را دارد.",
+                11, colorMuted(), false));
+        showFormDialog("ارجاع به پشتیبان انسانی", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("operator_chat_id", operator.getText().toString().trim());
+            config.put("operator_sender_id", operatorSender.getText().toString().trim());
+            graph.addBranchAction("support.handoff", config,
+                    new String[] {"sent", "unconfigured"});
+            changed("بلوک ارجاع اضافه شد.");
+        });
+    }
+
+    private void addAction(String kind, JSONObject config, String message) {
+        try {
+            graph.addAction(kind, config);
+            GraphValidator.validate(graph);
+            changed(message);
+        } catch (Exception error) {
+            toast(error.getMessage());
+        }
+    }
+
+    private void editNode(GraphDocument.Node node) {
+        if (node == null || "trigger.message".equals(node.kind)) return;
+        LinearLayout fields = formContainer();
+
+        if ("message.send_text".equals(node.kind)) {
+            EditText input = addMultilineField(fields, "متن پیام", node.config.optString("text"));
+            showFormDialog("ویرایش پیام", fields, () -> updateConfig(node, () -> {
+                node.config.put("text", input.getText().toString());
+            }));
+        } else if ("message.send_keypad".equals(node.kind)) {
+            EditText input = addMultilineField(fields, "متن پیام", node.config.optString("text"));
+            org.json.JSONArray savedRows = node.config.optJSONArray("rows");
+            org.json.JSONArray savedIds = node.config.optJSONArray("button_ids");
+            StringBuilder rowsText = new StringBuilder();
+            StringBuilder idsText = new StringBuilder();
+            if (savedRows != null) {
+                for (int i = 0; i < savedRows.length(); i++) {
+                    org.json.JSONArray savedButtons = savedRows.optJSONArray(i);
+                    org.json.JSONArray rowIds = savedIds == null ? null : savedIds.optJSONArray(i);
+                    if (savedButtons == null) continue;
+                    if (rowsText.length() > 0) { rowsText.append("\n"); idsText.append("\n"); }
+                    for (int j = 0; j < savedButtons.length(); j++) {
+                        if (j > 0) { rowsText.append(", "); idsText.append(", "); }
+                        rowsText.append(savedButtons.optString(j));
+                        String idValue = rowIds != null && j < rowIds.length()
+                                ? rowIds.optString(j) : "button_" + (i + 1) + "_" + (j + 1);
+                        idsText.append(idValue);
+                    }
+                }
+            }
+            EditText rows = addMultilineField(fields, "عنوان دکمه‌ها؛ هر ردیف در یک خط، جداکننده ویرگول", rowsText.toString());
+            EditText ids = addMultilineField(fields, "شناسه دکمه‌ها؛ دقیقاً با همان ترتیب و ردیف‌بندی", idsText.toString());
+            showFormDialog("ویرایش صفحه‌کلید", fields, () -> updateConfig(node, () -> {
+                String[] labelLines = rows.getText().toString().split("\\r?\\n");
+                String[] idLines = ids.getText().toString().split("\\r?\\n");
+                if (labelLines.length != idLines.length)
+                    throw new IllegalArgumentException("تعداد ردیف شناسه‌ها باید با ردیف دکمه‌ها یکسان باشد.");
+                org.json.JSONArray result = new org.json.JSONArray();
+                org.json.JSONArray resultIds = new org.json.JSONArray();
+                java.util.Set<String> unique = new java.util.HashSet<>();
+                for (int i = 0; i < labelLines.length; i++) {
+                    String[] labels = labelLines[i].split(",");
+                    String[] rowIds = idLines[i].split(",");
+                    if (labels.length != rowIds.length)
+                        throw new IllegalArgumentException("تعداد شناسه‌ها و دکمه‌ها در هر ردیف باید یکسان باشد.");
+                    org.json.JSONArray buttons = new org.json.JSONArray();
+                    org.json.JSONArray buttonIds = new org.json.JSONArray();
+                    for (int j = 0; j < labels.length; j++) {
+                        String label = labels[j].trim();
+                        String buttonId = rowIds[j].trim();
+                        if (label.isEmpty() && buttonId.isEmpty()) continue;
+                        if (label.isEmpty() || !buttonId.matches("[A-Za-z_][A-Za-z0-9_]*") || buttonId.length() > 64)
+                            throw new IllegalArgumentException("عنوان یا شناسه یکی از دکمه‌ها معتبر نیست.");
+                        if (!unique.add(buttonId)) throw new IllegalArgumentException("شناسه دکمه تکراری است: " + buttonId);
+                        buttons.put(label);
+                        buttonIds.put(buttonId);
+                    }
+                    if (buttons.length() > 0) {
+                        if (buttons.length() > 4) throw new IllegalArgumentException("هر ردیف حداکثر چهار دکمه دارد.");
+                        result.put(buttons);
+                        resultIds.put(buttonIds);
+                    }
+                }
+                if (result.length() < 1 || result.length() > 8)
+                    throw new IllegalArgumentException("صفحه‌کلید باید یک تا هشت ردیف داشته باشد.");
+                node.config.put("text", input.getText().toString().trim());
+                node.config.put("rows", result);
+                node.config.put("button_ids", resultIds);
+            }));
+        } else if ("logic.condition".equals(node.kind)) {
+            ConditionForm form = createConditionForm(fields, "تنظیم شرط", node.config);
+            showFormDialog("ویرایش شرط", fields, () -> {
+                JSONObject value = conditionConfig(form);
+                updateConfig(node, () -> {
+                    node.config.put("variable", value.getString("variable"));
+                    node.config.put("operator", value.getString("operator"));
+                    node.config.put("value", value.get("value"));
+                    graph.setConditionNegate(node.id, form.negate.isChecked());
+                });
+            });
+        } else if ("data.set_variable".equals(node.kind)) {
+            EditText name = addField(fields, "نام متغیر (با حروف لاتین)",
+                    node.config.optString("name"));
+            EditText value = addField(fields, "مقدار", node.config.optString("value"));
+            showFormDialog("ویرایش متغیر", fields, () -> updateConfig(node, () -> {
+                node.config.put("name", name.getText().toString().trim());
+                node.config.put("value", value.getText().toString());
+            }));
+        } else if ("data.set_conversation".equals(node.kind)) {
+            EditText key = addField(fields, "نام حافظه (با حروف لاتین)",
+                    node.config.optString("key"));
+            EditText value = addField(fields, "مقدار", node.config.optString("value"));
+            EditText days = addField(fields, "مدت نگهداری به روز",
+                    String.valueOf(Math.max(1, node.config.optInt("ttl_seconds", 604800) / 86400)));
+            showFormDialog("ویرایش حافظه", fields, () -> {
+                int count = Integer.parseInt(days.getText().toString().trim());
+                if (count < 1 || count > 30)
+                    throw new IllegalArgumentException("مدت نگهداری باید بین یک تا سی روز باشد.");
+                updateConfig(node, () -> {
+                    node.config.put("key", key.getText().toString().trim());
+                    node.config.put("value", value.getText().toString());
+                    node.config.put("ttl_seconds", count * 86400);
+                });
+            });
+        } else if ("data.delete_conversation".equals(node.kind)) {
+            EditText key = addField(fields, "نام حافظه برای پاک کردن",
+                    node.config.optString("key"));
+            showFormDialog("ویرایش پاک کردن حافظه", fields, () -> updateConfig(node, () -> {
+                node.config.put("key", key.getText().toString().trim());
+            }));
+        } else if ("flow.delay".equals(node.kind)) {
+            EditText seconds = addField(fields, "مدت مکث به ثانیه",
+                    String.valueOf(node.config.optDouble("seconds", 1)));
+            showFormDialog("ویرایش مکث", fields, () -> {
+                double count = Double.parseDouble(seconds.getText().toString().trim());
+                if (Double.isNaN(count) || count < 0 || count > 5)
+                    throw new IllegalArgumentException("مدت مکث باید بین صفر تا پنج ثانیه باشد.");
+                updateConfig(node, () -> node.config.put("seconds", count));
+            });
+        } else if ("input.capture".equals(node.kind)) {
+            EditText variable = addField(fields, "نام متغیر پاسخ", node.config.optString("variable"));
+            EditText prompt = addMultilineField(fields, "متن راهنمای اختیاری", node.config.optString("prompt"));
+            CheckBox sendPrompt = new CheckBox(this);
+            sendPrompt.setText("ارسال پیام راهنما");
+            sendPrompt.setTextColor(colorText());
+            sendPrompt.setChecked(node.config.optBoolean("send_prompt", true));
+            fields.addView(sendPrompt);
+            Spinner source = spinner(new String[] {"متن پیام کاربر", "شناسه دکمه انتخاب‌شده"});
+            source.setSelection("button_id".equals(node.config.optString("input_source", "text")) ? 1 : 0);
+            fields.addView(text("دریافت چه چیزی؟", 11, colorMuted(), true));
+            fields.addView(source, spinnerParams());
+            Runnable refreshInputMode = () -> {
+                boolean buttonMode = source.getSelectedItemPosition() == 1;
+                sendPrompt.setEnabled(!buttonMode);
+                if (buttonMode) sendPrompt.setChecked(false);
+                prompt.setEnabled(!buttonMode && sendPrompt.isChecked());
+                prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
+            };
+            prompt.setEnabled(sendPrompt.isChecked() && source.getSelectedItemPosition() == 0);
+            prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
+            sendPrompt.setOnCheckedChangeListener((button, checked) -> {
+                boolean enabled = checked && source.getSelectedItemPosition() == 0;
+                prompt.setEnabled(enabled);
+                prompt.setAlpha(enabled ? 1f : 0.45f);
+            });
+            source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                    refreshInputMode.run();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            Spinner type = spinner(new String[] {"متن", "عدد", "انتخاب از فهرست"});
+            String currentType = node.config.optString("input_type", "text");
+            type.setSelection("number".equals(currentType) ? 1 : ("choice".equals(currentType) ? 2 : 0));
+            fields.addView(text("نوع ورودی", 11, colorMuted(), true));
+            fields.addView(type, spinnerParams());
+            EditText minimum = addField(fields, "حداقل تعداد نویسه",
+                    String.valueOf(node.config.optInt("min_length", 1)));
+            EditText maximum = addField(fields, "حداکثر تعداد نویسه",
+                    String.valueOf(node.config.optInt("max_length", 500)));
+            EditText days = addField(fields, "مدت نگهداری به روز",
+                    String.valueOf(Math.max(1, node.config.optInt("ttl_seconds", 604800) / 86400)));
+            org.json.JSONArray existingChoices = node.config.optJSONArray("choices");
+            StringBuilder choiceText = new StringBuilder();
+            if (existingChoices != null) {
+                for (int i = 0; i < existingChoices.length(); i++) {
+                    if (i > 0) choiceText.append(", ");
+                    choiceText.append(existingChoices.optString(i));
+                }
+            }
+            EditText choices = addField(fields, "گزینه‌ها با ویرگول جدا شوند", choiceText.toString());
+            EditText invalid = addField(fields, "پیام خطای ورودی", node.config.optString("invalid_message"));
+            showFormDialog("ویرایش دریافت ورودی", fields, () -> {
+                int ttlDays = Integer.parseInt(days.getText().toString().trim());
+                int min = Integer.parseInt(minimum.getText().toString().trim());
+                int max = Integer.parseInt(maximum.getText().toString().trim());
+                if (ttlDays < 1 || ttlDays > 30)
+                    throw new IllegalArgumentException("مدت نگهداری باید بین یک تا سی روز باشد.");
+                updateConfig(node, () -> {
+                    boolean buttonMode = source.getSelectedItemPosition() == 1;
+                    node.config.put("variable", variable.getText().toString().trim());
+                    node.config.put("prompt", prompt.getText().toString().trim());
+                    node.config.put("send_prompt", !buttonMode && sendPrompt.isChecked());
+                    node.config.put("input_source", buttonMode ? "button_id" : "text");
+                    node.config.put("input_type", buttonMode ? "text"
+                            : (type.getSelectedItemPosition() == 1 ? "number"
+                            : (type.getSelectedItemPosition() == 2 ? "choice" : "text")));
+                    node.config.put("min_length", buttonMode ? 1 : min);
+                    node.config.put("max_length", buttonMode ? 64 : max);
+                    node.config.put("ttl_seconds", ttlDays * 86400);
+                    node.config.put("invalid_message", invalid.getText().toString().trim());
+                    node.config.remove("choices");
+                    if (!buttonMode && type.getSelectedItemPosition() == 2) {
+                        org.json.JSONArray options = new org.json.JSONArray();
+                        for (String item : choices.getText().toString().split(",")) {
+                            String option = item.trim();
+                            if (!option.isEmpty()) options.put(option);
+                        }
+                        node.config.put("choices", options);
+                    }
+                });
+            });
+        } else if ("support.ticket_create".equals(node.kind)) {
+            VariablePicker subject = addVariablePicker(fields, "متغیر عنوان", node.config.optString("subject_variable"));
+            VariablePicker description = addVariablePicker(fields, "متغیر شرح", node.config.optString("description_variable"));
+            EditText fixed = addField(fields, "عنوان ثابت اختیاری", node.config.optString("subject"));
+            EditText category = addField(fields, "دسته‌بندی", node.config.optString("category", "general"));
+            showFormDialog("ویرایش ثبت درخواست", fields, () -> updateConfig(node, () -> {
+                node.config.put("subject_variable", selectedVariable(subject));
+                node.config.put("description_variable", selectedVariable(description));
+                String fixedTitle = fixed.getText().toString().trim();
+                if (fixedTitle.isEmpty()) node.config.remove("subject");
+                else node.config.put("subject", fixedTitle);
+                node.config.put("category", category.getText().toString().trim());
+            }));
+        } else if ("support.ticket_lookup".equals(node.kind)) {
+            VariablePicker variable = addVariablePicker(
+                    fields, "متغیر شناسه پیگیری", node.config.optString("ticket_id_variable"));
+            showFormDialog("ویرایش پیگیری درخواست", fields, () -> updateConfig(node, () -> {
+                node.config.put("ticket_id_variable", selectedVariable(variable));
+            }));
+        } else if ("support.ticket_update".equals(node.kind)) {
+            VariablePicker variable = addVariablePicker(
+                    fields, "متغیر شناسه درخواست", node.config.optString("ticket_id_variable"));
+            Spinner statusChoice = spinner(new String[] {"باز", "در انتظار اپراتور", "در حال بررسی", "حل‌شده", "بسته"});
+            String[] statuses = {"open", "waiting_operator", "in_progress", "resolved", "closed"};
+            int selectedStatus = indexOf(statuses, node.config.optString("status", "open"));
+            statusChoice.setSelection(Math.max(0, selectedStatus));
+            fields.addView(text("وضعیت جدید", 11, colorMuted(), true));
+            fields.addView(statusChoice, spinnerParams());
+            showFormDialog("ویرایش تغییر وضعیت", fields, () -> updateConfig(node, () -> {
+                node.config.put("ticket_id_variable", selectedVariable(variable));
+                node.config.put("status", statuses[Math.max(0, statusChoice.getSelectedItemPosition())]);
+            }));
+        } else if ("support.handoff".equals(node.kind)) {
+            EditText operator = addField(fields, "شناسه گفتگوی اپراتور", node.config.optString("operator_chat_id"));
+            EditText operatorSender = addField(fields, "شناسه کاربری مجاز برای پاسخ‌گویی", node.config.optString("operator_sender_id"));
+            showFormDialog("ویرایش ارجاع به اپراتور", fields, () -> updateConfig(node, () -> {
+                node.config.put("operator_chat_id", operator.getText().toString().trim());
+                node.config.put("operator_sender_id", operatorSender.getText().toString().trim());
+            }));
+        } else {
+            toast("این بلوک تنظیمی ندارد.");
+        }
+    }
+
+    private interface Change { void apply() throws Exception; }
+
+    private void updateConfig(GraphDocument.Node node, Change change) throws Exception {
+        JSONObject backup = new JSONObject(node.config.toString());
+        try {
+            change.apply();
+            GraphValidator.validate(graph);
+            changed("تنظیمات بلوک ذخیره شد.");
+        } catch (Exception error) {
+            replaceJson(node.config, backup);
+            throw error;
+        }
+    }
+
+    private void replaceJson(JSONObject target, JSONObject source) {
+        List<String> keys = new ArrayList<>();
+        Iterator<String> iterator = target.keys();
+        while (iterator.hasNext()) keys.add(iterator.next());
+        for (String key : keys) target.remove(key);
+        Iterator<String> sourceKeys = source.keys();
+        while (sourceKeys.hasNext()) {
+            String key = sourceKeys.next();
+            try { target.put(key, source.opt(key)); } catch (Exception ignored) { }
+        }
+    }
+
+    private LinearLayout formContainer() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(14), dp(12), dp(14), dp(12));
+        fields.setBackground(roundRect(colorSurface(), colorBorder(), 16));
+        return fields;
+    }
+
+    private EditText addField(LinearLayout parent, String hint, String value) {
+        EditText input = new EditText(this);
+        input.setText(value);
+        input.setHint(hint);
+        input.setSingleLine(true);
+        input.setTextSize(14);
+        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+        input.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        input.setTextColor(colorText());
+        input.setHintTextColor(colorMuted());
+        input.setPadding(dp(10), dp(7), dp(10), dp(7));
+        input.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(50));
+        params.bottomMargin = dp(7);
+        parent.addView(input, params);
+        return input;
+    }
+
+    private EditText addMultilineField(LinearLayout parent, String hint, String value) {
+        EditText input = new EditText(this);
+        input.setText(value);
+        input.setHint(hint);
+        input.setSingleLine(false);
+        input.setMinLines(3);
+        input.setMaxLines(6);
+        input.setTextSize(14);
+        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+        input.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        input.setGravity(Gravity.TOP | Gravity.RIGHT);
+        input.setTextColor(colorText());
+        input.setHintTextColor(colorMuted());
+        input.setPadding(dp(10), dp(8), dp(10), dp(8));
+        input.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, dp(112));
+        fieldParams.bottomMargin = dp(8);
+        parent.addView(input, fieldParams);
+        return input;
+    }
+
+    private Spinner spinner(String[] options) {
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_spinner_item, options) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getView(position, convertView, parent);
+                view.setTextColor(colorText());
+                view.setTextSize(13);
+                view.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                view.setPadding(dp(10), 0, dp(10), 0);
+                return view;
+            }
+            @Override public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                view.setTextColor(colorText());
+                view.setTextSize(13);
+                view.setBackgroundColor(colorSurface());
+                view.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                view.setPadding(dp(14), dp(11), dp(14), dp(11));
+                return view;
+            }
+        };
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        spinner.setPadding(dp(8), 0, dp(8), 0);
+        spinner.setPopupBackgroundDrawable(roundRect(colorSurface(), colorBorder(), 14));
+        return spinner;
+    }
+
+    private LinearLayout.LayoutParams spinnerParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(48));
+        params.bottomMargin = dp(7);
+        return params;
+    }
+
+    private int indexOf(String[] values, String value) {
+        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return i;
+        return -1;
+    }
+
+    private void showFormDialog(String title, View body, ConfigSaver saver) {
+        ScrollView scroll = new ScrollView(this);
+
+        scroll.setFillViewport(false);
+
+        scroll.addView(body);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(scroll)
+                .setNegativeButton("لغو", null)
+                .setPositiveButton("ذخیره", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        saver.save();
+                        dialog.dismiss();
+                    } catch (Exception error) {
+                        toast(error.getMessage());
+                    }
+                }));
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 22, colorBorder()));
+            android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
+            window.width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(520));
+            window.dimAmount = 0.78f;
+            dialog.getWindow().setAttributes(window);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            dialog.getWindow().setElevation(dp(18));
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colorAccent());
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorMuted());
+    }
+
+    private void changed(String message) {
+        if (canvas != null) {
+            canvas.clearSelection();
+            canvas.invalidate();
+        }
+        if (status != null) {
+            status.animate().cancel();
+            status.setAlpha(0.62f);
+            status.setText(message);
+            status.animate().alpha(1f).setDuration(180)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+    }
+
+    private void createSupportBlueprint() {
+        try {
+            graph = GraphDocument.createSupportBlueprint();
+            GraphValidator.validate(graph);
+            buildScreen();
+            supportProjectUri = null;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "NEXORA-Support.nexproj");
+            startActivityForResult(intent, SAVE_SUPPORT_PROJECT);
+        } catch (Exception error) {
+            toast("ساخت قالب پشتیبانی انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private void saveProject() {
+        try {
+            GraphValidator.validate(graph);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "پروژه ربات.nexproj");
+            startActivityForResult(intent, SAVE_PROJECT);
+        } catch (Exception error) {
+            toast(error.getMessage());
+        }
+    }
+
+    private void openProject() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, OPEN_PROJECT);
+    }
+
+    private byte[] readLimited(InputStream input) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > 2 * 1024 * 1024)
+                throw new IllegalArgumentException("حجم پروژه از محدودیت مجاز بیشتر است.");
+            bytes.write(buffer, 0, count);
+        }
+        return bytes.toByteArray();
+    }
+
+    private void exportPackage() {
+        try {
+            GraphValidator.validate(graph);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/vnd.nexora.package");
+            intent.putExtra(Intent.EXTRA_TITLE, "بسته ربات.nxb");
+            startActivityForResult(intent, CREATE_PACKAGE);
+        } catch (Exception error) {
+            toast(error.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+
+        if (requestCode == SAVE_SUPPORT_PROJECT) {
+            supportProjectUri = uri;
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("امکان نوشتن فایل پروژه وجود ندارد.");
+                String json = graph.toProjectJson().toString(2);
+                output.write(json.getBytes(StandardCharsets.UTF_8));
+            } catch (Exception error) {
+                toast("ذخیره پروژه پشتیبانی انجام نشد: " + error.getMessage());
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/vnd.nexora.package");
+            intent.putExtra(Intent.EXTRA_TITLE, "NEXORA-Support.nxb");
+            startActivityForResult(intent, CREATE_SUPPORT_PACKAGE);
+            return;
+        } else if (requestCode == CREATE_SUPPORT_PACKAGE) {
+            if (supportProjectUri == null) {
+                toast("فایل پروژه ذخیره‌شده پیدا نشد.");
+                return;
+            }
+            try (InputStream input = getContentResolver().openInputStream(supportProjectUri);
+                 OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (input == null || output == null)
+                    throw new IllegalStateException("خواندن پروژه یا نوشتن بسته ممکن نیست.");
+                JSONObject savedDocument = new JSONObject(
+                        new String(readLimited(input), StandardCharsets.UTF_8));
+                GraphDocument savedGraph = GraphDocument.fromProjectJson(savedDocument);
+                GraphValidator.validate(savedGraph);
+                graph = savedGraph;
+                buildScreen();
+                NxbCompiler.write(savedGraph, output);
+                toast("هر دو فایل از یک پروژه ذخیره‌شده ساخته شدند: NEXORA-Support.nexproj و NEXORA-Support.nxb");
+                supportProjectUri = null;
+            } catch (Exception error) {
+                toast("ساخت بسته از پروژه ذخیره‌شده انجام نشد: " + error.getMessage());
+            }
+            return;
+        } else if (requestCode == CREATE_PACKAGE) {
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("امکان نوشتن فایل وجود ندارد.");
+                NxbCompiler.write(graph, output);
+                toast("بسته ربات ساخته شد.");
+            } catch (Exception error) {
+                toast("ساخت خروجی انجام نشد: " + error.getMessage());
+            }
+        } else if (requestCode == SAVE_PROJECT) {
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("امکان نوشتن فایل وجود ندارد.");
+                String json = graph.toProjectJson().toString(2);
+                output.write(json.getBytes(StandardCharsets.UTF_8));
+                toast("پروژه ذخیره شد.");
+            } catch (Exception error) {
+                toast("ذخیره پروژه انجام نشد: " + error.getMessage());
+            }
+        } else if (requestCode == OPEN_PROJECT) {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("امکان خواندن فایل وجود ندارد.");
+                JSONObject document = new JSONObject(
+                        new String(readLimited(input), StandardCharsets.UTF_8));
+                graph = GraphDocument.fromProjectJson(document);
+                buildScreen();
+                toast("پروژه باز شد.");
+            } catch (Exception error) {
+                toast("باز کردن پروژه انجام نشد: " + error.getMessage());
+            }
+        }
+    }
+
+    private String label(String kind) {
+        switch (kind) {
+            case "message.send_keypad": return "نمایش صفحه‌کلید";
+            case "message.remove_keypad": return "حذف صفحه‌کلید";
+            case "support.ticket_create": return "ثبت درخواست";
+            case "support.ticket_lookup": return "پیگیری درخواست";
+            case "support.ticket_update": return "تغییر وضعیت درخواست";
+            case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            case "input.capture": return "دریافت پاسخ کاربر";
+            case "logic.condition": return "بررسی شرط";
+            case "message.send_text": return "ارسال پیام";
+            case "data.set_variable": return "ساخت متغیر";
+            case "data.set_conversation": return "نگهداری در حافظه";
+            case "data.delete_conversation": return "پاک کردن حافظه";
+            case "flow.delay": return "مکث کوتاه";
+            case "trigger.message": return "شروع ربات";
+            default: return "پایان مسیر";
+        }
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private Button button(String value, boolean primary) {
+        Button button = new Button(this);
+        button.setText(value);
+        button.setTextSize(12);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(42));
+        button.setPadding(dp(12), dp(5), dp(12), dp(5));
+        button.setLetterSpacing(0.01f);
+        button.setTextColor(primary ? 0xFF07131F : colorText());
+        GradientDrawable surface = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                primary ? new int[] {0xFF83F3FF, 0xFF44C8ED}
+                        : new int[] {colorCard(), colorSurface()});
+        surface.setCornerRadius(dp(14));
+        surface.setStroke(dp(primary ? 1.4f : 1f), primary ? 0xFF8BF0FF : colorBorder());
+        button.setBackground(surface);
+        button.setElevation(dp(primary ? 2 : 0));
+        button.setStateListAnimator(null);
+        button.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.975f).scaleY(0.975f).alpha(0.88f).setDuration(75).start();
+            } else if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130).start();
+            }
+            return false;
+        });
+        return button;
+    }
+
+    private Button compactButton(String value) {
+        Button button = button(value, false);
+        button.setTextSize(16);
+        button.setMinHeight(dp(38));
+        button.setPadding(0, 0, 0, 0);
+        return button;
+    }
+
+    private GradientDrawable roundRect(int fill, int stroke, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+
+    private GradientDrawable gradientRect(int top, int bottom, int radius, int stroke) {
+        GradientDrawable shape = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[] {top, bottom});
+        shape.setCornerRadius(dp(radius));
+        if (stroke != 0) shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+
+    private int shadeColor(int color, float factor) {
+        int a = (color >>> 24) & 255;
+        int r = Math.min(255, Math.round(((color >>> 16) & 255) * factor));
+        int g = Math.min(255, Math.round(((color >>> 8) & 255) * factor));
+        int b = Math.min(255, Math.round((color & 255) * factor));
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private int colorBackground() { return darkMode ? 0xFF070B13 : 0xFFF4F8FC; }
+    private int colorSurface() { return darkMode ? 0xFF0B1220 : 0xFFFFFFFF; }
+    private int colorCard() { return darkMode ? 0xFF101B2B : 0xFFF8FBFF; }
+    private int colorButton() { return darkMode ? 0xFF13243A : 0xFFEAF2FA; }
+    private int colorBorder() { return darkMode ? 0xFF25465D : 0xFFD4E1EC; }
+    private int colorText() { return darkMode ? 0xFFEAF8FF : 0xFF17283B; }
+    private int colorMuted() { return darkMode ? 0xFF8DA8BA : 0xFF657D91; }
+    private int colorAccent() { return darkMode ? 0xFF63E7FF : 0xFF157FA4; }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message == null ? "خطای نامشخص" : message,
+                Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawer != null && drawer.getVisibility() == View.VISIBLE) {
+            closeDrawer();
+            return;
+        }
+        super.onBackPressed();
+    }
+}

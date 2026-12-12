@@ -1,0 +1,347 @@
+package com.azrael.nexora.graph;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.MotionEvent;
+import android.view.View;
+
+public final class GraphCanvasView extends View {
+    public interface SelectionListener {
+        void onSelected(GraphDocument.Node node);
+    }
+
+    public interface ConnectionListener {
+        void onConnectionResult(boolean success, String message);
+    }
+
+    private static final float NODE_W = 236f;
+    private static final float NODE_H = 94f;
+    private static final float PORT_R = 9f;
+
+    private final GraphDocument graph;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float density;
+    private GraphDocument.Node selected;
+    private SelectionListener selectionListener;
+    private ConnectionListener connectionListener;
+    private float panX;
+    private float panY;
+    private float downX;
+    private float downY;
+    private float nodeStartX;
+    private float nodeStartY;
+    private boolean draggingNode;
+    private String connectingFrom;
+    private String connectingOutput;
+    private float pointerX;
+    private float pointerY;
+
+    public GraphCanvasView(Context context, GraphDocument graph) {
+        super(context);
+        this.graph = graph;
+        density = getResources().getDisplayMetrics().density;
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        setBackgroundColor(0xFFF4F6FA);
+    }
+
+    public void setSelectionListener(SelectionListener value) {
+        selectionListener = value;
+    }
+
+    public void setConnectionListener(ConnectionListener value) {
+        connectionListener = value;
+    }
+
+    public GraphDocument.Node getSelected() {
+        return selected;
+    }
+
+    public void clearSelection() {
+        selected = null;
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        canvas.save();
+        canvas.scale(density, density);
+        canvas.translate(panX / density, panY / density);
+        drawGrid(canvas);
+        drawEdges(canvas);
+        for (GraphDocument.Node node : graph.nodes) drawNode(canvas, node);
+        drawConnectionPreview(canvas);
+        canvas.restore();
+    }
+
+    private void drawGrid(Canvas canvas) {
+        paint.setColor(0xFFE5E9F1);
+        paint.setStrokeWidth(1f);
+        float startX = -panX / density % 28f;
+        float startY = -panY / density % 28f;
+        for (float x = startX; x < getWidth() / density + 28; x += 28) {
+            canvas.drawLine(x, 0, x, getHeight() / density, paint);
+        }
+        for (float y = startY; y < getHeight() / density + 28; y += 28) {
+            canvas.drawLine(0, y, getWidth() / density, y, paint);
+        }
+    }
+
+    private float outputX(GraphDocument.Node node, String output) {
+        if ("true".equals(output)) return node.x + NODE_W / 2f - 42f;
+        if ("false".equals(output)) return node.x + NODE_W / 2f + 42f;
+        return node.x + NODE_W / 2f;
+    }
+
+    private void drawEdges(Canvas canvas) {
+        for (GraphDocument.Edge edge : graph.edges) {
+            GraphDocument.Node from = graph.findNode(edge.from);
+            GraphDocument.Node to = graph.findNode(edge.to);
+            if (from == null || to == null) continue;
+            float sx = outputX(from, edge.output);
+            float sy = from.y + NODE_H;
+            float tx = to.x + NODE_W / 2f;
+            float ty = to.y;
+            Path path = new Path();
+            path.moveTo(sx, sy);
+            float mid = (sy + ty) / 2f;
+            path.cubicTo(sx, mid, tx, mid, tx, ty);
+            paint.setColor("true".equals(edge.output) ? 0xFF2D9B70
+                    : ("false".equals(edge.output) ? 0xFFE18A43 : 0xFF8A96AA));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.4f);
+            canvas.drawPath(path, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    private void drawNode(Canvas canvas, GraphDocument.Node node) {
+        int fill = colorFor(node.kind);
+        RectF rect = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
+        paint.setColor(0x22000000);
+        canvas.drawRoundRect(new RectF(rect.left, rect.top + 4, rect.right, rect.bottom + 4),
+                14, 14, paint);
+        paint.setColor(fill);
+        canvas.drawRoundRect(rect, 14, 14, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(node == selected ? 3f : 1f);
+        paint.setColor(node == selected ? 0xFF304FC2 : 0xFFE0E5EF);
+        canvas.drawRoundRect(rect, 14, 14, paint);
+        paint.setStyle(Paint.Style.FILL);
+
+        paint.setColor(0xFFFFFFFF);
+        paint.setTextSize(13f);
+        paint.setFakeBoldText(true);
+        canvas.drawText(titleFor(node.kind), node.x + 14, node.y + 27, paint);
+        paint.setFakeBoldText(false);
+        paint.setTextSize(11f);
+        String detail = detailFor(node);
+        if (detail.length() > 31) detail = detail.substring(0, 28) + "...";
+        canvas.drawText(detail, node.x + 14, node.y + 53, paint);
+        paint.setTextSize(9f);
+        paint.setColor(0xDDEFFFFF);
+        canvas.drawText(node.id, node.x + 14, node.y + 77, paint);
+
+        if (!"trigger.message".equals(node.kind)) drawPort(canvas,
+                node.x + NODE_W / 2f, node.y, 0xFFE7ECF5);
+        if ("logic.condition".equals(node.kind)) {
+            drawPort(canvas, outputX(node, "true"), node.y + NODE_H, 0xFF2D9B70);
+            drawPort(canvas, outputX(node, "false"), node.y + NODE_H, 0xFFE18A43);
+            paint.setTextSize(8f);
+            paint.setColor(0xFFFFFFFF);
+            canvas.drawText("T", outputX(node, "true") - 2.5f, node.y + NODE_H - 13, paint);
+            canvas.drawText("F", outputX(node, "false") - 2.5f, node.y + NODE_H - 13, paint);
+        } else if (!"flow.end".equals(node.kind)) {
+            drawPort(canvas, outputX(node, "next"), node.y + NODE_H, 0xFFE7ECF5);
+        }
+    }
+
+    private void drawPort(Canvas canvas, float x, float y, int color) {
+        paint.setColor(0xFF263654);
+        canvas.drawCircle(x, y, PORT_R + 2, paint);
+        paint.setColor(color);
+        canvas.drawCircle(x, y, PORT_R, paint);
+    }
+
+    private void drawConnectionPreview(Canvas canvas) {
+        if (connectingFrom == null) return;
+        GraphDocument.Node source = graph.findNode(connectingFrom);
+        if (source == null) return;
+        float sx = outputX(source, connectingOutput);
+        float sy = source.y + NODE_H;
+        float ex = (pointerX - panX) / density;
+        float ey = (pointerY - panY) / density;
+        Path path = new Path();
+        path.moveTo(sx, sy);
+        path.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
+        paint.setColor(0xFF4767D5);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3f);
+        canvas.drawPath(path, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private int colorFor(String kind) {
+        switch (kind) {
+            case "trigger.message": return 0xFF4767D5;
+            case "logic.condition": return 0xFF8056B8;
+            case "message.send_text": return 0xFF168A83;
+            case "data.set_variable": return 0xFFB17631;
+            case "data.set_conversation": return 0xFF98652D;
+            case "flow.delay": return 0xFF596B84;
+            default: return 0xFF68758A;
+        }
+    }
+
+    private String titleFor(String kind) {
+        switch (kind) {
+            case "trigger.message": return "شروع با پیام";
+            case "message.send_text": return "ارسال متن";
+            case "logic.condition": return "شرط منطقی";
+            case "data.set_variable": return "متغیر موقت";
+            case "data.set_conversation": return "حافظه مکالمه";
+            case "data.delete_conversation": return "حذف حافظه";
+            case "flow.delay": return "تأخیر";
+            default: return "پایان";
+        }
+    }
+
+    private String detailFor(GraphDocument.Node node) {
+        if ("message.send_text".equals(node.kind)) return node.config.optString("text", "");
+        if ("logic.condition".equals(node.kind)) {
+            return node.config.optString("variable") + " " +
+                    node.config.optString("operator") + " " + node.config.optString("value");
+        }
+        if ("data.set_variable".equals(node.kind)) return node.config.optString("name");
+        if ("data.set_conversation".equals(node.kind)
+                || "data.delete_conversation".equals(node.kind)) {
+            return node.config.optString("key");
+        }
+        if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه";
+        return node.kind;
+    }
+
+    private GraphDocument.Node hitNode(float x, float y) {
+        for (int i = graph.nodes.size() - 1; i >= 0; i--) {
+            GraphDocument.Node node = graph.nodes.get(i);
+            if (x >= node.x && x <= node.x + NODE_W
+                    && y >= node.y && y <= node.y + NODE_H) return node;
+        }
+        return null;
+    }
+
+    private GraphDocument.Node hitInput(float x, float y) {
+        for (GraphDocument.Node node : graph.nodes) {
+            if ("trigger.message".equals(node.kind)) continue;
+            float cx = node.x + NODE_W / 2f;
+            if (Math.hypot(x - cx, y - node.y) <= PORT_R * 2.2f) return node;
+        }
+        return null;
+    }
+
+    private GraphDocument.Node hitOutput(float x, float y, String[] output) {
+        for (int i = graph.nodes.size() - 1; i >= 0; i--) {
+            GraphDocument.Node node = graph.nodes.get(i);
+            if ("flow.end".equals(node.kind)) continue;
+            String[] options = "logic.condition".equals(node.kind)
+                    ? new String[] {"true", "false"} : new String[] {"next"};
+            for (String key : options) {
+                if (Math.hypot(x - outputX(node, key), y - (node.y + NODE_H))
+                        <= PORT_R * 2.2f) {
+                    output[0] = key;
+                    return node;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        float x = (event.getX() - panX) / density;
+        float y = (event.getY() - panY) / density;
+
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            downX = event.getX();
+            downY = event.getY();
+            String[] output = new String[1];
+            GraphDocument.Node source = hitOutput(x, y, output);
+            if (source != null) {
+                connectingFrom = source.id;
+                connectingOutput = output[0];
+                pointerX = event.getX();
+                pointerY = event.getY();
+                selected = source;
+                draggingNode = false;
+                invalidate();
+                return true;
+            }
+            selected = hitNode(x, y);
+            draggingNode = selected != null;
+            if (draggingNode) {
+                nodeStartX = selected.x;
+                nodeStartY = selected.y;
+            }
+            invalidate();
+            return true;
+        }
+
+        if (event.getAction() == MotionEvent.ACTION_MOVE) {
+            float dx = event.getX() - downX;
+            float dy = event.getY() - downY;
+            if (connectingFrom != null) {
+                pointerX = event.getX();
+                pointerY = event.getY();
+            } else if (draggingNode && selected != null) {
+                selected.x = Math.max(0, nodeStartX + dx / density);
+                selected.y = Math.max(0, nodeStartY + dy / density);
+            } else {
+                panX += dx;
+                panY += dy;
+                downX = event.getX();
+                downY = event.getY();
+            }
+            invalidate();
+            return true;
+        }
+
+        if (event.getAction() == MotionEvent.ACTION_UP) {
+            if (connectingFrom != null) {
+                GraphDocument.Node target = hitInput(x, y);
+                if (target != null) {
+                    try {
+                        graph.reconnect(connectingFrom, connectingOutput, target.id);
+                        if (connectionListener != null) {
+                            connectionListener.onConnectionResult(true, "اتصال با موفقیت تغییر کرد.");
+                        }
+                    } catch (RuntimeException error) {
+                        if (connectionListener != null) {
+                            connectionListener.onConnectionResult(false, error.getMessage());
+                        }
+                    }
+                } else if (connectionListener != null) {
+                    connectionListener.onConnectionResult(false, "اتصال باید روی ورودی یک بلوک رها شود.");
+                }
+                connectingFrom = null;
+                connectingOutput = null;
+                invalidate();
+                performClick();
+                return true;
+            }
+            if (selectionListener != null && selected != null) selectionListener.onSelected(selected);
+            performClick();
+            invalidate();
+            return true;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean performClick() {
+        super.performClick();
+        return true;
+    }
+}

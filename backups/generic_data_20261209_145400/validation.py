@@ -1,0 +1,367 @@
+"""Structural and configuration validation for user-authored bot graphs."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation
+
+from src.engine.models import BotDefinition
+from src.engine.registry import (
+    BlockRegistry,
+    CONDITION_OPERATORS,
+    MAX_DELAY_SECONDS,
+    MAX_MESSAGE_CHARS,
+    UnknownBlockTypeError,
+)
+
+
+class GraphValidationError(ValueError):
+    pass
+
+
+MAX_GRAPH_NODES = 500
+
+
+def _validate_node_config(node) -> None:
+    config = node.config
+
+    if node.kind == "message.send_keypad":
+        text = config.get("text")
+        rows = config.get("rows")
+        button_ids = config.get("button_ids")
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE_CHARS:
+            raise GraphValidationError(f"Node {node.node_id} has invalid keypad message text.")
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 8:
+            raise GraphValidationError(f"Node {node.node_id} must define 1 to 8 keypad rows.")
+        total = 0
+        for row in rows:
+            if not isinstance(row, list) or not 1 <= len(row) <= 4:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid keypad row.")
+            total += len(row)
+            if any(not isinstance(button, str) or not button.strip() or len(button) > 64 for button in row):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid keypad button.")
+        if total > 20:
+            raise GraphValidationError(f"Node {node.node_id} exceeds the 20-button keypad limit.")
+        if button_ids is not None:
+            if not isinstance(button_ids, list) or len(button_ids) != len(rows):
+                raise GraphValidationError(f"Node {node.node_id} has invalid keypad button IDs.")
+            flat_ids: list[str] = []
+            for row, ids in zip(rows, button_ids):
+                if not isinstance(ids, list) or len(ids) != len(row):
+                    raise GraphValidationError(f"Node {node.node_id} must define one ID per keypad button.")
+                flat_ids.extend(ids)
+            if any(not isinstance(item, str) or not item.isascii() or not item.isidentifier() or len(item) > 64 for item in flat_ids):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid keypad button ID.")
+            if len(flat_ids) != len(set(flat_ids)):
+                raise GraphValidationError(f"Node {node.node_id} has duplicate keypad button IDs.")
+
+    elif node.kind == "message.send_text":
+        text = config.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise GraphValidationError(
+                f"Node {node.node_id} must have non-empty text."
+            )
+        if len(text) > MAX_MESSAGE_CHARS:
+            raise GraphValidationError(
+                f"Node {node.node_id} text exceeds {MAX_MESSAGE_CHARS} characters."
+            )
+
+    elif node.kind == "data.set_variable":
+        name = config.get("name")
+        if (
+            not isinstance(name, str) or not name.isidentifier() or len(name) > 64
+            or name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(
+                f"Node {node.node_id} has an invalid or reserved variable name."
+            )
+        if not isinstance(config.get("value"), (str, int, float, bool)):
+            raise GraphValidationError(
+                f"Node {node.node_id} variable value must be scalar text or number."
+            )
+
+    elif node.kind == "data.set_conversation":
+        key = config.get("key")
+        if (
+            not isinstance(key, str)
+            or not key.isidentifier()
+            or len(key) > 64
+            or key in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(
+                f"Node {node.node_id} has an invalid or reserved conversation key."
+            )
+        if not isinstance(config.get("value"), (str, int, float, bool, type(None))):
+            raise GraphValidationError(
+                f"Node {node.node_id} conversation value must be scalar."
+            )
+        if isinstance(config.get("value"), float):
+            import math
+            if not math.isfinite(config["value"]):
+                raise GraphValidationError(
+                    f"Node {node.node_id} conversation value must be finite."
+                )
+        ttl = config.get("ttl_seconds")
+        if isinstance(ttl, bool) or not isinstance(ttl, int) or not (ttl == -1 or 1 <= ttl <= 2592000):
+            raise GraphValidationError(
+                f"Node {node.node_id} TTL must be -1 (never expire) or between 1 second and 30 days."
+            )
+
+    elif node.kind == "data.delete_conversation":
+        key = config.get("key")
+        if (
+            not isinstance(key, str)
+            or not key.isidentifier()
+            or len(key) > 64
+            or key in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(
+                f"Node {node.node_id} has an invalid or reserved conversation key."
+            )
+
+    elif node.kind == "logic.condition":
+        variable = config.get("variable")
+        operator = config.get("operator")
+        if not isinstance(variable, str) or not variable:
+            raise GraphValidationError(
+                f"Node {node.node_id} must name a variable to compare."
+            )
+        if not isinstance(operator, str) or operator not in CONDITION_OPERATORS:
+            raise GraphValidationError(
+                f"Node {node.node_id} uses an unsupported condition operator."
+            )
+        if not isinstance(config.get("value"), (str, int, float, bool)):
+            raise GraphValidationError(
+                f"Node {node.node_id} comparison value must be scalar."
+            )
+
+    elif node.kind == "flow.delay":
+        try:
+            seconds = Decimal(str(config.get("seconds")))
+        except (InvalidOperation, ValueError):
+            raise GraphValidationError(
+                f"Node {node.node_id} delay must be a number."
+            ) from None
+        if not seconds.is_finite() or seconds < 0 or seconds > Decimal(str(MAX_DELAY_SECONDS)):
+            raise GraphValidationError(
+                f"Node {node.node_id} delay must be between 0 and {MAX_DELAY_SECONDS} seconds."
+            )
+
+    elif node.kind == "input.capture":
+        variable = config.get("variable")
+        prompt = config.get("prompt")
+        invalid_message = config.get("invalid_message")
+        input_type = config.get("input_type")
+        send_prompt = config.get("send_prompt", True)
+        ttl = config.get("ttl_seconds")
+        minimum = config.get("min_length")
+        maximum = config.get("max_length")
+        if (
+            not isinstance(variable, str) or not variable.isidentifier()
+            or len(variable) > 64
+            or variable in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid input variable.")
+        if type(send_prompt) is not bool:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid prompt setting.")
+        if not isinstance(prompt, str) or (send_prompt and not prompt.strip()) or len(prompt) > 2000:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid input prompt.")
+        if not isinstance(invalid_message, str) or not invalid_message.strip() or len(invalid_message) > 500:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid validation message.")
+        if input_type not in {"text", "number", "choice"}:
+            raise GraphValidationError(f"Node {node.node_id} uses an unsupported input type.")
+        input_source = config.get("input_source", "text")
+        if input_source not in {"text", "button_id"}:
+            raise GraphValidationError(f"Node {node.node_id} uses an unsupported input source.")
+        if isinstance(ttl, bool) or not isinstance(ttl, int) or (ttl != -1 and not 60 <= ttl <= 2592000):
+            raise GraphValidationError(f"Node {node.node_id} input TTL must be between 60 seconds and 30 days.")
+        if (
+            isinstance(minimum, bool) or not isinstance(minimum, int)
+            or isinstance(maximum, bool) or not isinstance(maximum, int)
+            or not 0 <= minimum <= maximum <= 4096
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has invalid input length limits.")
+        if input_type == "choice":
+            choices = config.get("choices")
+            if (
+                not isinstance(choices, list) or not 2 <= len(choices) <= 12
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 60 for item in choices)
+                or len(set(choices)) != len(choices)
+            ):
+                raise GraphValidationError(f"Node {node.node_id} must define 2 to 12 unique text choices.")
+        if input_type == "number":
+            for key in ("minimum_value", "maximum_value"):
+                raw = config.get(key)
+                if raw is not None:
+                    try:
+                        number = Decimal(str(raw))
+                    except (InvalidOperation, ValueError):
+                        raise GraphValidationError(f"Node {node.node_id} has an invalid numeric bound.") from None
+                    if not number.is_finite():
+                        raise GraphValidationError(f"Node {node.node_id} has a non-finite numeric bound.")
+
+    elif node.kind == "support.ticket_create":
+        for key in ("subject_variable", "description_variable"):
+            name = config.get(key)
+            if (
+                not isinstance(name, str) or not name.isidentifier()
+                or len(name) > 64
+                or name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid {key}.")
+        category_variable = config.get("category_variable")
+        if category_variable is not None and (
+            not isinstance(category_variable, str) or not category_variable.isidentifier()
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid category variable.")
+
+    elif node.kind in {"support.ticket_lookup", "support.ticket_update"}:
+        name = config.get("ticket_id_variable")
+        if (
+            not isinstance(name, str) or not name.isidentifier()
+            or len(name) > 64
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid ticket ID variable.")
+        if node.kind == "support.ticket_update":
+            if config.get("status") not in {"open", "waiting_operator", "in_progress", "resolved", "closed"}:
+                raise GraphValidationError(f"Node {node.node_id} has an unsupported ticket status.")
+
+    elif node.kind == "support.handoff":
+        operator_chat_id = config.get("operator_chat_id")
+        operator_sender_id = config.get("operator_sender_id")
+        if (
+            not isinstance(operator_chat_id, str) or len(operator_chat_id) > 128
+            or not isinstance(operator_sender_id, str) or len(operator_sender_id) > 128
+            or bool(operator_chat_id.strip()) != bool(operator_sender_id.strip())
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or sender.")
+
+
+def validate_definition(
+    definition: BotDefinition,
+    registry: BlockRegistry,
+    *,
+    require_all_reachable: bool = True,
+) -> None:
+    if not definition.bot_id:
+        raise GraphValidationError("Bot ID cannot be empty.")
+    if definition.version < 1:
+        raise GraphValidationError("Definition version must be positive.")
+    if not definition.nodes:
+        raise GraphValidationError("A bot graph must contain at least one node.")
+    if len(definition.nodes) > MAX_GRAPH_NODES:
+        raise GraphValidationError(f"Graph exceeds the {MAX_GRAPH_NODES}-node limit.")
+
+    nodes = {}
+    for node in definition.nodes:
+        if not node.node_id:
+            raise GraphValidationError("Node ID cannot be empty.")
+        if node.node_id in nodes:
+            raise GraphValidationError(f"Duplicate node ID: {node.node_id}")
+        nodes[node.node_id] = node
+
+    declared_variables: set[str] = set()
+    for node in definition.nodes:
+        key = (
+            node.config.get("name") if node.kind == "data.set_variable"
+            else node.config.get("key") if node.kind == "data.set_conversation"
+            else node.config.get("variable") if node.kind == "input.capture"
+            else None
+        )
+        if isinstance(key, str) and key.strip():
+            name = key.strip()
+            if name in declared_variables:
+                raise GraphValidationError(f"Duplicate variable name: {name}")
+            declared_variables.add(name)
+
+    if definition.entry_node_id not in nodes:
+        raise GraphValidationError("Entry node does not exist.")
+
+    try:
+        entry_spec = registry.get(nodes[definition.entry_node_id].kind)
+    except UnknownBlockTypeError as exc:
+        raise GraphValidationError(str(exc)) from None
+    if not entry_spec.kind.startswith("trigger."):
+        raise GraphValidationError("Entry node must be a trigger block.")
+
+    adjacency: dict[str, list[str]] = defaultdict(list)
+    connected_outputs: dict[str, set[str]] = defaultdict(set)
+
+    for node in definition.nodes:
+        if not isinstance(node.config, dict):
+            raise GraphValidationError(
+                f"Node {node.node_id} config must be an object."
+            )
+        try:
+            spec = registry.get(node.kind)
+        except UnknownBlockTypeError as exc:
+            raise GraphValidationError(str(exc)) from None
+
+        missing_config = spec.required_config.difference(node.config)
+        if missing_config:
+            names = ", ".join(sorted(missing_config))
+            raise GraphValidationError(
+                f"Node {node.node_id} ({node.kind}) is missing config: {names}"
+            )
+        _validate_node_config(node)
+
+    for edge in definition.edges:
+        if edge.source_node_id not in nodes:
+            raise GraphValidationError(f"Edge source does not exist: {edge.source_node_id}")
+        if edge.target_node_id not in nodes:
+            raise GraphValidationError(f"Edge target does not exist: {edge.target_node_id}")
+
+        source = nodes[edge.source_node_id]
+        spec = registry.get(source.kind)
+        if edge.output_key not in spec.outputs:
+            raise GraphValidationError(
+                f"Invalid output '{edge.output_key}' for node {source.node_id}."
+            )
+        if edge.output_key in connected_outputs[source.node_id]:
+            raise GraphValidationError(
+                f"Output '{edge.output_key}' is connected more than once on {source.node_id}."
+            )
+
+        connected_outputs[source.node_id].add(edge.output_key)
+        adjacency[edge.source_node_id].append(edge.target_node_id)
+
+    for node in definition.nodes:
+        spec = registry.get(node.kind)
+        missing_outputs = spec.required_outputs.difference(connected_outputs[node.node_id])
+        if missing_outputs:
+            names = ", ".join(sorted(missing_outputs))
+            raise GraphValidationError(
+                f"Node {node.node_id} is missing required connections: {names}"
+            )
+
+    if require_all_reachable:
+        reachable: set[str] = set()
+        pending = [definition.entry_node_id]
+        while pending:
+            current = pending.pop()
+            if current in reachable:
+                continue
+            reachable.add(current)
+            pending.extend(adjacency[current])
+
+        unreachable = set(nodes).difference(reachable)
+        if unreachable:
+            names = ", ".join(sorted(unreachable))
+            raise GraphValidationError(f"Unreachable nodes: {names}")
+
+    # V1 intentionally rejects cycles. Future loop blocks must have explicit limits.
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(node_id: str) -> None:
+        if node_id in visiting:
+            raise GraphValidationError("Cycles are not allowed in graph version 1.")
+        if node_id in visited:
+            return
+        visiting.add(node_id)
+        for target_id in adjacency[node_id]:
+            visit(target_id)
+        visiting.remove(node_id)
+        visited.add(node_id)
+
+    visit(definition.entry_node_id)

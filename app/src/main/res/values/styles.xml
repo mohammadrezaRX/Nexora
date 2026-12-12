@@ -1,0 +1,35 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:colorAccent">#63E7FF</item>
+        <item name="android:windowBackground">#070B13</item>
+        <item name="android:navigationBarColor">#070B13</item>
+        <item name="android:statusBarColor">#070B13</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowContentTransitions">true</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:colorAccent">#63E7FF</item>
+        <item name="android:windowBackground">#070B13</item>
+        <item name="android:navigationBarColor">#070B13</item>
+        <item name="android:statusBarColor">#070B13</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowContentTransitions">true</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="AppThemeLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:colorAccent">#157FA4</item>
+        <item name="android:windowBackground">#F4F8FC</item>
+        <item name="android:navigationBarColor">#F4F8FC</item>
+        <item name="android:statusBarColor">#F4F8FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowContentTransitions">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

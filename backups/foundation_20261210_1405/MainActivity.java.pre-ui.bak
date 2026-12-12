@@ -1,0 +1,474 @@
+package com.azrael.nexora;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.azrael.nexora.graph.GraphCanvasView;
+import com.azrael.nexora.graph.GraphDocument;
+import com.azrael.nexora.graph.NxbCompiler;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+public final class MainActivity extends Activity {
+    private static final int CREATE_PACKAGE = 4101;
+    private static final int SAVE_PROJECT = 4102;
+    private static final int OPEN_PROJECT = 4103;
+    private GraphDocument graph;
+    private GraphCanvasView canvas;
+    private TextView status;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        graph = new GraphDocument();
+        buildScreen();
+    }
+
+    private void buildScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF4F6FA);
+        root.setPadding(dp(14), dp(12), dp(14), dp(10));
+
+        TextView title = new TextView(this);
+        title.setText("NEXORA");
+        title.setTextColor(0xFF17233D);
+        title.setTextSize(25);
+        title.setTypeface(null, 1);
+        root.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("VISUAL BOT BUILDER  ·  Created by Azrael");
+        subtitle.setTextColor(0xFF748098);
+        subtitle.setTextSize(10);
+        subtitle.setPadding(0, 0, 0, dp(12));
+        root.addView(subtitle);
+
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        addTool(tools, "＋ متن", () -> addText());
+        addTool(tools, "◇ شرط", () -> addCondition());
+        addTool(tools, "x متغیر", () -> addVariable());
+        addTool(tools, "حافظه +", () -> addConversation());
+        addTool(tools, "حافظه −", () -> addConversationDelete());
+        addTool(tools, "◷ تأخیر", () -> addDelay());
+        scroll.addView(tools);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        canvas = new GraphCanvasView(this, graph);
+        canvas.setSelectionListener(node -> {
+            status.setText("انتخاب: " + label(node.kind) + "  ·  برای ویرایش، «ویرایش بلوک» را بزن");
+        });
+        canvas.setConnectionListener((success, message) -> {
+            status.setText(message == null ? "اتصال انجام نشد." : message);
+        });
+        root.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        status = new TextView(this);
+        status.setText("بلوک را برای جابه‌جایی بکش؛ از خروجی پایین به ورودی بالای بلوک دیگر اتصال بده.");
+        status.setTextColor(0xFF64718A);
+        status.setTextSize(11);
+        status.setPadding(dp(4), dp(8), dp(4), dp(8));
+        root.addView(status);
+
+        LinearLayout fileActions = new LinearLayout(this);
+        fileActions.setOrientation(LinearLayout.HORIZONTAL);
+        Button openProject = button("بازکردن پروژه");
+        openProject.setOnClickListener(v -> openProject());
+        fileActions.addView(openProject, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        Button saveProject = button("ذخیره پروژه");
+        saveProject.setOnClickListener(v -> saveProject());
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        saveParams.leftMargin = dp(8);
+        fileActions.addView(saveProject, saveParams);
+        root.addView(fileActions, new LinearLayout.LayoutParams(-1, dp(44)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button edit = button("ویرایش بلوک");
+        edit.setOnClickListener(v -> editSelected());
+        actions.addView(edit, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button export = button("کامپایل و خروجی NXB");
+        export.setOnClickListener(v -> exportPackage());
+        LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        exportParams.leftMargin = dp(8);
+        actions.addView(export, exportParams);
+        root.addView(actions);
+
+        setContentView(root);
+    }
+
+    private void addTool(LinearLayout parent, String text, Runnable action) {
+        Button b = button(text);
+        b.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(42));
+        params.rightMargin = dp(7);
+        parent.addView(b, params);
+    }
+
+    private Button button(String text) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextSize(12);
+        button.setAllCaps(false);
+        button.setTextColor(0xFF263654);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE4E9F4));
+        return button;
+    }
+
+    private void addText() {
+        JSONObject config = new JSONObject();
+        try { config.put("text", "سلام!"); } catch (Exception ignored) { }
+        graph.addAction("message.send_text", config);
+        changed("بلوک ارسال متن اضافه شد.");
+    }
+
+    private void addCondition() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout fields = new LinearLayout(this);
+        fields.setPadding(dp(20), dp(8), dp(20), dp(8));
+        fields.setOrientation(LinearLayout.VERTICAL);
+
+        TextView modeLabel = new TextView(this);
+        modeLabel.setText("ترکیب شرط‌ها");
+        fields.addView(modeLabel);
+        RadioGroup mode = new RadioGroup(this);
+        mode.setOrientation(RadioGroup.HORIZONTAL);
+        RadioButton and = new RadioButton(this);
+        and.setText("AND");
+        and.setId(ViewId.next());
+        RadioButton or = new RadioButton(this);
+        or.setText("OR");
+        or.setId(ViewId.next());
+        mode.addView(and);
+        mode.addView(or);
+        mode.check(and.getId());
+        fields.addView(mode);
+
+        TextView firstLabel = new TextView(this);
+        firstLabel.setText("شرط اول");
+        fields.addView(firstLabel);
+        EditText firstVariable = addField(fields, "متغیر اول", "message_text");
+        EditText firstOperator = addField(fields, "عملگر اول", "eq");
+        EditText firstValue = addField(fields, "مقدار اول", "سلام");
+
+        TextView secondLabel = new TextView(this);
+        secondLabel.setText("شرط دوم");
+        fields.addView(secondLabel);
+        EditText secondVariable = addField(fields, "متغیر دوم", "message_text");
+        EditText secondOperator = addField(fields, "عملگر دوم", "contains");
+        EditText secondValue = addField(fields, "مقدار دوم", "خوبی");
+
+        TextView repliesLabel = new TextView(this);
+        repliesLabel.setText("پاسخ شاخه‌ها");
+        fields.addView(repliesLabel);
+        EditText trueText = addField(fields, "اگر نتیجه درست بود", "هر دو شرط برقرار هستند.");
+        EditText falseText = addField(fields, "اگر نتیجه نادرست بود", "ترکیب شرط‌ها برقرار نیست.");
+
+        scroll.addView(fields);
+        new AlertDialog.Builder(this).setTitle("ساخت شرط ترکیبی")
+                .setView(scroll)
+                .setNegativeButton("لغو", null)
+                .setPositiveButton("افزودن به گراف", (dialog, which) -> {
+                    JSONObject first = new JSONObject();
+                    JSONObject second = new JSONObject();
+                    try {
+                        first.put("variable", firstVariable.getText().toString().trim());
+                        first.put("operator", firstOperator.getText().toString().trim());
+                        first.put("value", firstValue.getText().toString());
+                        second.put("variable", secondVariable.getText().toString().trim());
+                        second.put("operator", secondOperator.getText().toString().trim());
+                        second.put("value", secondValue.getText().toString());
+                        graph.addConditionGroup(mode.getCheckedRadioButtonId() == or.getId()
+                                ? "OR" : "AND", first, second,
+                                trueText.getText().toString(), falseText.getText().toString());
+                        changed("گروه شرط ترکیبی اضافه شد.");
+                    } catch (Exception error) {
+                        toast(error.getMessage());
+                    }
+                }).show();
+    }
+
+    private EditText addField(LinearLayout parent, String hint, String value) {
+        EditText input = editField(value);
+        input.setHint(hint);
+        parent.addView(input);
+        return input;
+    }
+
+    private static final class ViewId {
+        private static int nextId = 1000;
+        static int next() { return nextId++; }
+    }
+
+    private void addVariable() {
+        JSONObject config = new JSONObject();
+        try {
+            config.put("name", "my_variable");
+            config.put("value", "value");
+        } catch (Exception ignored) { }
+        graph.addAction("data.set_variable", config);
+        changed("بلوک متغیر موقت اضافه شد.");
+    }
+
+    private void addConversation() {
+        JSONObject config = new JSONObject();
+        try {
+            config.put("key", "remembered");
+            config.put("value", "{{message_text}}");
+            config.put("ttl_seconds", 604800);
+        } catch (Exception ignored) { }
+        graph.addAction("data.set_conversation", config);
+        changed("بلوک ذخیرهٔ حافظهٔ مکالمه اضافه شد.");
+    }
+
+    private void addConversationDelete() {
+        JSONObject config = new JSONObject();
+        try { config.put("key", "remembered"); } catch (Exception ignored) { }
+        graph.addAction("data.delete_conversation", config);
+        changed("بلوک حذف حافظه اضافه شد.");
+    }
+
+    private void addDelay() {
+        JSONObject config = new JSONObject();
+        try { config.put("seconds", 1); } catch (Exception ignored) { }
+        graph.addAction("flow.delay", config);
+        changed("بلوک تأخیر یک‌ثانیه‌ای اضافه شد.");
+    }
+
+    private void changed(String message) {
+        canvas.invalidate();
+        canvas.clearSelection();
+        status.setText(message);
+    }
+
+    private void editSelected() {
+        GraphDocument.Node node = canvas.getSelected();
+        if (node == null) {
+            toast("ابتدا یک بلوک را انتخاب کن.");
+            return;
+        }
+        if ("message.send_text".equals(node.kind)) {
+            EditText input = editField(node.config.optString("text"));
+            new AlertDialog.Builder(this).setTitle("متن پاسخ")
+                    .setView(input)
+                    .setNegativeButton("لغو", null)
+                    .setPositiveButton("ذخیره", (d, w) -> {
+                        try { node.config.put("text", input.getText().toString()); }
+                        catch (Exception ignored) { }
+                        changed("متن بلوک ذخیره شد.");
+                    }).show();
+        } else if ("logic.condition".equals(node.kind)) {
+            LinearLayout fields = new LinearLayout(this);
+            fields.setPadding(dp(20), dp(8), dp(20), 0);
+            fields.setOrientation(LinearLayout.VERTICAL);
+            EditText variable = editField(node.config.optString("variable"));
+            EditText operator = editField(node.config.optString("operator"));
+            EditText value = editField(node.config.optString("value"));
+            fields.addView(variable);
+            fields.addView(operator);
+            fields.addView(value);
+            new AlertDialog.Builder(this).setTitle("تنظیم شرط")
+                    .setMessage("متغیر، عملگر و مقدار")
+                    .setView(fields)
+                    .setNegativeButton("لغو", null)
+                    .setPositiveButton("ذخیره", (d, w) -> {
+                        try {
+                            node.config.put("variable", variable.getText().toString().trim());
+                            node.config.put("operator", operator.getText().toString().trim());
+                            node.config.put("value", value.getText().toString());
+                        } catch (Exception ignored) { }
+                        changed("شرط ذخیره شد.");
+                    }).show();
+        } else if ("data.set_variable".equals(node.kind)) {
+            LinearLayout fields = new LinearLayout(this);
+            fields.setPadding(dp(20), dp(8), dp(20), 0);
+            fields.setOrientation(LinearLayout.VERTICAL);
+            EditText name = editField(node.config.optString("name"));
+            EditText value = editField(node.config.optString("value"));
+            fields.addView(name);
+            fields.addView(value);
+            new AlertDialog.Builder(this).setTitle("تنظیم متغیر").setView(fields)
+                    .setNegativeButton("لغو", null)
+                    .setPositiveButton("ذخیره", (d, w) -> {
+                        try {
+                            node.config.put("name", name.getText().toString().trim());
+                            node.config.put("value", value.getText().toString());
+                        } catch (Exception ignored) { }
+                        changed("متغیر ذخیره شد.");
+                    }).show();
+        } else if ("data.set_conversation".equals(node.kind)) {
+            LinearLayout fields = new LinearLayout(this);
+            fields.setPadding(dp(20), dp(8), dp(20), 0);
+            fields.setOrientation(LinearLayout.VERTICAL);
+            EditText key = addField(fields, "کلید حافظه", node.config.optString("key"));
+            EditText value = addField(fields, "مقدار", node.config.optString("value"));
+            EditText ttl = addField(fields, "TTL برحسب ثانیه",
+                    String.valueOf(node.config.optInt("ttl_seconds", 604800)));
+            new AlertDialog.Builder(this).setTitle("ذخیره در حافظه مکالمه").setView(fields)
+                    .setNegativeButton("لغو", null)
+                    .setPositiveButton("ذخیره", (d, w) -> {
+                        try {
+                            node.config.put("key", key.getText().toString().trim());
+                            node.config.put("value", value.getText().toString());
+                            node.config.put("ttl_seconds",
+                                    Integer.parseInt(ttl.getText().toString().trim()));
+                            com.azrael.nexora.graph.GraphValidator.validate(graph);
+                            changed("تنظیم حافظه ذخیره شد.");
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    }).show();
+        } else if ("data.delete_conversation".equals(node.kind)) {
+            EditText key = editField(node.config.optString("key"));
+            key.setHint("کلید حافظه");
+            new AlertDialog.Builder(this).setTitle("حذف از حافظه مکالمه").setView(key)
+                    .setNegativeButton("لغو", null)
+                    .setPositiveButton("ذخیره", (d, w) -> {
+                        try {
+                            node.config.put("key", key.getText().toString().trim());
+                            com.azrael.nexora.graph.GraphValidator.validate(graph);
+                            changed("کلید حذف حافظه ذخیره شد.");
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    }).show();
+        } else {
+            toast("این بلوک تنظیم قابل ویرایش ندارد.");
+        }
+    }
+
+    private EditText editField(String value) {
+        EditText input = new EditText(this);
+        input.setText(value);
+        input.setSingleLine(true);
+        input.setTextSize(14);
+        input.setPadding(dp(8), dp(6), dp(8), dp(6));
+        return input;
+    }
+
+    private void saveProject() {
+        try {
+            com.azrael.nexora.graph.GraphValidator.validate(graph);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "MyBot.nexproj");
+            startActivityForResult(intent, SAVE_PROJECT);
+        } catch (Exception ex) {
+            toast(ex.getMessage());
+        }
+    }
+
+    private void openProject() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, OPEN_PROJECT);
+    }
+
+    private byte[] readLimited(InputStream input) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > 2 * 1024 * 1024) {
+                throw new IllegalArgumentException("حجم پروژه از محدودیت مجاز بیشتر است.");
+            }
+            bytes.write(buffer, 0, count);
+        }
+        return bytes.toByteArray();
+    }
+
+    private void exportPackage() {
+        try {
+            com.azrael.nexora.graph.GraphValidator.validate(graph);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/vnd.nexora.package");
+            intent.putExtra(Intent.EXTRA_TITLE, "MyBot.nxb");
+            startActivityForResult(intent, CREATE_PACKAGE);
+        } catch (Exception ex) {
+            toast(ex.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+
+        if (requestCode == CREATE_PACKAGE) {
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("امکان نوشتن فایل وجود ندارد.");
+                NxbCompiler.write(graph, output);
+                toast("بستهٔ NXB با موفقیت ساخته شد.");
+            } catch (Exception ex) {
+                toast("خطا در ساخت بسته: " + ex.getMessage());
+            }
+        } else if (requestCode == SAVE_PROJECT) {
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("امکان نوشتن فایل وجود ندارد.");
+                String json = graph.toPackageJson().toString(2);
+                output.write(json.getBytes(StandardCharsets.UTF_8));
+                toast("پروژه ذخیره شد.");
+            } catch (Exception ex) {
+                toast("خطا در ذخیره پروژه: " + ex.getMessage());
+            }
+        } else if (requestCode == OPEN_PROJECT) {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("امکان خواندن فایل وجود ندارد.");
+                JSONObject document = new JSONObject(new String(readLimited(input), StandardCharsets.UTF_8));
+                graph = GraphDocument.fromProjectJson(document);
+                buildScreen();
+                toast("پروژه بارگذاری شد.");
+            } catch (Exception ex) {
+                toast("پروژه بارگذاری نشد: " + ex.getMessage());
+            }
+        }
+    }
+
+    private String label(String kind) {
+        if ("logic.condition".equals(kind)) return "شرط";
+        if ("message.send_text".equals(kind)) return "ارسال متن";
+        if ("data.set_variable".equals(kind)) return "متغیر";
+        if ("flow.delay".equals(kind)) return "تأخیر";
+        if ("trigger.message".equals(kind)) return "شروع";
+        return "پایان";
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message == null ? "خطای نامشخص" : message,
+                Toast.LENGTH_LONG).show();
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+}
