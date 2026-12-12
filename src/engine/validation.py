@@ -87,6 +87,42 @@ def _validate_node_config(node) -> None:
         if type(config.get("only_if_unset", False)) is not bool:
             raise GraphValidationError(f"Node {node.node_id} has an invalid initialization setting.")
 
+    elif node.kind == "data.modify_variable":
+        name = config.get("name")
+        scope = config.get("scope")
+        operation = config.get("operation")
+        value = config.get("value")
+        valid_name = (
+            isinstance(name, str)
+            and (
+                name.isidentifier()
+                or (name.startswith("user.") and name[5:].isidentifier())
+                or (name.startswith("bot.") and name[4:].isidentifier())
+            )
+            and len(name) <= 64
+            and name not in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        )
+        if not valid_name:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid variable target.")
+        if scope not in {"temporary", "conversation", "user", "bot"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid variable scope.")
+        if operation not in {"set", "increment", "decrement", "add", "subtract", "multiply", "divide"}:
+            raise GraphValidationError(f"Node {node.node_id} has an unsupported variable operation.")
+        if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+            raise GraphValidationError(f"Node {node.node_id} operation value must be numeric.")
+        if isinstance(value, float):
+            import math
+            if not math.isfinite(value):
+                raise GraphValidationError(f"Node {node.node_id} operation value must be finite.")
+        else:
+            from decimal import Decimal, InvalidOperation
+            try:
+                number = Decimal(str(value).strip())
+            except (InvalidOperation, ValueError):
+                raise GraphValidationError(f"Node {node.node_id} operation value must be numeric.") from None
+            if not number.is_finite():
+                raise GraphValidationError(f"Node {node.node_id} operation value must be finite.")
+
     elif node.kind == "data.set_conversation":
         key = config.get("key")
         if (
