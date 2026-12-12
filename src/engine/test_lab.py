@@ -184,10 +184,15 @@ class PreviewSession:
             self.events.clear()
             self.turns.clear()
             self._event_counter = 0
+            self.engine.last_variable_snapshot = {
+                "execution": {}, "user": {}, "bot": {},
+            }
 
     def variable_snapshot(self) -> dict[str, dict[str, Any]]:
-        """Return scoped variables for debugging; never includes message history."""
+        """Return latest execution values and persistent Preview scopes."""
+        latest = self.engine.last_variable_snapshot
         return {
+            "execution": copy.deepcopy(latest.get("execution", {})),
             "conversation": self.state.load(self.bot_id, self.chat_id),
             "user": self.state.load_user(self.bot_id, self.sender_id),
             "bot": self.state.load(self.bot_id, "__nexora_bot_scope__"),
