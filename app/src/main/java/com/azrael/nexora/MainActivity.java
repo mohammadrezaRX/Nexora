@@ -39,6 +39,8 @@ import org.json.JSONObject;
 import org.json.JSONArray;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -331,6 +333,7 @@ public final class MainActivity extends Activity {
         addBottomAction(bar, "بلوک‌ها", () -> openDrawer());
         addBottomAction(bar, "ذخیره", () -> saveProject());
         addBottomAction(bar, "باز کردن", () -> openProject());
+        addBottomAction(bar, "آزمایش", () -> openTestLab());
         addBottomAction(bar, "خروجی", () -> exportPackage());
         return bar;
     }
@@ -345,6 +348,7 @@ public final class MainActivity extends Activity {
         String drawableName = "ic_blocks";
         if ("ذخیره".equals(title)) drawableName = "ic_save";
         else if ("باز کردن".equals(title)) drawableName = "ic_open";
+        else if ("آزمایش".equals(title)) drawableName = "ic_test";
         else if ("خروجی".equals(title)) drawableName = "ic_export";
         int resource = getResources().getIdentifier(drawableName, "drawable", getPackageName());
         if (resource != 0) icon.setImageResource(resource);
@@ -2384,6 +2388,27 @@ String[] actions = {"ویرایش بلوک", "حذف بلوک"};
             bytes.write(buffer, 0, count);
         }
         return bytes.toByteArray();
+    }
+
+    private void openTestLab() {
+        File snapshotFile = null;
+        try {
+            GraphValidator.validate(graph);
+            snapshotFile = File.createTempFile("nexora-preview-", ".nxb", getCacheDir());
+            try (OutputStream output = new FileOutputStream(snapshotFile)) {
+                NxbCompiler.write(graph, output);
+            }
+
+            Intent intent = new Intent(this, TestLabActivity.class);
+            intent.putExtra(TestLabActivity.EXTRA_NXB_PATH, snapshotFile.getAbsolutePath());
+            startActivity(intent);
+        } catch (Exception error) {
+            if (snapshotFile != null) {
+                //noinspection ResultOfMethodCallIgnored
+                snapshotFile.delete();
+            }
+            toast("بازکردن آزمایش محلی انجام نشد: " + error.getMessage());
+        }
     }
 
     private void exportPackage() {
