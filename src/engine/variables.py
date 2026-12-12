@@ -11,6 +11,9 @@ from typing import Iterable
 
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 TEMPLATE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}\}")
+NUMERIC_TEMPLATE = re.compile(
+    r"\{\{\s*((?:(?:user|bot)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*\}\}"
+)
 
 VARIABLE_TYPES = frozenset({
     "any", "text", "number", "boolean", "file_ref", "file_info", "file_list",
@@ -224,7 +227,7 @@ class VariableRegistry:
         if isinstance(value, bool) or not isinstance(value, (str, int, float)):
             raise VariableSchemaError(f"{node_id}: مقدار عملیات باید عدد یا متغیر عددی باشد.")
         candidate = str(value).strip()
-        match = TEMPLATE.fullmatch(candidate)
+        match = NUMERIC_TEMPLATE.fullmatch(candidate)
         if match:
             definition = self.get(match.group(1))
             if definition is not None and definition.value_type not in {"number", "any"}:
