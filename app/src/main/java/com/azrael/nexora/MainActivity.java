@@ -97,6 +97,16 @@ public final class MainActivity extends Activity {
             "is_empty", "not_empty", "gt", "gte", "lt", "lte",
             "exists", "not_exists", "is_true", "is_false"
     };
+    private static final String[] WHILE_OPERATOR_LABELS = {
+            "برابر است با", "برابر نیست با", "شامل می‌شود", "شامل نمی‌شود",
+            "شروع می‌شود با", "پایان می‌یابد با", "خالی است", "خالی نیست",
+            "بزرگ‌تر از", "بزرگ‌تر یا برابر", "کوچک‌تر از", "کوچک‌تر یا برابر",
+            "درست است", "نادرست است"
+    };
+    private static final String[] WHILE_OPERATOR_CODES = {
+            "eq", "ne", "contains", "not_contains", "starts_with", "ends_with",
+            "is_empty", "not_empty", "gt", "gte", "lt", "lte", "is_true", "is_false"
+    };
     private static final String[] BASIC_OPERATOR_LABELS = {"برابر باشد", "شامل این عبارت باشد"};
     private static final String[] BASIC_OPERATOR_CODES = {"eq", "contains"};
     private static final String[] RETENTION_LABELS = {
@@ -1584,7 +1594,7 @@ public final class MainActivity extends Activity {
     private void addWhile() {
         LinearLayout fields = formContainer();
         VariablePicker variable = addVariablePicker(fields, "متغیر شرط", "message_text");
-        Spinner operator = spinner(OPERATOR_LABELS);
+        Spinner operator = spinner(WHILE_OPERATOR_LABELS);
         fields.addView(text("عملگر", 11, colorMuted(), true));
         fields.addView(operator, spinnerParams());
         EditText value = addField(fields, "مقدار مقایسه", "");
@@ -1595,7 +1605,7 @@ public final class MainActivity extends Activity {
                 throw new IllegalArgumentException("حداکثر تکرار باید بین ۱ تا ۱۰۰ باشد.");
             JSONObject c = new JSONObject();
             c.put("variable", selectedVariable(variable));
-            c.put("operator", OPERATOR_CODES[Math.max(0, Math.min(operator.getSelectedItemPosition(), OPERATOR_CODES.length-1))]);
+            c.put("operator", WHILE_OPERATOR_CODES[Math.max(0, Math.min(operator.getSelectedItemPosition(), WHILE_OPERATOR_CODES.length-1))]);
             c.put("value", value.getText().toString());
             c.put("max_iterations", maximum);
             graph.addBranchAction("flow.while", c, new String[] {"body","done"});
