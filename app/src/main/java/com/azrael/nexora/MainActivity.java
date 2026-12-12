@@ -296,7 +296,7 @@ public final class MainActivity extends Activity {
         brand.setPadding(dp(5), dp(5), dp(5), dp(5));
         brand.setBackground(roundRect(colorButton(), colorBorder(), 14));
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        brandParams.setMargins(0, 0, dp(10), 0);
+        brandParams.setMarginEnd(dp(10));
         header.addView(brand, brandParams);
 
         LinearLayout titles = new LinearLayout(this);
@@ -614,7 +614,7 @@ public final class MainActivity extends Activity {
         iconTile.setBackground(roundRect(
                 darkMode ? 0x243AC8E7 : 0x1A157FA4, colorBorder(), 12));
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        iconParams.setMargins(0, 0, dp(11), 0);
+        iconParams.setMarginEnd(dp(11));
         item.addView(iconTile, iconParams);
 
         LinearLayout labels = new LinearLayout(this);
