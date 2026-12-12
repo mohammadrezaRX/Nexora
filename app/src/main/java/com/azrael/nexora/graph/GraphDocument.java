@@ -662,6 +662,15 @@ public final class GraphDocument {
         return reachable;
     }
 
+    public Set<String> unreachableNodeIds() {
+        Set<String> reachable = reachableNodeIds();
+        Set<String> unreachable = new HashSet<>();
+        for (Node node : nodes) {
+            if (!reachable.contains(node.id)) unreachable.add(node.id);
+        }
+        return unreachable;
+    }
+
     private List<Node> terminals() {
         List<Node> result = new ArrayList<>();
         if (insertionTargetId == null) return result;
