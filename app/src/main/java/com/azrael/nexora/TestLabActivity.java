@@ -2,6 +2,7 @@ package com.azrael.nexora;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -37,6 +38,7 @@ import java.util.concurrent.Executors;
 
 public final class TestLabActivity extends Activity {
     public static final String EXTRA_NXB_PATH = "nexora.testlab.nxb_path";
+    public static final String EXTRA_TRACE_NODE_ID = "nexora.testlab.trace_node_id";
 
     private static final String PREFS = "nexora_test_lab";
     private static final String PREF_HOST = "preview_host";
@@ -402,12 +404,20 @@ public final class TestLabActivity extends Activity {
                 String node = step.optString("node_id", "?");
                 String kind = step.optString("node_kind", "?");
                 String state = step.optString("status", "?");
+                LinearLayout traceRow = new LinearLayout(this);
+                traceRow.setGravity(Gravity.CENTER_VERTICAL);
+                traceRow.setPadding(dp(5), dp(3), dp(5), dp(3));
                 TextView line = makeText(
                         (i + 1) + ". " + node + "  ·  " + kind + "  ·  " + state,
                         10, MUTED, false);
-                line.setPadding(0, dp(3), 0, dp(3));
                 line.setTextDirection(View.TEXT_DIRECTION_LTR);
-                panel.addView(line);
+                traceRow.addView(line, new LinearLayout.LayoutParams(0, -2, 1f));
+                Button locate = makeButton("روی گراف", false);
+                locate.setTextSize(9);
+                locate.setMinHeight(dp(32));
+                locate.setOnClickListener(v -> returnToGraphNode(node));
+                traceRow.addView(locate, new LinearLayout.LayoutParams(-2, dp(32)));
+                panel.addView(traceRow);
             }
         }
         String errorCode = result.optString("error_code", "");
@@ -419,6 +429,14 @@ public final class TestLabActivity extends Activity {
         params.setMargins(dp(3), dp(5), dp(3), dp(8));
         transcript.addView(panel, params);
         scrollToBottom();
+    }
+
+    private void returnToGraphNode(String nodeId) {
+        if (nodeId == null || nodeId.trim().isEmpty()) return;
+        Intent result = new Intent();
+        result.putExtra(EXTRA_TRACE_NODE_ID, nodeId);
+        setResult(RESULT_OK, result);
+        finish();
     }
 
     private void renderVariableSnapshot(JSONObject snapshot) {
