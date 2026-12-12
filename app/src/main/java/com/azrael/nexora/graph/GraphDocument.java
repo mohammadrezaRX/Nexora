@@ -993,6 +993,20 @@ public final class GraphDocument {
         return new ArrayList<>();
     }
 
+    public void setInsertionBeforeNode(String nodeId) {
+        Node target = findNode(nodeId);
+        if (target == null) throw new IllegalArgumentException("بلوک مقصد پیدا نشد.");
+        if ("trigger.message".equals(target.kind))
+            throw new IllegalArgumentException("نمی‌توان قبل از بلوک شروع چیزی قرار داد.");
+        List<Edge> incoming = inboundTo(target.id);
+        if (incoming.size() != 1)
+            throw new IllegalArgumentException(incoming.isEmpty()
+                    ? "این بلوک ورودی ندارد؛ آن را به یک مسیر وصل کن."
+                    : "این بلوک چند ورودی دارد؛ برای درج دقیق، یکی از اتصال‌های ورودی را انتخاب کن.");
+        Edge edge = incoming.get(0);
+        setInsertionTarget(edge.from, edge.output);
+    }
+
     public Node findNode(String id) {
         for (Node node : nodes) if (node.id.equals(id)) return node;
         return null;
