@@ -255,6 +255,7 @@ public final class VariableRegistry {
                 Definition definition = registry.get(name);
                 if (definition == null || !scope.equals(definition.scope))
                     throw new IllegalStateException(node.id + ": محدودهٔ عملیات با محدودهٔ متغیر یکسان نیست.");
+                registry.validateNumericOperand(config.optString("value", ""), node.id);
             } else if ("file.send".equals(node.kind) || "file.inspect".equals(node.kind)
                     || "file.exists".equals(node.kind) || "file.delete".equals(node.kind)) {
                 registry.require(config.optString("file_variable"), "file_ref", node.id);
@@ -297,6 +298,25 @@ public final class VariableRegistry {
         if (!"any".equals(definition.valueType) && !expectedType.equals(definition.valueType))
             throw new IllegalStateException(nodeId + ": متغیر «" + name + "» از نوع " + definition.valueType
                     + " است، درحالی‌که " + expectedType + " لازم است.");
+    }
+
+    private void validateNumericOperand(String raw, String nodeId) {
+        String value = raw == null ? "" : raw.trim();
+        Matcher matcher = TEMPLATE.matcher(value);
+        if (matcher.matches()) {
+            Definition definition = definitions.get(matcher.group(1));
+            if (definition != null && !"number".equals(definition.valueType)
+                    && !"any".equals(definition.valueType))
+                throw new IllegalStateException(nodeId + ": مقدار ارجاع‌شده برای عملیات عددی نیست.");
+            return;
+        }
+        if (value.contains("{{") || value.contains("}}"))
+            throw new IllegalStateException(nodeId + ": مقدار عملیات باید عدد یا یک متغیر کامل باشد.");
+        try {
+            new BigDecimal(value);
+        } catch (RuntimeException error) {
+            throw new IllegalStateException(nodeId + ": مقدار عملیات باید عددی باشد.");
+        }
     }
 
     private void validateCondition(String name, String operator, String nodeId) {
