@@ -243,7 +243,7 @@ public final class MainActivity extends Activity {
         workArea.addView(buildZoomControls(), frameEndTop());
 
         status = new TextView(this);
-        status.setText("بلوک را برای جابه‌جایی بکش؛ روی خروجی شاخه بزن تا همان مسیر را انتخاب کنی؛ برای اتصال، خروجی را به ورودی مقصد بکش.");
+        status.setText("برای افزودن بعد از یک بلوک، آن را لمس کن؛ برای درج بین دو بلوک، اتصال را لمس کن؛ برای شاخه‌ها خروجی دلخواه را انتخاب کن. بلوک‌ها را هم می‌توانی بکشانی و به هم وصل کنی.");
         status.setTextColor(colorMuted());
         status.setTextSize(11);
         status.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
@@ -1075,7 +1075,7 @@ public final class MainActivity extends Activity {
     private void confirmDelete(GraphDocument.Node node) {
         new AlertDialog.Builder(this)
                 .setTitle("حذف بلوک")
-                .setMessage("این بلوک از گراف حذف شود؟ مسیرهای وابسته‌ای که دیگر به شروع ربات راه ندارند نیز پاک می‌شوند.")
+                .setMessage("این بلوک از گراف حذف شود؟ بلوک‌های جداشده در صفحه باقی می‌مانند تا بتوانی دوباره آن‌ها را وصل کنی.")
                 .setNegativeButton("بازگشت", null)
                 .setPositiveButton("حذف", (dialog, which) -> {
                     try {
