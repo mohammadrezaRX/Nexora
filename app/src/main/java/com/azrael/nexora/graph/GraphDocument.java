@@ -861,6 +861,10 @@ public final class GraphDocument {
             throw new IllegalArgumentException("خروجی انتخاب‌شده معتبر نیست.");
         if ("trigger.message".equals(target.kind))
             throw new IllegalArgumentException("اتصال به بلوک شروع مجاز نیست.");
+        if ("flow.end".equals(target.kind)
+                && ((("flow.repeat".equals(source.kind) || "flow.while".equals(source.kind))
+                && "body".equals(output)) || isInsideLoopBody(source.id)))
+            throw new IllegalArgumentException("بدنهٔ حلقه پایان ندارد؛ مسیر بدنه را به ورودی حلقه برگردان و پایان را در خروجی حلقه قرار بده.");
 
         Snapshot snapshot = new Snapshot(this);
         for (int i = edges.size() - 1; i >= 0; i--) {
