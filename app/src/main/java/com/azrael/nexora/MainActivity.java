@@ -997,6 +997,40 @@ public final class MainActivity extends Activity {
                         toast(error.getMessage());
                     }
                 });
+        addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
+                "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
+                colorAccent(), () -> {
+                    dialog.dismiss();
+                    try {
+                        GraphDocument.Node duplicate = graph.duplicateNode(node.id);
+                        changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
+                        if (canvas != null) canvas.focusNode(duplicate.id);
+                    } catch (Exception error) {
+                        toast(error.getMessage());
+                    }
+                });
+        // Connections can be disconnected without deleting either endpoint.
+        List<GraphDocument.Edge> relatedEdges = new ArrayList<>();
+        for (GraphDocument.Edge edge : graph.edges) {
+            if (edge.from.equals(node.id) || edge.to.equals(node.id)) relatedEdges.add(edge);
+        }
+        for (GraphDocument.Edge edge : relatedEdges) {
+            GraphDocument.Node from = graph.findNode(edge.from);
+            GraphDocument.Node to = graph.findNode(edge.to);
+            if (from == null || to == null) continue;
+            String connectionTitle = "قطع اتصال " + label(from.kind) + " ← " + label(to.kind);
+            addNodeMenuOption(rows, "⌁", connectionTitle,
+                    "فقط این اتصال حذف می‌شود و بلوک‌ها باقی می‌مانند.", 0xFFFFB86B,
+                    () -> {
+                        dialog.dismiss();
+                        try {
+                            graph.disconnectOutput(edge.from, edge.output);
+                            changed("اتصال انتخاب‌شده قطع شد.");
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    });
+        }
         if (!isEndNode) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
