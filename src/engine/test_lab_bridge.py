@@ -159,12 +159,9 @@ class PreviewBridgeServer:
         if parsed_host.version != 4:
             raise ValueError("The Test Lab bridge currently supports IPv4 bind addresses only.")
         is_loopback = parsed_host.is_loopback
-        is_lan_address = (
-            parsed_host.is_private or parsed_host.is_link_local
-            or parsed_host.is_unspecified
-        )
+        is_lan_address = parsed_host.is_private or parsed_host.is_link_local
         if not is_lan_address:
-            raise ValueError("Public IP binding is not permitted for the Test Lab bridge.")
+            raise ValueError("Only loopback or a specific private/link-local IPv4 address can be used.")
         if not is_loopback and not allow_lan:
             raise ValueError("Non-loopback binding requires explicit --allow-lan permission.")
 
