@@ -56,6 +56,16 @@ Updated: 2026-12-12
 - `ActiveBotRuntime` reads callback IDs from `NewMessage.new_message.aux_data.button_id` and forwards the value into the engine's built-in `button_id` variable.
 - Offline end-to-end callback-to-condition routing is verified in CI. A real Rubika button press and physical Android UI QA remain pending.
 
+### Test Lab Preview & local bridge (2026-12-12)
+- Preview uses the existing production `BotEngine.execute()`; no second graph interpreter exists.
+- Each preview has a unique bot/chat/sender identity, isolated in-memory scoped state and a recording sender. It does not use production SQLite state, bot tokens, Rubika HTTP, publish or activation operations.
+- The Preview sender preserves both keypad rows and stable button IDs. Simulated button clicks are submitted through the built-in `button_id` variable.
+- Added `src/engine/test_lab_bridge.py`: a Bearer-authenticated local HTTP API that accepts validated NXB snapshots and returns text/keypad output plus execution trace.
+- Added `scripts/run_test_lab.py`: starts the service with a temporary random token when `NEXORA_TESTLAB_TOKEN` is absent.
+- The bridge binds to loopback by default. LAN mode requires an explicit `--allow-lan` and a specific private/link-local IPv4 interface. Public IPs, IPv6 and `0.0.0.0` are rejected.
+- The Android APK source now includes a Persian Test Lab chat Activity, local connection settings, text input, interactive keypad buttons, reset and trace display. It submits a private NXB snapshot to the local bridge.
+- Android source integration is committed but has not yet been rebuilt into an APK or tested on a physical device.
+
 ### NEXORA package integration
 - Added NXB1 binary package decoder with strict header/schema/size checks and SHA-256 verification.
 - Package graphs are validated against the existing allow-listed engine registry and graph validator.
@@ -63,7 +73,7 @@ Updated: 2026-12-12
 - Import never changes the active graph. Each successful import is recorded with its filename, SHA-256 digest, package size, graph counts, target version and timestamps.
 - The management action "Publish and activate" validates and publishes only a version with recorded NXB provenance, then loads that exact version into the live runtime without restarting the central bot.
 - Legacy drafts are never auto-published as NXB. If runtime activation fails, the new publication is rolled back and the previous published version is restored.
-- Initial transport is explicit file export/import; no LAN bridge or public HTTP endpoint has been introduced.
+- Production NXB intake remains explicit file export/import. Test Lab Preview has a separate authenticated local/private-network bridge; no public endpoint or production runtime connection is exposed.
 
 ### User-facing presentation
 - Persian screen formatter with consistent titles, separators, success/warning/error messages and contextual emoji.
@@ -72,7 +82,7 @@ Updated: 2026-12-12
 
 ## Verification
 
-- Full automated suite: **142 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes the Button ID round-trip and NXB contract-v5 tests.
+- Full automated suite: **150 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes the Button ID end-to-end route, NXB contract-v5 validation, and local Test Lab bridge tests.
 - compileall -q src tests scripts: passed in GitHub Actions.
 - Tests cover connection/credential safety, management, graph builder flows, graph repository/versioning, conversation state isolation, engine branching/timeouts/cancellation, validation, polling and API error sanitization.
 - Live getMe has previously been verified for the central bot.
@@ -80,11 +90,13 @@ Updated: 2026-12-12
 - The central polling process was restarted with the latest code and its single process chain was verified.
 - The latest graph-builder changes are automated-test verified; manual visual acceptance in the Rubika chat remains outstanding.
 - Button ID callback-to-condition routing passes the offline ActiveBotRuntime integration test. A customer bot has not yet been activated and tested end-to-end with a real user-owned token.
+- Test Lab bridge and Python Preview are CI-verified. Android Test Lab source has not yet passed a new APK build, physical-device QA or a real local/LAN connection test.
 
 ## Known limitations / next work
 
 - Visual graph editing is provided by NEXORA; the central bot is management and file intake only.
 - No wait-for-reply/resume node, scheduled triggers, reusable subflows or template marketplace yet.
+- Test Lab file/image/audio simulation, a preview file store and clickable trace-to-node highlighting remain unimplemented.
 - Template button currently explains that the template library is not connected.
 - Token handoff is local Windows DPAPI only and not end-user self-service.
 - Inline Keypad requires the separate HTTPS Webhook receiver.
