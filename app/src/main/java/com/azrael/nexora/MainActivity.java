@@ -663,6 +663,8 @@ public final class MainActivity extends Activity {
             File[] files = projectDirectory().listFiles((directory, name) ->
                     name.toLowerCase(java.util.Locale.ROOT).endsWith(".nexproj"));
             if (files == null) files = new File[0];
+            java.util.Arrays.sort(files, (left, right) ->
+                    Long.compare(right.lastModified(), left.lastModified()));
             final File[] projects = files;
             String[] labels = new String[projects.length + 1];
             for (int i = 0; i < projects.length; i++) labels[i] = projects[i].getName();
@@ -710,10 +712,11 @@ public final class MainActivity extends Activity {
 
     private void showLocalProjectActions(File project) {
         showStyledChoiceDialog(project.getName(),
-                new String[] {"باز کردن پروژه", "تغییر نام", "حذف پروژه"},
+                new String[] {"باز کردن پروژه", "کپی پروژه", "تغییر نام", "حذف پروژه"},
                 which -> {
                     if (which == 0) loadLocalProject(project);
-                    else if (which == 1) renameLocalProject(project);
+                    else if (which == 1) copyLocalProject(project);
+                    else if (which == 2) renameLocalProject(project);
                     else new AlertDialog.Builder(this)
                             .setTitle("حذف پروژه")
                             .setMessage("پروژه «" + project.getName() + "» حذف شود؟")
@@ -727,6 +730,28 @@ public final class MainActivity extends Activity {
                                 showProjectManager();
                             }).show();
                 });
+    }
+
+    private void copyLocalProject(File project) {
+        String baseName = project.getName().replaceFirst("(?i)\\.nexproj$", "");
+        LinearLayout fields = formContainer();
+        EditText name = addField(fields, "نام نسخهٔ کپی", baseName + " - کپی");
+        showFormDialog("کپی پروژه", fields, () -> {
+            String safe = safeProjectName(name.getText().toString());
+            File target = new File(projectDirectory(), safe + ".nexproj");
+            if (target.exists())
+                throw new IllegalArgumentException("پروژه‌ای با این نام وجود دارد.");
+            try (InputStream input = new java.io.FileInputStream(project);
+                 OutputStream output = new FileOutputStream(target)) {
+                output.write(readLimited(input));
+                output.flush();
+            } catch (Exception error) {
+                target.delete();
+                throw new IllegalStateException("کپی پروژه انجام نشد: " + error.getMessage());
+            }
+            toast("یک کپی مستقل از پروژه ساخته شد.");
+            showProjectManager();
+        });
     }
 
     private void renameLocalProject(File project) {
@@ -753,6 +778,7 @@ public final class MainActivity extends Activity {
                     new String(readLimited(input), StandardCharsets.UTF_8));
             graph = GraphDocument.fromProjectJson(document);
             currentProjectName = project.getName().replaceFirst("(?i)\\.nexproj$", "");
+            project.setLastModified(System.currentTimeMillis());
             buildScreen();
             toast("پروژه باز شد.");
         } catch (Exception error) {
