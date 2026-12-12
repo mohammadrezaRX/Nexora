@@ -89,7 +89,7 @@ Updated: 2026-12-12
 
 ## Verification
 
-- Full automated suite: **154 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes Button ID routing, NXB contract-v6 compatibility, nested loops, numeric variable operations, scoped variable persistence and Test Lab variable snapshots.
+- Full automated suite: **155 tests passed, 0 failed** in GitHub Actions on 2026-12-12 (Python 3.12). This includes Button ID routing, NXB contract-v6 compatibility, nested loops, a While/Counter integration scenario, numeric variable operations, scoped variable persistence and Test Lab variable snapshots.
 - compileall -q src tests scripts: passed in GitHub Actions.
 - Tests cover connection/credential safety, management, graph builder flows, graph repository/versioning, conversation state isolation, engine branching/timeouts/cancellation, validation, polling and API error sanitization.
 - Live getMe has previously been verified for the central bot.
