@@ -462,14 +462,8 @@ public final class MainActivity extends Activity {
         addDrawerItem(items, "بررسی یک شرط", "مثلاً برابر بودن یا شامل شدن یک واژه.",
                 () -> addCondition());
         addDrawerSection(items, "اطلاعات و حافظه");
-        addDrawerItem(items, "ذخیره یک مقدار", "تعریف متغیر و مقداردهی اولیه یا مجدد آن.",
+        addDrawerItem(items, "متغیر", "مقداردهی، محاسبه، نگهداری موقت یا دائمی و حذف متغیر.",
                 () -> addVariable());
-        addDrawerItem(items, "عملیات متغیر", "افزایش، کاهش و محاسبه روی متغیر عددی.",
-                () -> addVariableOperation());
-        addDrawerItem(items, "نگهداری در حافظه", "اطلاعات را برای پیام‌های بعدی نگه می‌دارد.",
-                () -> addConversation());
-        addDrawerItem(items, "پاک کردن از حافظه", "یک مقدار ذخیره‌شده را پاک می‌کند.",
-                () -> addConversationDelete());
         // data.record در سطح سازندهٔ جدید ارائه نمی‌شود؛ سازگاری runtime قدیمی حفظ شده است.
         addDrawerSection(items, "فایل‌ها");
         addDrawerItem(items, "مدیریت فایل‌های پروژه", "افزودن، مشاهده و حذف فایل‌های همراه پروژه.",
@@ -576,7 +570,8 @@ public final class MainActivity extends Activity {
         if (title.contains("پیام")) return "ic_message";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "ic_support";
         if (title.contains("شرط")) return "ic_logic";
-        if (title.contains("حافظه") || title.contains("مقدار")) return "ic_storage";
+        if (title.contains("حافظه") || title.contains("مقدار") || title.contains("متغیر"))
+            return "ic_storage";
         if (title.contains("مکث")) return "ic_flow";
         return "";
     }
@@ -586,7 +581,8 @@ public final class MainActivity extends Activity {
         if (title.contains("پیام")) return "✉";
         if (title.contains("پشتیبان") || title.contains("درخواست")) return "◎";
         if (title.contains("شرط")) return "◇";
-        if (title.contains("حافظه") || title.contains("مقدار")) return "▤";
+        if (title.contains("حافظه") || title.contains("مقدار") || title.contains("متغیر"))
+            return "▤";
         if (title.contains("مکث")) return "Ⅱ";
         return "✦";
     }
@@ -1299,31 +1295,162 @@ public final class MainActivity extends Activity {
     }
     private void addVariable() {
         LinearLayout fields = formContainer();
-        EditText name = addField(fields, "نام متغیر؛ مثال: login", "");
-        EditText value = addField(fields, "مقدار اولیه یا مقدار جدید", "false");
-        Spinner type = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
-        fields.addView(text("نوع مقدار", 11, colorMuted(), true));
-        fields.addView(type, spinnerParams());
-        Spinner scope = spinner(new String[] {"فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"});
-        fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        Spinner operation = spinner(new String[] {
-                "تنظیم یا تغییر مقدار",
-                "فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن"
+
+        Spinner mode = spinner(new String[] {
+                "تعریف یا تنظیم مقدار",
+                "محاسبه روی متغیر عددی",
+                "ذخیره با زمان انقضا",
+                "حذف مقدار ذخیره‌شده"
         });
-        fields.addView(text("رفتار مقداردهی", 11, colorMuted(), true));
-        fields.addView(operation, spinnerParams());
-        addVariableInsertionRow(fields, value);
-        showFormDialog("تعریف یا مقداردهی متغیر", fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("name", name.getText().toString().trim());
-            config.put("value", value.getText().toString());
-            config.put("value_type", new String[] {"text", "number", "boolean"}[
-                    Math.max(0, Math.min(type.getSelectedItemPosition(), 2))]);
-            config.put("scope", new String[] {"temporary", "conversation", "user", "bot"}[
-                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 3))]);
-            config.put("only_if_unset", operation.getSelectedItemPosition() == 1);
-            addAction("data.set_variable", config, "متغیر اضافه شد.");
+        fields.addView(text("عملیات متغیر", 11, colorMuted(), true));
+        fields.addView(mode, spinnerParams());
+
+        EditText name = addField(fields, "نام متغیر؛ مثال: customer_name", "");
+        LinearLayout targetBox = new LinearLayout(this);
+        targetBox.setOrientation(LinearLayout.VERTICAL);
+        VariablePicker target = addVariablePicker(targetBox, "متغیر موجود", "");
+        fields.addView(targetBox);
+
+        EditText value = addField(fields, "مقدار یا عبارت", "0");
+        LinearLayout valueTools = new LinearLayout(this);
+        valueTools.setOrientation(LinearLayout.VERTICAL);
+        addVariableInsertionRow(valueTools, value);
+        fields.addView(valueTools);
+
+        LinearLayout typeBox = new LinearLayout(this);
+        typeBox.setOrientation(LinearLayout.VERTICAL);
+        Spinner valueType = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
+        typeBox.addView(text("نوع مقدار", 11, colorMuted(), true));
+        typeBox.addView(valueType, spinnerParams());
+        fields.addView(typeBox);
+
+        LinearLayout numericOperationBox = new LinearLayout(this);
+        numericOperationBox.setOrientation(LinearLayout.VERTICAL);
+        Spinner numericOperation = spinner(new String[] {
+                "تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق", "ضرب", "تقسیم"
+        });
+        numericOperationBox.addView(text("عملیات عددی", 11, colorMuted(), true));
+        numericOperationBox.addView(numericOperation, spinnerParams());
+        fields.addView(numericOperationBox);
+        String[] numericOperationCodes = {
+                "set", "increment", "decrement", "add", "subtract", "multiply", "divide"
+        };
+
+        LinearLayout scopeBox = new LinearLayout(this);
+        scopeBox.setOrientation(LinearLayout.VERTICAL);
+        Spinner scope = spinner(new String[] {
+                "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
+        });
+        String[] scopeCodes = {"temporary", "conversation", "user", "bot"};
+        scopeBox.addView(text("محدوده نگهداری", 11, colorMuted(), true));
+        scopeBox.addView(scope, spinnerParams());
+        fields.addView(scopeBox);
+
+        CheckBox onlyIfUnset = new CheckBox(this);
+        onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
+        onlyIfUnset.setTextColor(colorText());
+        fields.addView(onlyIfUnset);
+
+        LinearLayout retentionBox = new LinearLayout(this);
+        retentionBox.setOrientation(LinearLayout.VERTICAL);
+        Spinner retention = retentionSpinner(604800);
+        retentionBox.addView(text("مدت نگهداری در حافظهٔ گفتگو", 11, colorMuted(), true));
+        retentionBox.addView(retention, spinnerParams());
+        retentionBox.addView(text("«بدون انقضا» مقدار را تا زمان حذف دستی نگه می‌دارد.",
+                10, colorMuted(), false));
+        fields.addView(retentionBox);
+
+        LinearLayout deleteScopeBox = new LinearLayout(this);
+        deleteScopeBox.setOrientation(LinearLayout.VERTICAL);
+        Spinner deleteScope = spinner(new String[] {
+                "حافظه گفتگو", "حافظه کاربر", "حافظه کل ربات"
+        });
+        String[] deleteScopeCodes = {"conversation", "user", "bot"};
+        deleteScopeBox.addView(text("محدوده حذف", 11, colorMuted(), true));
+        deleteScopeBox.addView(deleteScope, spinnerParams());
+        fields.addView(deleteScopeBox);
+
+        Runnable refreshMode = () -> {
+            int selected = mode.getSelectedItemPosition();
+            boolean setting = selected == 0;
+            boolean numeric = selected == 1;
+            boolean remembered = selected == 2;
+            boolean deleting = selected == 3;
+
+            name.setVisibility(setting || remembered ? View.VISIBLE : View.GONE);
+            targetBox.setVisibility(numeric || deleting ? View.VISIBLE : View.GONE);
+            value.setVisibility(setting || numeric || remembered ? View.VISIBLE : View.GONE);
+            valueTools.setVisibility(setting || numeric || remembered ? View.VISIBLE : View.GONE);
+            typeBox.setVisibility(setting ? View.VISIBLE : View.GONE);
+            numericOperationBox.setVisibility(numeric ? View.VISIBLE : View.GONE);
+            scopeBox.setVisibility(setting || numeric ? View.VISIBLE : View.GONE);
+            onlyIfUnset.setVisibility(setting ? View.VISIBLE : View.GONE);
+            retentionBox.setVisibility(remembered ? View.VISIBLE : View.GONE);
+            deleteScopeBox.setVisibility(deleting ? View.VISIBLE : View.GONE);
+
+            if (setting) value.setHint("مقدار جدید");
+            else if (numeric) value.setHint("عدد یا ارجاع عددی مانند {{step}}");
+            else if (remembered) value.setHint("مقداری که در گفتگو نگهداری می‌شود");
+        };
+        mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view,
+                                                 int position, long id) {
+                refreshMode.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        refreshMode.run();
+
+        showFormDialog("متغیر", fields, () -> {
+            int selected = mode.getSelectedItemPosition();
+            if (selected == 0) {
+                JSONObject config = new JSONObject();
+                config.put("name", name.getText().toString().trim());
+                config.put("value", value.getText().toString());
+                config.put("value_type", new String[] {"text", "number", "boolean"}[
+                        Math.max(0, Math.min(valueType.getSelectedItemPosition(), 2))]);
+                config.put("scope", scopeCodes[Math.max(0,
+                        Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+                config.put("only_if_unset", onlyIfUnset.isChecked());
+                addAction("data.set_variable", config, "متغیر اضافه شد.");
+            } else if (selected == 1) {
+                String variable = selectedVariable(target);
+                if (variable == null || variable.trim().isEmpty())
+                    throw new IllegalArgumentException("ابتدا متغیر عددی مقصد را انتخاب کن.");
+                String selectedScope = variable.startsWith("user.") ? "user"
+                        : (variable.startsWith("bot.") ? "bot"
+                        : scopeCodes[Math.max(0,
+                            Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+                JSONObject config = new JSONObject();
+                config.put("name", variable);
+                config.put("operation", numericOperationCodes[Math.max(0,
+                        Math.min(numericOperation.getSelectedItemPosition(),
+                                numericOperationCodes.length - 1))]);
+                config.put("value", value.getText().toString().trim());
+                config.put("scope", selectedScope);
+                addAction("data.modify_variable", config, "عملیات متغیر اضافه شد.");
+            } else if (selected == 2) {
+                JSONObject config = new JSONObject();
+                config.put("key", name.getText().toString().trim());
+                config.put("value", value.getText().toString());
+                config.put("ttl_seconds", selectedRetentionSeconds(retention));
+                addAction("data.set_conversation", config, "مقدار در حافظهٔ گفتگو ذخیره شد.");
+            } else {
+                String variable = selectedVariable(target);
+                if (variable == null || variable.trim().isEmpty())
+                    throw new IllegalArgumentException("متغیر موردنظر برای حذف را انتخاب کن.");
+                String selectedScope = variable.startsWith("user.") ? "user"
+                        : (variable.startsWith("bot.") ? "bot"
+                        : deleteScopeCodes[Math.max(0,
+                            Math.min(deleteScope.getSelectedItemPosition(),
+                                    deleteScopeCodes.length - 1))]);
+                String key = variable.startsWith("user.") ? variable.substring(5)
+                        : (variable.startsWith("bot.") ? variable.substring(4) : variable);
+                JSONObject config = new JSONObject();
+                config.put("key", key);
+                config.put("scope", selectedScope);
+                addAction("data.delete_conversation", config, "متغیر از حافظه حذف شد.");
+            }
         });
     }
 
@@ -2196,7 +2323,7 @@ public final class MainActivity extends Activity {
             fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
             fields.addView(retention, spinnerParams());
             fields.addView(text("«بدون انقضا» فقط با بلوک پاک‌کردن حافظه حذف می‌شود.", 10, colorMuted(), false));
-            showFormDialog("ویرایش حافظه", fields, () -> {
+            showFormDialog("ویرایش متغیر", fields, () -> {
                 updateConfig(node, () -> {
                     node.config.put("key", key.getText().toString().trim());
                     node.config.put("value", value.getText().toString());
@@ -2206,7 +2333,7 @@ public final class MainActivity extends Activity {
         } else if ("data.delete_conversation".equals(node.kind)) {
             EditText key = addField(fields, "نام حافظه برای پاک کردن",
                     node.config.optString("key"));
-            showFormDialog("ویرایش پاک کردن حافظه", fields, () -> updateConfig(node, () -> {
+            showFormDialog("ویرایش متغیر", fields, () -> updateConfig(node, () -> {
                 node.config.put("key", key.getText().toString().trim());
             }));
         } else if ("data.record".equals(node.kind)) {
@@ -2303,7 +2430,7 @@ public final class MainActivity extends Activity {
                     node.config.optString("scope", "temporary"))));
             fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
-            showFormDialog("ویرایش عملیات متغیر", fields, () -> {
+            showFormDialog("ویرایش متغیر", fields, () -> {
                 String name = selectedVariable(target);
                 String selectedScope = name.startsWith("user.") ? "user"
                         : (name.startsWith("bot.") ? "bot"
@@ -3088,10 +3215,10 @@ public final class MainActivity extends Activity {
             case "file.list": return "فهرست فایل‌ها";
             case "logic.condition": return "بررسی شرط";
             case "message.send_text": return "ارسال پیام";
-            case "data.set_variable": return "ساخت متغیر";
-            case "data.modify_variable": return "عملیات متغیر";
-            case "data.set_conversation": return "نگهداری در حافظه";
-            case "data.delete_conversation": return "پاک کردن حافظه";
+            case "data.set_variable":
+            case "data.modify_variable":
+            case "data.set_conversation":
+            case "data.delete_conversation": return "متغیر";
             case "data.record": return "\u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";

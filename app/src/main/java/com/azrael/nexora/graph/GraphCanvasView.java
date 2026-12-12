@@ -698,10 +698,10 @@ public final class GraphCanvasView extends View {
             case "message.send_keypad": return "نمایش صفحه‌کلید روبیکا";
             case "message.remove_keypad": return "حذف صفحه‌کلید";
             case "logic.condition": return "بررسی شرط";
-            case "data.set_variable": return "ساخت متغیر";
-            case "data.modify_variable": return "عملیات متغیر";
-            case "data.set_conversation": return "ذخیره در حافظه";
-            case "data.delete_conversation": return "پاک کردن حافظه";
+            case "data.set_variable":
+            case "data.modify_variable":
+            case "data.set_conversation":
+            case "data.delete_conversation": return "متغیر";
             case "flow.delay": return "مکث";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
@@ -773,7 +773,8 @@ public final class GraphCanvasView extends View {
                 result = "\u0646\u062a\u06cc\u062c\u0647 \u0628\u0631\u0639\u06a9\u0633 \u0634\u062f\u0647 \u00b7 " + result;
             return result;
         }
-        if ("data.set_variable".equals(node.kind)) return node.config.optString("name");
+        if ("data.set_variable".equals(node.kind))
+            return node.config.optString("name") + " · مقداردهی";
         if ("data.modify_variable".equals(node.kind)) {
             String op = node.config.optString("operation");
             String label = "increment".equals(op) ? "افزایش" :
@@ -785,9 +786,9 @@ public final class GraphCanvasView extends View {
             return node.config.optString("name") + " · " + label + " " + node.config.optString("value");
         }
         if ("data.set_conversation".equals(node.kind))
-            return "ذخیره: " + node.config.optString("key");
+            return node.config.optString("key") + " · نگهداری در گفتگو";
         if ("data.delete_conversation".equals(node.kind))
-            return "پاک‌سازی: " + node.config.optString("key");
+            return node.config.optString("key") + " · حذف از " + node.config.optString("scope", "conversation");
         if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه";
         if ("input.capture".equals(node.kind))
             return node.config.optString("prompt", "دریافت ورودی کاربر");
