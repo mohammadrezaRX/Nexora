@@ -604,6 +604,67 @@ public final class GraphCanvasView extends View {
         } else if ("message.remove_keypad".equals(node.kind)) {
             canvas.drawRoundRect(new RectF(x + 4, y + 5, x + 26, y + 25), 4, 4, paint);
             canvas.drawLine(x + 9, y + 15, x + 21, y + 15, paint);
+        } else if ("flow.repeat".equals(node.kind)) {
+            RectF ring = new RectF(x + 5, y + 5, x + 25, y + 25);
+            canvas.drawArc(ring, 42, 285, false, paint);
+            path.moveTo(x + 21, y + 4); path.lineTo(x + 27, y + 7); path.lineTo(x + 21, y + 11);
+            canvas.drawPath(path, paint);
+        } else if ("flow.while".equals(node.kind)) {
+            path.moveTo(x + 15, y + 3); path.lineTo(x + 27, y + 15);
+            path.lineTo(x + 15, y + 27); path.lineTo(x + 3, y + 15); path.close();
+            canvas.drawPath(path, paint);
+            canvas.drawArc(new RectF(x + 9, y + 9, x + 21, y + 21), 205, 235, false, paint);
+        } else if ("flow.once".equals(node.kind) || "flow.delay".equals(node.kind)) {
+            canvas.drawCircle(x + 15, y + 15, 11, paint);
+            canvas.drawLine(x + 15, y + 15, x + 15, y + 8, paint);
+            canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
+            if ("flow.once".equals(node.kind)) {
+                canvas.drawLine(x + 21, y + 4, x + 26, y + 8, paint);
+                canvas.drawLine(x + 26, y + 8, x + 22, y + 13, paint);
+            }
+        } else if (node.kind.startsWith("file.")) {
+            path.moveTo(x + 3, y + 9); path.lineTo(x + 12, y + 9);
+            path.lineTo(x + 15, y + 12); path.lineTo(x + 27, y + 12);
+            path.lineTo(x + 25, y + 25); path.lineTo(x + 5, y + 25); path.close();
+            canvas.drawPath(path, paint);
+            if ("file.receive".equals(node.kind)) {
+                canvas.drawLine(x + 15, y + 3, x + 15, y + 18, paint);
+                path.reset(); path.moveTo(x + 10, y + 13); path.lineTo(x + 15, y + 18); path.lineTo(x + 20, y + 13);
+                canvas.drawPath(path, paint);
+            } else if ("file.send".equals(node.kind)) {
+                canvas.drawLine(x + 15, y + 20, x + 15, y + 5, paint);
+                path.reset(); path.moveTo(x + 10, y + 10); path.lineTo(x + 15, y + 5); path.lineTo(x + 20, y + 10);
+                canvas.drawPath(path, paint);
+            } else if ("file.delete".equals(node.kind)) {
+                canvas.drawLine(x + 10, y + 15, x + 20, y + 23, paint);
+                canvas.drawLine(x + 20, y + 15, x + 10, y + 23, paint);
+            } else if ("file.exists".equals(node.kind)) {
+                canvas.drawLine(x + 10, y + 18, x + 14, y + 22, paint);
+                canvas.drawLine(x + 14, y + 22, x + 22, y + 14, paint);
+            } else if ("file.inspect".equals(node.kind)) {
+                canvas.drawCircle(x + 16, y + 16, 5, paint);
+                canvas.drawLine(x + 20, y + 20, x + 26, y + 26, paint);
+            } else if ("file.list".equals(node.kind)) {
+                canvas.drawLine(x + 9, y + 15, x + 22, y + 15, paint);
+                canvas.drawLine(x + 9, y + 19, x + 22, y + 19, paint);
+            } else if ("file.project".equals(node.kind)) {
+                canvas.drawLine(x + 9, y + 16, x + 23, y + 16, paint);
+                canvas.drawLine(x + 9, y + 20, x + 19, y + 20, paint);
+            }
+        } else if ("data.record".equals(node.kind)) {
+            canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
+            canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
+            canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
+            canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
+            canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
+        } else if ("flow.end".equals(node.kind)) {
+            canvas.drawRoundRect(new RectF(x + 7, y + 7, x + 23, y + 23), 3, 3, paint);
+        } else if ("input.capture".equals(node.kind)) {
+            canvas.drawRoundRect(new RectF(x + 3, y + 4, x + 27, y + 22), 5, 5, paint);
+            path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
+            canvas.drawPath(path, paint);
+            canvas.drawLine(x + 9, y + 11, x + 21, y + 11, paint);
+            canvas.drawLine(x + 9, y + 16, x + 18, y + 16, paint);
         } else if ("message.send_text".equals(node.kind)) {
             canvas.drawRoundRect(new RectF(x + 3, y + 4, x + 27, y + 22), 5, 5, paint);
             path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
@@ -755,6 +816,7 @@ public final class GraphCanvasView extends View {
             case "data.modify_variable":
             case "data.set_conversation":
             case "data.delete_conversation": return "متغیر";
+            case "data.record": return "مدیریت رکورد";
             case "flow.delay": return "مکث";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
@@ -815,6 +877,7 @@ public final class GraphCanvasView extends View {
     }
 
     private String detailFor(GraphDocument.Node node) {
+        if ("trigger.message".equals(node.kind)) return "با دریافت پیام تازه فعال می‌شود.";
         if ("message.send_text".equals(node.kind)) return node.config.optString("text", "");
         if ("message.send_keypad".equals(node.kind)) {
             org.json.JSONArray rows = node.config.optJSONArray("rows");
@@ -828,18 +891,16 @@ public final class GraphCanvasView extends View {
         if ("message.remove_keypad".equals(node.kind)) return "جمع‌کردن صفحه‌کلید فعال";
         if ("logic.condition".equals(node.kind)) {
             String op = node.config.optString("operator");
-            String result = variableLabel(node.config.optString("variable")) + " "
-                    + operatorLabel(op);
-            if (!"is_empty".equals(op) && !"not_empty".equals(op))
+            String result = variableLabel(node.config.optString("variable")) + " " + operatorLabel(op);
+            if (!"is_empty".equals(op) && !"not_empty".equals(op)
+                    && !"is_true".equals(op) && !"is_false".equals(op))
                 result += " «" + node.config.optString("value") + "»";
-            if (node.config.optBoolean("editor_negate", false))
-                result = "\u0646\u062a\u06cc\u062c\u0647 \u0628\u0631\u0639\u06a9\u0633 \u0634\u062f\u0647 \u00b7 " + result;
+            if (node.config.optBoolean("editor_negate", false)) result = "نتیجه برعکس شده · " + result;
             return result;
         }
-        if ("data.set_variable".equals(node.kind)) {
+        if ("data.set_variable".equals(node.kind))
             return node.config.optString("name") + " · مقداردهی " + node.config.optString("value")
                     + " · " + variableScopeLabel(node.config.optString("scope", "temporary"));
-        }
         if ("data.modify_variable".equals(node.kind)) {
             String op = node.config.optString("operation");
             String label = "delete".equals(op) ? "حذف" :
@@ -857,9 +918,44 @@ public final class GraphCanvasView extends View {
             return node.config.optString("key") + " · نگهداری در گفتگو";
         if ("data.delete_conversation".equals(node.kind))
             return node.config.optString("key") + " · حذف از حافظه";
-        if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه";
+        if ("data.record".equals(node.kind))
+            return node.config.optString("operation") + " · " + node.config.optString("collection");
+        if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه مکث";
+        if ("flow.repeat".equals(node.kind))
+            return node.config.optInt("iterations", 1) + " بار · بدنه را به ورودی حلقه برگردان";
+        if ("flow.while".equals(node.kind))
+            return variableLabel(node.config.optString("variable")) + " "
+                    + operatorLabel(node.config.optString("operator")) + " · سقف "
+                    + node.config.optInt("max_iterations", 1) + " تکرار";
+        if ("flow.once".equals(node.kind)) {
+            int seconds = node.config.optInt("interval_seconds", 0);
+            String interval = seconds == 0 ? "فقط یک‌بار" : ("هر " + seconds + " ثانیه");
+            return variableScopeLabel(node.config.optString("scope", "user")) + " · " + interval;
+        }
         if ("input.capture".equals(node.kind))
             return node.config.optString("prompt", "دریافت ورودی کاربر");
+        if ("file.receive".equals(node.kind))
+            return node.config.optString("variable") + " · " + variableScopeLabel(node.config.optString("scope"))
+                    + " · حداکثر " + (node.config.optInt("max_bytes", 0) / 1048576f) + " مگابایت";
+        if ("file.project".equals(node.kind)) {
+            String filename = "فایل پروژه";
+            String assetId = node.config.optString("asset_id");
+            for (int i = 0; i < graph.projectFiles.length(); i++) {
+                org.json.JSONObject asset = graph.projectFiles.optJSONObject(i);
+                if (asset != null && assetId.equals(asset.optString("assetId"))) {
+                    filename = asset.optString("filename", filename);
+                    break;
+                }
+            }
+            return filename + " → " + node.config.optString("variable");
+        }
+        if ("file.send".equals(node.kind)) return "ارسال ارجاع " + node.config.optString("file_variable");
+        if ("file.inspect".equals(node.kind))
+            return node.config.optString("file_variable") + " → " + node.config.optString("result_variable");
+        if ("file.exists".equals(node.kind)) return "بررسی " + node.config.optString("file_variable");
+        if ("file.delete".equals(node.kind)) return "حذف " + node.config.optString("file_variable");
+        if ("file.list".equals(node.kind))
+            return variableScopeLabel(node.config.optString("scope")) + " → " + node.config.optString("result_variable");
         if ("support.ticket_create".equals(node.kind))
             return "عنوان: " + node.config.optString("subject", node.config.optString("subject_variable"))
                     + " · شرح: " + node.config.optString("description_variable");
@@ -875,7 +971,7 @@ public final class GraphCanvasView extends View {
                     : "گفتگو: " + chatId + " · اپراتور مجاز: " + senderId;
         }
         if ("flow.end".equals(node.kind)) return "این شاخه در اینجا تمام می‌شود.";
-        return "با دریافت پیام تازه فعال می‌شود.";
+        return "";
     }
 
     private GraphDocument.Node hitNode(float x, float y) {
