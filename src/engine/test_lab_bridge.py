@@ -183,6 +183,10 @@ class PreviewBridgeServer:
             server_version = "NEXORA-TestLab/1"
             sys_version = ""
 
+            def setup(self) -> None:
+                super().setup()
+                self.connection.settimeout(30.0)
+
             def log_message(self, _format: str, *_args) -> None:
                 # Do not log request content, bearer tokens or session messages.
                 return
@@ -407,7 +411,11 @@ class PreviewBridgeServer:
                     bridge.session_manager.close(session_id)
                 self._respond(200, {"session_id": session_id, "closed": True})
 
-        self._httpd = ThreadingHTTPServer((self.host, port), Handler)
+        try:
+            self._httpd = ThreadingHTTPServer((self.host, port), Handler)
+        except Exception:
+            self._async_loop.close()
+            raise
         self._httpd.daemon_threads = True
         self.host, self.port = self._httpd.server_address[:2]
 
