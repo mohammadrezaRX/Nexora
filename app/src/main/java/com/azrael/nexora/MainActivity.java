@@ -985,6 +985,18 @@ public final class MainActivity extends Activity {
                 .setView(rows)
                 .setNegativeButton("انصراف", null)
                 .create();
+        addNodeMenuOption(rows, "↧", "درج بلوک قبل از این",
+                "کتابخانه را باز می‌کند تا یک بلوک را دقیقاً قبل از این نقطه اضافه کنی.",
+                colorAccent(), () -> {
+                    dialog.dismiss();
+                    try {
+                        graph.setInsertionBeforeNode(node.id);
+                        status.setText("محل درج قبل از «" + label(node.kind) + "» انتخاب شد.");
+                        openDrawer();
+                    } catch (Exception error) {
+                        toast(error.getMessage());
+                    }
+                });
         if (!isEndNode) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
