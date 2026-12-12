@@ -1783,7 +1783,7 @@ public final class MainActivity extends Activity {
     private void addRepeat() {
         LinearLayout fields = formContainer();
         EditText count = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)", "3");
-        fields.addView(text("خروجی body بدنهٔ حلقه است و پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی همین حلقه وصل کن؛ خروجی done مسیر بعد از حلقه است.",
+        fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی «خروج» مسیر بعد از حلقه است.",
                 10, colorMuted(), false));
         showFormDialog("تکرار محدود", fields, () -> {
             int iterations = Integer.parseInt(count.getText().toString().trim());
@@ -1792,7 +1792,7 @@ public final class MainActivity extends Activity {
             JSONObject c = new JSONObject();
             c.put("iterations", iterations);
             graph.addBranchAction("flow.repeat", c, new String[] {"body","done"});
-            changed("حلقه Repeat اضافه شد؛ مسیر body را به بلوک Repeat برگردان تا تکرار شود.");
+            changed("حلقهٔ تکرار اضافه شد؛ مسیر بدنه را به ورودی حلقه برگردان تا تکرار شود.");
         });
     }
 
@@ -1804,9 +1804,9 @@ public final class MainActivity extends Activity {
         fields.addView(operator, spinnerParams());
         EditText value = addField(fields, "مقدار مقایسه", "");
         EditText limit = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
-        fields.addView(text("بدنه از خروجی body شروع می‌شود و پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی While وصل کن؛ خروجی done مسیر خروج از حلقه است.",
+        fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی «خروج» مسیر بعد از حلقه است.",
                 10, colorMuted(), false));
-        showFormDialog("حلقه While", fields, () -> {
+        showFormDialog("حلقهٔ شرطی", fields, () -> {
             int maximum = Integer.parseInt(limit.getText().toString().trim());
             if (maximum < 1 || maximum > 100)
                 throw new IllegalArgumentException("حداکثر تکرار باید بین ۱ تا ۱۰۰ باشد.");
@@ -1816,7 +1816,7 @@ public final class MainActivity extends Activity {
             c.put("value", value.getText().toString());
             c.put("max_iterations", maximum);
             graph.addBranchAction("flow.while", c, new String[] {"body","done"});
-            changed("حلقه While اضافه شد؛ مسیر body را پس از هر تکرار به خود حلقه متصل کن.");
+            changed("حلقهٔ شرطی اضافه شد؛ مسیر بدنه را پس از هر تکرار به ورودی حلقه وصل کن.");
         });
     }
 
@@ -2423,9 +2423,9 @@ public final class MainActivity extends Activity {
         } else if ("flow.repeat".equals(node.kind)) {
             EditText iterations = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
-            fields.addView(text("خروجی بدنه مسیر داخل حلقه است و پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی Repeat وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
+            fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
                     10, colorMuted(), false));
-            showFormDialog("ویرایش حلقه Repeat", fields, () -> {
+            showFormDialog("ویرایش حلقهٔ تکرار", fields, () -> {
                 int count = Integer.parseInt(iterations.getText().toString().trim());
                 if (count < 1 || count > 100)
                     throw new IllegalArgumentException("تعداد تکرار باید بین ۱ تا ۱۰۰ باشد.");
@@ -2454,7 +2454,7 @@ public final class MainActivity extends Activity {
                     String.valueOf(node.config.optInt("max_iterations", 20)));
             fields.addView(text("بدنه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی While وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
                     10, colorMuted(), false));
-            showFormDialog("ویرایش حلقه While", fields, () -> {
+            showFormDialog("ویرایش حلقهٔ شرطی", fields, () -> {
                 int limit = Integer.parseInt(maximum.getText().toString().trim());
                 if (limit < 1 || limit > 100)
                     throw new IllegalArgumentException("حداکثر تکرار باید بین ۱ تا ۱۰۰ باشد.");
