@@ -282,28 +282,35 @@ public final class MainActivity extends Activity {
         saveAutosave(initialSnapshot);
         updateHistoryButtons();
     }
-
     private View buildHeader() {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(6), dp(12), dp(4));
+        header.setPadding(dp(14), dp(7), dp(12), dp(7));
         header.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
 
         ImageView brand = new ImageView(this);
         int brandResource = getResources().getIdentifier("ic_launcher", "drawable", getPackageName());
         if (brandResource != 0) brand.setImageResource(brandResource);
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        brand.setPadding(dp(5), dp(5), dp(5), dp(5));
+        brand.setBackground(roundRect(colorButton(), colorBorder(), 14));
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(dp(42), dp(42));
         brandParams.setMargins(0, 0, dp(10), 0);
         header.addView(brand, brandParams);
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text("Nexora", 19, colorText(), true);
-        TextView subtitle = text("ویرایشگر دیداری ربات", 10, colorMuted(), false);
+        titles.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("Nexora", 18, colorText(), true);
+        TextView subtitle = text(
+                currentProjectName == null || currentProjectName.trim().isEmpty()
+                        ? "ویرایشگر گرافی" : currentProjectName,
+                10, colorMuted(), false);
         titles.addView(title);
-        titles.addView(subtitle);
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-2, -2);
+        subtitleParams.topMargin = dp(1);
+        titles.addView(subtitle, subtitleParams);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
 
         LinearLayout historyControls = new LinearLayout(this);
@@ -311,59 +318,59 @@ public final class MainActivity extends Activity {
         historyControls.setGravity(Gravity.CENTER);
         historyControls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         historyControls.setPadding(dp(3), dp(3), dp(3), dp(3));
-        historyControls.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        historyControls.setBackground(roundRect(colorButton(), colorBorder(), 13));
 
-        undoButton = compactButton("←");
-        undoButton.setTextSize(19);
+        undoButton = compactButton("↶");
+        undoButton.setTextSize(20);
         undoButton.setContentDescription("بازگردانی تغییر قبلی");
         undoButton.setOnClickListener(v -> undoGraph());
-        historyControls.addView(undoButton,
-                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        historyControls.addView(undoButton, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
-        redoButton = compactButton("→");
-        redoButton.setTextSize(19);
+        redoButton = compactButton("↷");
+        redoButton.setTextSize(20);
         redoButton.setContentDescription("اجرای دوباره تغییر");
         redoButton.setOnClickListener(v -> redoGraph());
-        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(36), dp(36));
         redoParams.leftMargin = dp(3);
         historyControls.addView(redoButton, redoParams);
 
         LinearLayout.LayoutParams historyParams = new LinearLayout.LayoutParams(-2, dp(44));
-        historyParams.setMargins(dp(5), 0, dp(5), 0);
+        historyParams.setMargins(dp(4), 0, dp(5), 0);
         header.addView(historyControls, historyParams);
 
-        Button settings = button("تنظیمات", false);
-        int settingsIcon = getResources().getIdentifier("ic_settings", "drawable", getPackageName());
-        if (settingsIcon != 0) {
-            android.graphics.drawable.Drawable drawable = getDrawable(settingsIcon);
-            if (drawable != null) {
-                drawable.setTint(colorAccent());
-                settings.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable, null, null, null);
-                settings.setCompoundDrawablePadding(dp(6));
-            }
-        }
-        settings.setOnClickListener(v -> showSettings());
-        header.addView(settings, new LinearLayout.LayoutParams(-2, dp(42)));
+        View settings = iconButton("ic_settings", "تنظیمات", () -> showSettings());
+        LinearLayout.LayoutParams settingsParams =
+                new LinearLayout.LayoutParams(dp(40), dp(40));
+        settingsParams.setMargins(dp(5), 0, 0, 0);
+        header.addView(settings, settingsParams);
         return header;
     }
-
     private View buildZoomControls() {
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(4), dp(4), dp(4), dp(4));
-        controls.setBackground(roundRect(colorSurface(), colorBorder(), 18));
-        controls.setElevation(dp(5));
+        controls.setGravity(Gravity.CENTER);
+        controls.setPadding(dp(5), dp(5), dp(5), dp(5));
+        controls.setBackground(roundRect(colorSurface(), colorBorder(), 17));
+        controls.setElevation(dp(7));
 
         View plus = iconButton("ic_zoom_in", "بزرگ‌نمایی", () -> canvas.zoomIn());
-        controls.addView(plus, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        controls.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(colorBorder());
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(24), dp(1));
+        dividerParams.setMargins(0, dp(3), 0, dp(3));
+        controls.addView(divider, dividerParams);
+
         View minus = iconButton("ic_zoom_out", "کوچک‌نمایی", () -> canvas.zoomOut());
-        controls.addView(minus, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        Button fit = compactButton("مرکز");
-        fit.setText("\u0647\u0645\u0647");
+        controls.addView(minus, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        Button fit = compactButton("همه");
         fit.setTextSize(10);
         fit.setOnClickListener(v -> canvas.fitToContent());
-        controls.addView(fit, new LinearLayout.LayoutParams(dp(42), dp(38)));
-
+        LinearLayout.LayoutParams fitParams = new LinearLayout.LayoutParams(dp(40), dp(34));
+        fitParams.topMargin = dp(3);
+        controls.addView(fit, fitParams);
         return controls;
     }
 
@@ -386,13 +393,12 @@ public final class MainActivity extends Activity {
         params.setMargins(0, dp(12), dp(10), 0);
         return params;
     }
-
     private View buildBottomBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER);
-        bar.setPadding(dp(6), dp(5), dp(6), dp(5));
-        bar.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
+        bar.setPadding(dp(7), dp(5), dp(7), dp(5));
+        bar.setBackground(gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
 
         addBottomAction(bar, "بلوک‌ها", () -> openDrawer());
         addBottomAction(bar, "ذخیره", () -> saveProject());
@@ -401,13 +407,16 @@ public final class MainActivity extends Activity {
         addBottomAction(bar, "خروجی", () -> exportPackage());
         return bar;
     }
-
     private void addBottomAction(LinearLayout bar, String title, Runnable action) {
+        boolean primary = "بلوک‌ها".equals(title);
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(4), dp(3), dp(4), dp(3));
-        item.setBackground(roundRect(colorSurface(), colorBorder(), 13));
+        item.setPadding(dp(3), dp(3), dp(3), dp(3));
+        int selectedFill = darkMode ? 0x263AC7E4 : 0x1A157FA4;
+        item.setBackground(roundRect(primary ? selectedFill : colorSurface(),
+                primary ? colorAccent() : colorBorder(), 13));
+
         ImageView icon = new ImageView(this);
         String drawableName = "ic_blocks";
         if ("ذخیره".equals(title)) drawableName = "ic_save";
@@ -416,40 +425,63 @@ public final class MainActivity extends Activity {
         else if ("خروجی".equals(title)) drawableName = "ic_export";
         int resource = getResources().getIdentifier(drawableName, "drawable", getPackageName());
         if (resource != 0) icon.setImageResource(resource);
-        icon.setColorFilter(colorAccent());
-        item.addView(icon, new LinearLayout.LayoutParams(dp(21), dp(21)));
-        TextView caption = text(title, 10, colorText(), true);
+        icon.setColorFilter(primary ? colorAccent() : colorMuted());
+        item.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+
+        TextView caption = text(title, 10, primary ? colorAccent() : colorText(), true);
         caption.setGravity(Gravity.CENTER);
         caption.setPadding(0, dp(2), 0, 0);
         item.addView(caption);
         item.setContentDescription(title);
         item.setOnClickListener(v -> action.run());
+        item.setOnTouchListener((view, event) -> {
+            int actionType = event.getActionMasked();
+            if (actionType == android.view.MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.82f).setDuration(75).start();
+            } else if (actionType == android.view.MotionEvent.ACTION_UP
+                    || actionType == android.view.MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130).start();
+            }
+            return false;
+        });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
         params.setMargins(dp(3), 0, dp(3), 0);
         bar.addView(item, params);
     }
-
     private LinearLayout buildDrawer() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(14), dp(14), dp(14), dp(10));
-        panel.setBackground(gradientRect(colorSurface(), colorCard(), 22, colorBorder()));
-        panel.setElevation(dp(18));
+        panel.setPadding(dp(16), dp(16), dp(16), dp(12));
+        panel.setBackground(gradientRect(colorSurface(), colorCard(), 24, colorBorder()));
+        panel.setElevation(dp(20));
 
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.setOrientation(LinearLayout.HORIZONTAL);
-        TextView title = text("افزودن بلوک", 18, colorText(), true);
-        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button close = button("بستن", false);
+
+        LinearLayout titleGroup = new LinearLayout(this);
+        titleGroup.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("کتابخانه بلوک‌ها", 18, colorText(), true);
+        TextView subtitle = text("بلوک مناسب را پیدا و به گراف اضافه کن", 10, colorMuted(), false);
+        titleGroup.addView(title);
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-2, -2);
+        subParams.topMargin = dp(2);
+        titleGroup.addView(subtitle, subParams);
+        heading.addView(titleGroup, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        Button close = compactButton("×");
+        close.setTextSize(22);
+        close.setTextColor(colorMuted());
         close.setOnClickListener(v -> closeDrawer());
-        heading.addView(close);
+        heading.addView(close, new LinearLayout.LayoutParams(dp(38), dp(38)));
         panel.addView(heading);
 
-        TextView hint = text("یک بخش را انتخاب کن تا به مسیر ربات اضافه شود.", 11,
-                colorMuted(), false);
-        hint.setPadding(0, dp(5), 0, dp(10));
-        panel.addView(hint);
+        View accentLine = new View(this);
+        accentLine.setBackgroundColor(colorAccent());
+        LinearLayout.LayoutParams accentParams = new LinearLayout.LayoutParams(dp(42), dp(2));
+        accentParams.topMargin = dp(12);
+        accentParams.bottomMargin = dp(12);
+        panel.addView(accentLine, accentParams);
 
         EditText search = new EditText(this);
         search.setSingleLine(true);
@@ -457,13 +489,24 @@ public final class MainActivity extends Activity {
         search.setHint("جست‌وجوی بلوک‌ها...");
         search.setTextColor(colorText());
         search.setHintTextColor(colorMuted());
-        search.setPadding(dp(13), dp(7), dp(13), dp(7));
-        search.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        search.setPadding(dp(14), dp(7), dp(14), dp(7));
+        search.setBackground(roundRect(colorButton(), colorBorder(), 14));
+        search.setCompoundDrawablePadding(dp(8));
+        int searchIcon = getResources().getIdentifier("ic_blocks", "drawable", getPackageName());
+        if (searchIcon != 0) {
+            android.graphics.drawable.Drawable drawable = getDrawable(searchIcon);
+            if (drawable != null) {
+                drawable.setTint(colorMuted());
+                search.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable, null, null, null);
+            }
+        }
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(46));
         searchParams.bottomMargin = dp(10);
         panel.addView(search, searchParams);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
         addDrawerSection(items, "پیام و پاسخ");
@@ -475,14 +518,12 @@ public final class MainActivity extends Activity {
                 () -> addAction("message.remove_keypad", new JSONObject(), "بلوک حذف صفحه‌کلید اضافه شد."));
         addDrawerItem(items, "دریافت پاسخ کاربر", "سؤال می‌پرسد، منتظر پاسخ می‌ماند و مقدار را در متغیر ذخیره می‌کند.",
                 () -> addInputCapture());
-        // بلوک‌های اختصاصی Support فقط برای بازکردن پروژه‌های قدیمی نگه داشته شده‌اند.
         addDrawerSection(items, "تصمیم‌گیری");
         addDrawerItem(items, "بررسی یک شرط", "مثلاً برابر بودن یا شامل شدن یک واژه.",
                 () -> addCondition());
         addDrawerSection(items, "اطلاعات و حافظه");
         addDrawerItem(items, "متغیر", "تعریف، محاسبه، نگهداری یا حذف یک مقدار در یک ابزار واحد.",
                 () -> addUnifiedVariable());
-        // data.record در سطح سازندهٔ جدید ارائه نمی‌شود؛ سازگاری runtime قدیمی حفظ شده است.
         addDrawerSection(items, "فایل‌ها");
         addDrawerItem(items, "مدیریت فایل‌های پروژه", "افزودن، مشاهده و حذف فایل‌های همراه پروژه.",
                 () -> manageProjectFiles());
@@ -511,6 +552,7 @@ public final class MainActivity extends Activity {
                 () -> addDelay());
 
         scroll.addView(items);
+        scroll.setVerticalScrollBarEnabled(false);
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -528,20 +570,27 @@ public final class MainActivity extends Activity {
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         return panel;
     }
-
     private void addDrawerSection(LinearLayout parent, String title) {
-        TextView section = text(title, 12, colorAccent(), true);
-        section.setPadding(dp(4), dp(13), dp(4), dp(5));
-        parent.addView(section);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(2), dp(13), dp(2), dp(7));
+        TextView section = text(title, 11, colorAccent(), true);
+        row.addView(section, new LinearLayout.LayoutParams(-2, -2));
+        View line = new View(this);
+        line.setBackgroundColor(darkMode ? 0xFF21384B : 0xFFDCE6EF);
+        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(0, dp(1), 1f);
+        lineParams.setMargins(dp(10), 0, dp(2), 0);
+        row.addView(line, lineParams);
+        parent.addView(row);
     }
-
     private void addDrawerItem(LinearLayout parent, String title, String detail, Runnable action) {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(11), dp(10), dp(11), dp(10));
-        item.setBackground(gradientRect(colorCard(), colorSurface(), 15, colorBorder()));
-        item.setElevation(dp(2));
+        item.setPadding(dp(10), dp(10), dp(10), dp(10));
+        item.setBackground(gradientRect(colorCard(), colorSurface(), 16, colorBorder()));
+        item.setElevation(dp(1));
         item.setClickable(true);
         item.setFocusable(true);
         item.setTag((title + " " + detail).toLowerCase(java.util.Locale.ROOT));
@@ -552,7 +601,7 @@ public final class MainActivity extends Activity {
             ImageView vector = new ImageView(this);
             vector.setImageResource(iconResource);
             vector.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            vector.setPadding(dp(8), dp(8), dp(8), dp(8));
+            vector.setPadding(dp(9), dp(9), dp(9), dp(9));
             vector.setColorFilter(colorAccent());
             iconTile = vector;
         } else {
@@ -560,26 +609,33 @@ public final class MainActivity extends Activity {
             glyph.setGravity(Gravity.CENTER);
             iconTile = glyph;
         }
-        iconTile.setBackground(roundRect(colorSurface(), colorBorder(), 11));
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(38), dp(38));
-        iconParams.setMargins(0, 0, dp(10), 0);
+        iconTile.setBackground(roundRect(
+                darkMode ? 0x243AC8E7 : 0x1A157FA4, colorBorder(), 12));
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        iconParams.setMargins(0, 0, dp(11), 0);
         item.addView(iconTile, iconParams);
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        TextView name = text(title, 13, colorText(), true);
+        TextView name = text(title, 12, colorText(), true);
         TextView description = text(detail, 10, colorMuted(), false);
+        description.setMaxLines(2);
+        description.setEllipsize(android.text.TextUtils.TruncateAt.END);
         description.setPadding(0, dp(3), 0, 0);
         labels.addView(name);
         labels.addView(description);
         item.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView add = text("＋", 18, colorAccent(), true);
+        add.setGravity(Gravity.CENTER);
+        item.addView(add, new LinearLayout.LayoutParams(dp(26), dp(32)));
 
         item.setOnClickListener(v -> {
             closeDrawer();
             action.run();
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(8);
+        params.bottomMargin = dp(7);
         parent.addView(item, params);
     }
 
@@ -3154,7 +3210,6 @@ public final class MainActivity extends Activity {
         view.setLetterSpacing(0.012f);
         return view;
     }
-
     private Button button(String value, boolean primary) {
         Button button = new Button(this);
         button.setText(value);
@@ -3162,15 +3217,16 @@ public final class MainActivity extends Activity {
         button.setTypeface(techTypeface(Typeface.BOLD));
         button.setAllCaps(false);
         button.setMinHeight(dp(42));
-        button.setPadding(dp(12), dp(5), dp(12), dp(5));
-        button.setLetterSpacing(0.01f);
-        button.setTextColor(primary ? 0xFF07131F : colorText());
+        button.setPadding(dp(13), dp(5), dp(13), dp(5));
+        button.setLetterSpacing(0.005f);
+        button.setTextColor(primary ? 0xFF06131D : colorText());
         GradientDrawable surface = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                primary ? new int[] {0xFF83F3FF, 0xFF44C8ED}
-                        : new int[] {colorCard(), colorSurface()});
-        surface.setCornerRadius(dp(14));
-        surface.setStroke(dp(primary ? 1.4f : 1f), primary ? 0xFF8BF0FF : colorBorder());
+                primary ? new int[] {0xFF83EAF8, 0xFF43BEDF}
+                        : new int[] {colorButton(), colorSurface()});
+        surface.setCornerRadius(dp(13));
+        surface.setStroke(dp(primary ? 1.4f : 1f),
+                primary ? 0xFF91F0FC : colorBorder());
         button.setBackground(surface);
         button.setElevation(dp(primary ? 2 : 0));
         button.setStateListAnimator(null);
@@ -3218,15 +3274,14 @@ public final class MainActivity extends Activity {
         int b = Math.min(255, Math.round((color & 255) * factor));
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
-
-    private int colorBackground() { return darkMode ? 0xFF070B13 : 0xFFF4F8FC; }
-    private int colorSurface() { return darkMode ? 0xFF0B1220 : 0xFFFFFFFF; }
-    private int colorCard() { return darkMode ? 0xFF101B2B : 0xFFF8FBFF; }
-    private int colorButton() { return darkMode ? 0xFF13243A : 0xFFEAF2FA; }
-    private int colorBorder() { return darkMode ? 0xFF25465D : 0xFFD4E1EC; }
-    private int colorText() { return darkMode ? 0xFFEAF8FF : 0xFF17283B; }
-    private int colorMuted() { return darkMode ? 0xFF8DA8BA : 0xFF657D91; }
-    private int colorAccent() { return darkMode ? 0xFF63E7FF : 0xFF157FA4; }
+    private int colorBackground() { return darkMode ? 0xFF080D17 : 0xFFF2F6FB; }
+    private int colorSurface() { return darkMode ? 0xFF0D1726 : 0xFFFFFFFF; }
+    private int colorCard() { return darkMode ? 0xFF121F30 : 0xFFF9FBFE; }
+    private int colorButton() { return darkMode ? 0xFF17283C : 0xFFEAF2FA; }
+    private int colorBorder() { return darkMode ? 0xFF263F56 : 0xFFD7E2ED; }
+    private int colorText() { return darkMode ? 0xFFEEF7FF : 0xFF17283B; }
+    private int colorMuted() { return darkMode ? 0xFF91A9BD : 0xFF657D91; }
+    private int colorAccent() { return darkMode ? 0xFF6ADCF2 : 0xFF167FA5; }
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);

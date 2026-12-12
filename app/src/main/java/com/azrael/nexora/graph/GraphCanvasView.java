@@ -115,10 +115,9 @@ public final class GraphCanvasView extends View {
     private float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
     }
-
     public void setDarkMode(boolean value) {
         darkMode = value;
-        setBackgroundColor(darkMode ? 0xFF121722 : 0xFFF3F5FA);
+        setBackgroundColor(darkMode ? 0xFF080D17 : 0xFFF2F6FB);
         invalidate();
     }
 
@@ -281,55 +280,55 @@ public final class GraphCanvasView extends View {
         drawConnectionPreview(screen);
         screen.restore();
     }
-
-    private int backgroundGrid() { return darkMode ? 0xFF142638 : 0xFFDCE8F2; }
-
+    private int backgroundGrid() { return darkMode ? 0xFF142234 : 0xFFE7EEF6; }
     private void drawGrid(Canvas canvas) {
         float visibleLeft = -panX / (density * zoom);
         float visibleTop = -panY / (density * zoom);
         float visibleRight = visibleLeft + getWidth() / (density * zoom);
         float visibleBottom = visibleTop + getHeight() / (density * zoom);
+
+        // A restrained radial wash gives the canvas depth without competing with nodes.
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new android.graphics.RadialGradient(
+                (visibleLeft + visibleRight) * 0.52f,
+                (visibleTop + visibleBottom) * 0.34f,
+                Math.max(visibleRight - visibleLeft, visibleBottom - visibleTop) * 0.78f,
+                darkMode ? new int[] {0x1D295179, 0x00080D17}
+                        : new int[] {0x167A9AC5, 0x00F2F6FB},
+                null, android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
+        paint.setShader(null);
+
         float startX = (float) Math.floor(visibleLeft / GRID) * GRID;
         float startY = (float) Math.floor(visibleTop / GRID) * GRID;
         paint.setStyle(Paint.Style.STROKE);
         for (float x = startX; x <= visibleRight + GRID; x += GRID) {
             boolean major = Math.round(x / GRID) % 5 == 0;
-            paint.setColor(major ? (darkMode ? 0xFF1F3B50 : 0xFFC7D8E6) : backgroundGrid());
-            paint.setStrokeWidth(major ? 1.15f : 0.65f);
+            paint.setColor(major ? (darkMode ? 0xFF20384D : 0xFFD5E0EC) : backgroundGrid());
+            paint.setStrokeWidth(major ? 0.95f : 0.55f);
             canvas.drawLine(x, visibleTop, x, visibleBottom, paint);
         }
         for (float y = startY; y <= visibleBottom + GRID; y += GRID) {
             boolean major = Math.round(y / GRID) % 5 == 0;
-            paint.setColor(major ? (darkMode ? 0xFF1F3B50 : 0xFFC7D8E6) : backgroundGrid());
-            paint.setStrokeWidth(major ? 1.15f : 0.65f);
+            paint.setColor(major ? (darkMode ? 0xFF20384D : 0xFFD5E0EC) : backgroundGrid());
+            paint.setStrokeWidth(major ? 0.95f : 0.55f);
             canvas.drawLine(visibleLeft, y, visibleRight, y, paint);
         }
+
         paint.setStyle(Paint.Style.FILL);
-        // Fine-grain node-editor texture: a quiet dotted lattice layered over the grid.
-        int dotColor = darkMode ? 0x6641A0BE : 0x55718EA5;
-        paint.setColor(dotColor);
+        paint.setColor(darkMode ? 0x664A819B : 0x557A93AA);
         float dotStep = GRID * 5f;
         for (float x = startX; x <= visibleRight + dotStep; x += dotStep) {
             for (float y = startY; y <= visibleBottom + dotStep; y += dotStep) {
-                canvas.drawCircle(x, y, 0.9f, paint);
+                canvas.drawCircle(x, y, 0.8f, paint);
             }
         }
-        // Soft center wash gives the workspace depth before the tiled grain overlay.
-        paint.setShader(new android.graphics.RadialGradient(
-                (visibleLeft + visibleRight) * 0.5f,
-                (visibleTop + visibleBottom) * 0.42f,
-                Math.max(visibleRight - visibleLeft, visibleBottom - visibleTop) * 0.72f,
-                darkMode ? new int[] {0x182E4D78, 0x00000000}
-                        : new int[] {0x1C7898D8, 0x00000000},
-                null, android.graphics.Shader.TileMode.CLAMP));
-        canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
-        paint.setShader(null);
         if (textureTile != null && !textureTile.isRecycled()) {
             paint.setShader(new BitmapShader(textureTile,
                     android.graphics.Shader.TileMode.REPEAT,
                     android.graphics.Shader.TileMode.REPEAT));
             paint.setColor(Color.WHITE);
-            paint.setAlpha(darkMode ? 32 : 48);
+            paint.setAlpha(darkMode ? 14 : 18);
             canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
             paint.setAlpha(255);
             paint.setShader(null);
@@ -395,7 +394,6 @@ public final class GraphCanvasView extends View {
             default: return "ادامه";
         }
     }
-
     private void drawEdges(Canvas canvas, RectF viewport) {
         for (GraphDocument.Edge edge : graph.edges) {
             GraphDocument.Node from = graph.findNode(edge.from);
@@ -404,6 +402,7 @@ public final class GraphCanvasView extends View {
             RectF fromBounds = new RectF(from.x, from.y, from.x + NODE_W, from.y + NODE_H);
             RectF toBounds = new RectF(to.x, to.y, to.x + NODE_W, to.y + NODE_H);
             if (!RectF.intersects(viewport, fromBounds) && !RectF.intersects(viewport, toBounds)) continue;
+
             float sx = outputX(from, edge.output);
             float sy = from.y + NODE_H;
             float tx = to.x + NODE_W / 2f;
@@ -412,6 +411,7 @@ public final class GraphCanvasView extends View {
             Path path = new Path();
             path.moveTo(sx, sy);
             path.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
+
             boolean inverted = "logic.condition".equals(from.kind)
                     && from.config.optBoolean("editor_negate", false);
             boolean positive = ("true".equals(edge.output) || "captured".equals(edge.output)
@@ -421,8 +421,9 @@ public final class GraphCanvasView extends View {
                     || "not_found".equals(edge.output) || "unconfigured".equals(edge.output));
             if ("true".equals(edge.output) || "false".equals(edge.output))
                 positive = ("true".equals(edge.output) != inverted);
-            int edgeColor = positive ? 0xFF48E7D2
-                    : (negative ? 0xFFFF7FAD : (darkMode ? 0xFF63CFFF : 0xFF4F86A5));
+            int edgeColor = positive ? 0xFF48DCCB
+                    : (negative ? 0xFFFF8AAE : (darkMode ? 0xFF67C8EB : 0xFF5888A8));
+
             boolean selectedEdge = edge.from.equals(selectedEdgeFrom)
                     && edge.output.equals(selectedEdgeOutput)
                     && edge.to.equals(selectedEdgeTo);
@@ -430,92 +431,107 @@ public final class GraphCanvasView extends View {
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             if (selectedEdge) {
-                paint.setColor(darkMode ? 0xCC63E7FF : 0xBB167FA8);
-                paint.setStrokeWidth(15f);
+                paint.setColor(darkMode ? 0x496ADCF2 : 0x33167FA8);
+                paint.setStrokeWidth(17f);
                 canvas.drawPath(path, paint);
             }
-            paint.setColor((edgeColor & 0x00FFFFFF) | (darkMode ? 0x33000000 : 0x22000000));
-            paint.setStrokeWidth(8.5f);
+            paint.setColor((edgeColor & 0x00FFFFFF) | (darkMode ? 0x25000000 : 0x1D000000));
+            paint.setStrokeWidth(8f);
             canvas.drawPath(path, paint);
             paint.setColor(edgeColor);
-            paint.setStrokeWidth(2.35f);
+            paint.setStrokeWidth(selectedEdge ? 2.8f : 2.1f);
             canvas.drawPath(path, paint);
-            paint.setPathEffect(new DashPathEffect(new float[] {3.5f, 10f}, edgePhase));
-            paint.setColor(darkMode ? 0xDDEBFDFF : 0xEFFFFFFF);
-            paint.setStrokeWidth(1.15f);
+            paint.setPathEffect(new DashPathEffect(new float[] {3f, 12f}, edgePhase));
+            paint.setColor(darkMode ? 0xBFE7F6FF : 0xBFFFFFFF);
+            paint.setStrokeWidth(0.9f);
             canvas.drawPath(path, paint);
             paint.setPathEffect(null);
             paint.setStyle(Paint.Style.FILL);
-            paint.setTextSize(10f);
+
+            paint.setTextSize(9.5f);
             paint.setFakeBoldText(true);
-            paint.setColor(darkMode ? 0xFFE7ECF5 : 0xFF394860);
             String label = outputLabel(edge.output);
             float labelWidth = paint.measureText(label);
-            canvas.drawText(label, sx - labelWidth / 2f, sy + 25f, paint);
+            float chipWidth = labelWidth + 16f;
+            RectF chip = new RectF(sx - chipWidth / 2f, sy + 15f,
+                    sx + chipWidth / 2f, sy + 34f);
+            paint.setColor(darkMode ? 0xEE0D1928 : 0xEEF7FAFD);
+            canvas.drawRoundRect(chip, 8f, 8f, paint);
+            paint.setColor(edgeColor);
+            canvas.drawText(label, sx - labelWidth / 2f, sy + 28f, paint);
             paint.setFakeBoldText(false);
         }
     }
-
     private void drawNode(Canvas canvas, GraphDocument.Node node) {
         int accent = colorFor(node.kind);
-        int fill = darkMode ? 0xFF111B29 : 0xFFF9FBFF;
-        int textColor = darkMode ? 0xFFF0F6FF : 0xFF18263B;
+        int fill = darkMode ? 0xFF122033 : 0xFFFBFCFF;
+        int textColor = darkMode ? 0xFFF0F7FF : 0xFF18283C;
         RectF rect = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
-        paint.setColor(darkMode ? 0x66000000 : 0x260C1B32);
+
+        paint.setColor(darkMode ? 0x70000000 : 0x1C10243B);
         canvas.drawRoundRect(new RectF(rect.left, rect.top + 7, rect.right, rect.bottom + 7),
-                20, 20, paint);
+                18, 18, paint);
+
         paint.setShader(new android.graphics.LinearGradient(
                 rect.left, rect.top, rect.right, rect.bottom,
-                fill, shade(fill, 0.78f), android.graphics.Shader.TileMode.CLAMP));
-        canvas.drawRoundRect(rect, 20, 20, paint);
+                fill, shade(fill, darkMode ? 0.84f : 0.97f),
+                android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rect, 18, 18, paint);
         paint.setShader(null);
-        // Inner glass highlight and subtle top rim create a layered material finish.
-        paint.setColor(darkMode ? 0x22FFFFFF : 0x30FFFFFF);
+
+        paint.setColor(darkMode ? 0x19FFFFFF : 0x28FFFFFF);
         canvas.drawRoundRect(new RectF(rect.left + 2, rect.top + 2,
-                rect.right - 2, rect.top + 30), 18, 18, paint);
+                rect.right - 2, rect.top + 27), 16, 16, paint);
+
         paint.setColor(accent);
-        canvas.drawRoundRect(new RectF(rect.right - 3, rect.top + 12,
-                rect.right - 1, rect.bottom - 12), 1, 1, paint);
+        canvas.drawRoundRect(new RectF(rect.right - 3, rect.top + 13,
+                rect.right - 1, rect.bottom - 13), 1.2f, 1.2f, paint);
+
         boolean unreachable = unreachableNodeIds.contains(node.id);
         paint.setStyle(Paint.Style.STROKE);
         if (node == selected) {
-            paint.setColor((0x0063E7FF) | ((int) (0x20 + selectionPulse * 0x28) << 24));
-            paint.setStrokeWidth(9f + selectionPulse * 3f);
-            canvas.drawRoundRect(rect, 20, 20, paint);
-            paint.setColor(0xFF9AF4FF);
-            paint.setStrokeWidth(2.2f + selectionPulse * 1.1f);
+            paint.setColor((0x006ADCF2) | ((int) (0x1C + selectionPulse * 0x28) << 24));
+            paint.setStrokeWidth(8f + selectionPulse * 2.5f);
+            canvas.drawRoundRect(rect, 18, 18, paint);
+            paint.setColor(0xFF9CEFFF);
+            paint.setStrokeWidth(2f + selectionPulse * 0.8f);
         } else {
-            paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFCBD8EA));
-            paint.setStrokeWidth(unreachable ? 2.2f : 1.15f);
+            paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
+            paint.setStrokeWidth(unreachable ? 2.1f : 1.0f);
             if (unreachable) paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
         }
-        canvas.drawRoundRect(rect, 20, 20, paint);
+        canvas.drawRoundRect(rect, 18, 18, paint);
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
-        // Dedicated line-art icon zone: no glyphs mixed into the node title.
-        paint.setColor(darkMode ? 0x2239DDF5 : 0x142563EB);
-        canvas.drawRoundRect(new RectF(rect.left + 12, rect.top + 12,
-                rect.left + 42, rect.top + 42), 9, 9, paint);
-        drawNodeIcon(canvas, node, rect.left + 12, rect.top + 12, accent);
+
+        paint.setColor(darkMode ? 0x263CDAF0 : 0x172563EB);
+        canvas.drawRoundRect(new RectF(rect.left + 13, rect.top + 12,
+                rect.left + 43, rect.top + 42), 10, 10, paint);
+        drawNodeIcon(canvas, node, rect.left + 13, rect.top + 12, accent);
 
         paint.setColor(textColor);
         paint.setTextSize(15f);
         paint.setFakeBoldText(true);
-        drawFarsiText(canvas, titleFor(node.kind), node.x + 50, node.y + 14, NODE_W - 66, 15f, textColor, true, 1);
+        drawFarsiText(canvas, titleFor(node.kind), node.x + 52, node.y + 14,
+                NODE_W - 68, 15f, textColor, true, 1);
         paint.setFakeBoldText(false);
         paint.setTextSize(11.5f);
         String detail = detailFor(node);
-        drawFarsiText(canvas, detail, node.x + 17, node.y + 40, NODE_W - 34, 11.5f, textColor, false, 2);
-        paint.setTextSize(9.5f);
-        int hintColor = darkMode ? 0xFF9EADC2 : 0xFF6C7B91;
-        paint.setColor(hintColor);
-        drawFarsiText(canvas, unreachable ? "جدا از مسیر شروع · در خروجی نیست" :
-                (node == selected ? "\u0627\u0646\u062a\u062e\u0627\u0628 \u0634\u062f\u0647" : "\u0628\u0631\u0627\u06cc \u062a\u0646\u0638\u06cc\u0645\u060c \u062f\u0648\u0628\u0627\u0631 \u0644\u0645\u0633 \u06a9\u0646"),
-                node.x + 17, node.y + 87, NODE_W - 34, 9.5f,
-                unreachable ? 0xFFFFB36D : hintColor, unreachable, 1);
+        drawFarsiText(canvas, detail, node.x + 17, node.y + 40,
+                NODE_W - 34, 11.5f, textColor, false, 2);
 
-        if (!"trigger.message".equals(node.kind)) drawPort(canvas,
-                node.x + NODE_W / 2f, node.y, 0xFFEAF0FA);
+        paint.setTextSize(9.5f);
+        int hintColor = darkMode ? 0xFF9BB0C3 : 0xFF718197;
+        String hint = unreachable ? "جدا از مسیر شروع · در خروجی نیست"
+                : (node == selected ? "انتخاب شده" : "برای تنظیم، دوبار لمس کن");
+        paint.setFakeBoldText(unreachable || node == selected);
+        drawFarsiText(canvas, hint, node.x + 17, node.y + 87,
+                NODE_W - 34, 9.5f, unreachable ? 0xFFFFB36D : hintColor,
+                unreachable || node == selected, 1);
+        paint.setFakeBoldText(false);
+
+        if (!"trigger.message".equals(node.kind)) drawPort(
+                canvas, node.x + NODE_W / 2f, node.y, 0xFFEAF0FA);
         for (String output : outputKeys(node)) {
             int portColor;
             switch (output) {
