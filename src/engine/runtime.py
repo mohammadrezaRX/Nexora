@@ -101,6 +101,9 @@ class BotEngine:
         self.file_store = file_store
         self.file_downloader = file_downloader
         self.file_sender = file_sender
+        self.last_variable_snapshot: dict[str, dict[str, Any]] = {
+            "execution": {}, "user": {}, "bot": {},
+        }
 
     async def execute(
         self,
@@ -325,6 +328,11 @@ class BotEngine:
             except Exception as exc:
                 logger.warning("Could not finish execution record (%s)", type(exc).__name__)
 
+        self.last_variable_snapshot = {
+            "execution": dict(context.variables),
+            "user": dict(context.user_variables),
+            "bot": dict(context.bot_variables),
+        }
         return result
 
     @staticmethod
@@ -420,6 +428,50 @@ class BotEngine:
             if only_if_unset and name in current:
                 return "next"
             await self._set_variable_value(context, name, value, scope)
+            return "next"
+
+        if node.kind == "data.modify_variable":
+            name = str(config["name"])
+            scope = str(config["scope"])
+            operation = str(config["operation"])
+            current = self._variable_value(context, name)
+            if current is None:
+                raise ValueError(f"Variable '{name}' is not initialized.")
+            try:
+                left = Decimal(str(current))
+                right_text = self._render(str(config.get("value", "1")), context)
+                right = Decimal(right_text.strip())
+            except (InvalidOperation, ValueError, TypeError):
+                raise ValueError("Variable operation requires numeric operands.") from None
+            if not left.is_finite() or not right.is_finite():
+                raise ValueError("Variable operation requires finite numeric operands.")
+            if operation == "set":
+                result_value = right
+            elif operation == "increment":
+                result_value = left + right
+            elif operation == "decrement":
+                result_value = left - right
+            elif operation == "add":
+                result_value = left + right
+            elif operation == "subtract":
+                result_value = left - right
+            elif operation == "multiply":
+                result_value = left * right
+            elif operation == "divide":
+                if right == 0:
+                    raise ValueError("Division by zero is not allowed.")
+                result_value = left / right
+            else:
+                raise ValueError("Unsupported variable operation.")
+            if not result_value.is_finite():
+                raise ValueError("Variable operation produced a non-finite result.")
+            if result_value == result_value.to_integral_value():
+                stored_value: Any = int(result_value)
+            else:
+                stored_value = float(result_value)
+                if not math.isfinite(stored_value):
+                    raise ValueError("Variable operation result is outside the supported range.")
+            await self._set_variable_value(context, name, stored_value, scope)
             return "next"
 
         if node.kind == "data.set_conversation":
