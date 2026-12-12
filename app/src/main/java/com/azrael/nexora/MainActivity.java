@@ -179,7 +179,7 @@ public final class MainActivity extends Activity {
             try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
             catch (Exception error) {
                 graph = new GraphDocument();
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(AUTOSAVE_GRAPH).apply();
+                new File(getFilesDir(), "autosave.nexproj").delete();
             }
         }
         buildScreen();
