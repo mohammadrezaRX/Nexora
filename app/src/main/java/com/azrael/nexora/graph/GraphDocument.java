@@ -993,6 +993,19 @@ public final class GraphDocument {
         return new ArrayList<>();
     }
 
+    public Node duplicateNode(String nodeId) {
+        Node source = findNode(nodeId);
+        if (source == null) throw new IllegalArgumentException("بلوک پیدا نشد.");
+        if ("trigger.message".equals(source.kind))
+            throw new IllegalArgumentException("بلوک شروع ربات قابل تکثیر نیست.");
+        Node duplicate = addNode(id("copy"), source.kind, copyConfig(source.config),
+                source.x + 220f, source.y + 42f);
+        GraphValidator.validate(this);
+        insertionTargetId = duplicate.id;
+        insertionOutputKey = null;
+        return duplicate;
+    }
+
     public void setInsertionBeforeNode(String nodeId) {
         Node target = findNode(nodeId);
         if (target == null) throw new IllegalArgumentException("بلوک مقصد پیدا نشد.");
