@@ -69,6 +69,11 @@ def build_builtin_registry() -> BlockRegistry:
         outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
     ))
     registry.register(BlockSpec(
+        kind="data.modify_variable",
+        required_config=frozenset({"name", "operation", "value", "scope"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
         kind="data.set_conversation",
         required_config=frozenset({"key", "value", "ttl_seconds"}),
         outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
