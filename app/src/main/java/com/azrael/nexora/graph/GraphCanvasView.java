@@ -791,6 +791,7 @@ public final class GraphCanvasView extends View {
             case "flow.repeat": return 0xFF9B8CFF;
             case "flow.while": return 0xFF9B8CFF;
             case "flow.once": return 0xFF67D9EC;
+            case "flow.end": return 0xFFFF829C;
             case "file.receive": return 0xFF70C7FF;
             case "file.project": return 0xFF70C7FF;
             case "file.send": return 0xFF70C7FF;
