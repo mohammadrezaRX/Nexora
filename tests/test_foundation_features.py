@@ -266,6 +266,41 @@ class FoundationRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item[2] for item in sender.messages], ["count=3"])
         self.assertEqual(sum(step.node_id == "loop" for step in result.trace), 4)
 
+    async def test_numeric_variable_operation_can_use_another_number_variable(self):
+        sender = Sender()
+        definition = graph(
+            [
+                Node("start", "trigger.message"),
+                Node("counter", "data.set_variable", {
+                    "name": "counter", "value": "4", "value_type": "number",
+                    "scope": "temporary", "only_if_unset": True,
+                }),
+                Node("step", "data.set_variable", {
+                    "name": "step", "value": "3", "value_type": "number",
+                    "scope": "temporary", "only_if_unset": True,
+                }),
+                Node("add", "data.modify_variable", {
+                    "name": "counter", "operation": "add", "value": "{{step}}",
+                    "scope": "temporary",
+                }),
+                Node("show", "message.send_text", {"text": "{{counter}}"}),
+                Node("end", "flow.end"),
+            ],
+            [
+                Edge("start", "next", "counter"),
+                Edge("counter", "next", "step"),
+                Edge("step", "next", "add"),
+                Edge("add", "next", "show"),
+                Edge("show", "next", "end"),
+            ],
+        )
+        result = await BotEngine(sender).execute(
+            definition, chat_id="numeric-template", message_text=""
+        )
+        self.assertEqual(result.status, "succeeded",
+                         f"status={result.status} error={result.error_code} node={result.failed_node_id}")
+        self.assertEqual([item[2] for item in sender.messages], ["7"])
+
     async def test_numeric_variable_operation_persists_across_preview_turns(self):
         state = State()
         sender = Sender()
