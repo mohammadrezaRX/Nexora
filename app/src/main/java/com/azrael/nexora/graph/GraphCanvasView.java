@@ -632,6 +632,7 @@ public final class GraphCanvasView extends View {
             case "message.send_keypad": return 0xFF64B9FF;
             case "message.remove_keypad": return 0xFF8DA8BA;
             case "data.set_variable": return 0xFFFFC46B;
+            case "data.modify_variable": return 0xFFFFA64D;
             case "data.set_conversation": return 0xFFFF98C2;
             case "data.delete_conversation": return 0xFFFF7E9E;
             case "flow.delay": return 0xFFA9B8CD;
@@ -662,6 +663,7 @@ public final class GraphCanvasView extends View {
             case "message.remove_keypad": return "حذف صفحه‌کلید";
             case "logic.condition": return "بررسی شرط";
             case "data.set_variable": return "ساخت متغیر";
+            case "data.modify_variable": return "عملیات متغیر";
             case "data.set_conversation": return "ذخیره در حافظه";
             case "data.delete_conversation": return "پاک کردن حافظه";
             case "flow.delay": return "مکث";
@@ -736,6 +738,16 @@ public final class GraphCanvasView extends View {
             return result;
         }
         if ("data.set_variable".equals(node.kind)) return node.config.optString("name");
+        if ("data.modify_variable".equals(node.kind)) {
+            String op = node.config.optString("operation");
+            String label = "increment".equals(op) ? "افزایش" :
+                    ("decrement".equals(op) ? "کاهش" :
+                    ("set".equals(op) ? "تنظیم" :
+                    ("add".equals(op) ? "جمع" :
+                    ("subtract".equals(op) ? "تفریق" :
+                    ("multiply".equals(op) ? "ضرب" : "تقسیم")))));
+            return node.config.optString("name") + " · " + label + " " + node.config.optString("value");
+        }
         if ("data.set_conversation".equals(node.kind))
             return "ذخیره: " + node.config.optString("key");
         if ("data.delete_conversation".equals(node.kind))
