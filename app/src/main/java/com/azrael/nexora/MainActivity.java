@@ -1010,18 +1010,36 @@ public final class MainActivity extends Activity {
                 .setView(menuScroll)
                 .setNegativeButton("انصراف", null)
                 .create();
-        addNodeMenuOption(rows, "↧", "درج بلوک قبل از این",
-                "کتابخانه را باز می‌کند تا یک بلوک را دقیقاً قبل از این نقطه اضافه کنی.",
-                colorAccent(), () -> {
+        List<GraphDocument.Edge> incomingEdges = new ArrayList<>();
+        for (GraphDocument.Edge edge : graph.edges)
+            if (edge.to.equals(node.id)) incomingEdges.add(edge);
+        if (incomingEdges.size() == 1) {
+            addNodeMenuOption(rows, "↧", "درج بلوک قبل از این",
+                    "کتابخانه را باز می‌کند تا یک بلوک را دقیقاً قبل از این نقطه اضافه کنی.",
+                    colorAccent(), () -> {
+                        dialog.dismiss();
+                        try {
+                            graph.setInsertionBeforeNode(node.id);
+                            status.setText("محل درج قبل از «" + label(node.kind) + "» انتخاب شد.");
+                            openDrawer();
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    });
+        } else if (incomingEdges.size() > 1) {
+            for (GraphDocument.Edge edge : incomingEdges) {
+                GraphDocument.Node from = graph.findNode(edge.from);
+                if (from == null) continue;
+                String optionTitle = "درج از ورودی «" + branchOutputLabel(edge.output) + "»";
+                String optionDetail = "بعد از «" + label(from.kind) + "» و قبل از «" + label(node.kind) + "»";
+                addNodeMenuOption(rows, "↧", optionTitle, optionDetail, colorAccent(), () -> {
                     dialog.dismiss();
-                    try {
-                        graph.setInsertionBeforeNode(node.id);
-                        status.setText("محل درج قبل از «" + label(node.kind) + "» انتخاب شد.");
-                        openDrawer();
-                    } catch (Exception error) {
-                        toast(error.getMessage());
-                    }
+                    graph.setInsertionTarget(edge.from, edge.output);
+                    status.setText("مسیر ورودی انتخاب شد؛ بلوک را در این اتصال درج کن.");
+                    openDrawer();
                 });
+            }
+        }
         addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
                 "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
                 colorAccent(), () -> {
