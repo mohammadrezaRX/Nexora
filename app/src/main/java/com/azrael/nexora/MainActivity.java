@@ -416,8 +416,10 @@ public final class MainActivity extends Activity {
         addDrawerItem(items, "بررسی یک شرط", "مثلاً برابر بودن یا شامل شدن یک واژه.",
                 () -> addCondition());
         addDrawerSection(items, "اطلاعات و حافظه");
-        addDrawerItem(items, "ذخیره یک مقدار", "یک مقدار موقت برای ادامه مسیر نگه می‌دارد.",
+        addDrawerItem(items, "ذخیره یک مقدار", "تعریف متغیر و مقداردهی اولیه یا مجدد آن.",
                 () -> addVariable());
+        addDrawerItem(items, "عملیات متغیر", "افزایش، کاهش و محاسبه روی متغیر عددی.",
+                () -> addVariableOperation());
         addDrawerItem(items, "نگهداری در حافظه", "اطلاعات را برای پیام‌های بعدی نگه می‌دارد.",
                 () -> addConversation());
         addDrawerItem(items, "پاک کردن از حافظه", "یک مقدار ذخیره‌شده را پاک می‌کند.",
@@ -1032,6 +1034,42 @@ String[] actions = {"ویرایش بلوک", "حذف بلوک"};
                     Math.max(0, Math.min(scope.getSelectedItemPosition(), 3))]);
             config.put("only_if_unset", operation.getSelectedItemPosition() == 1);
             addAction("data.set_variable", config, "متغیر اضافه شد.");
+        });
+    }
+
+    private void addVariableOperation() {
+        LinearLayout fields = formContainer();
+        VariablePicker target = addVariablePicker(fields, "متغیر عددی مقصد", "");
+        Spinner operation = spinner(new String[] {
+                "تنظیم مقدار", "افزایش", "کاهش", "جمع", "تفریق", "ضرب", "تقسیم"
+        });
+        String[] operationCodes = {"set", "increment", "decrement", "add", "subtract", "multiply", "divide"};
+        fields.addView(text("عملیات", 11, colorMuted(), true));
+        fields.addView(operation, spinnerParams());
+        EditText value = addField(fields, "مقدار یا گام عددی", "1");
+        addVariableInsertionRow(fields, value);
+        Spinner scope = spinner(new String[] {
+                "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
+        });
+        fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
+        fields.addView(scope, spinnerParams());
+        fields.addView(text("این بلوک فقط روی متغیر عددیِ از قبل تعریف‌شده کار می‌کند. برای ساخت متغیر از «ذخیره یک مقدار» استفاده کن.",
+                10, colorMuted(), false));
+        showFormDialog("عملیات متغیر", fields, () -> {
+            String name = selectedVariable(target);
+            if (name == null || name.trim().isEmpty())
+                throw new IllegalArgumentException("ابتدا متغیر مقصد را انتخاب کن.");
+            String inferredScope = name.startsWith("user.") ? "user"
+                    : (name.startsWith("bot.") ? "bot"
+                    : new String[] {"temporary", "conversation", "user", "bot"}[
+                        Math.max(0, Math.min(scope.getSelectedItemPosition(), 3))]);
+            JSONObject config = new JSONObject();
+            config.put("name", name);
+            config.put("operation", operationCodes[Math.max(0,
+                    Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
+            config.put("value", value.getText().toString().trim());
+            config.put("scope", inferredScope);
+            addAction("data.modify_variable", config, "عملیات متغیر اضافه شد.");
         });
     }
 
