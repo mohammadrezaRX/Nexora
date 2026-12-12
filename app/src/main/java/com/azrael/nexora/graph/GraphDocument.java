@@ -136,7 +136,7 @@ public final class GraphDocument {
         }
     }
 
-    private String firstAvailableOutput(Node node) {
+    private String defaultInsertionOutput(Node node) {
         if (node == null) return null;
         // Selecting a node means "continue its primary path". If that output is
         // already connected, insertion splits the existing edge instead of failing.
@@ -296,7 +296,7 @@ public final class GraphDocument {
             if ("flow.end".equals(source.kind))
                 throw new IllegalStateException("این مسیر از قبل پایان دارد.");
             String output = insertionOutputKey == null
-                    ? firstAvailableOutput(source) : insertionOutputKey;
+                    ? defaultInsertionOutput(source) : insertionOutputKey;
             if (output == null || !supportsOutput(source.kind, output))
                 throw new IllegalStateException("برای قراردادن پایان، یک خروجی آزاد انتخاب کن.");
             for (int i = edges.size() - 1; i >= 0; i--) {
@@ -389,7 +389,7 @@ public final class GraphDocument {
         }
 
         String output = insertionOutputKey;
-        if (output == null) output = firstAvailableOutput(source);
+        if (output == null) output = defaultInsertionOutput(source);
         if (output == null)
             throw new IllegalStateException("این بلوک خروجی آزاد ندارد؛ یک خروجی دیگر انتخاب کن یا بلوک را در محل دیگری درج کن.");
         if (!supportsOutput(source.kind, output))
@@ -454,7 +454,7 @@ public final class GraphDocument {
         }
 
         sourceOutput = insertionOutputKey;
-        if (sourceOutput == null) sourceOutput = firstAvailableOutput(source);
+        if (sourceOutput == null) sourceOutput = defaultInsertionOutput(source);
         if (sourceOutput == null)
             throw new IllegalStateException("این بلوک خروجی آزادی ندارد؛ یک اتصال یا خروجی دیگر انتخاب کن.");
         if (!supportsOutput(source.kind, sourceOutput))
@@ -572,7 +572,7 @@ public final class GraphDocument {
         }
 
         sourceOutput = insertionOutputKey;
-        if (sourceOutput == null) sourceOutput = firstAvailableOutput(source);
+        if (sourceOutput == null) sourceOutput = defaultInsertionOutput(source);
         if (sourceOutput == null)
             throw new IllegalStateException("این بلوک خروجی آزادی ندارد؛ یک خروجی دیگر انتخاب کن.");
         if (!supportsOutput(source.kind, sourceOutput)) {
@@ -707,7 +707,7 @@ public final class GraphDocument {
             downstream = source;
         } else {
             sourceOutput = insertionOutputKey;
-            if (sourceOutput == null) sourceOutput = firstAvailableOutput(source);
+            if (sourceOutput == null) sourceOutput = defaultInsertionOutput(source);
             if (sourceOutput == null)
                 throw new IllegalStateException("این بلوک خروجی آزادی ندارد؛ یک خروجی دیگر انتخاب کن.");
             if (!supportsOutput(source.kind, sourceOutput)) {
@@ -1272,7 +1272,7 @@ public final class GraphDocument {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             Node node = nodes.get(i);
             if (!reachable.contains(node.id) || "flow.end".equals(node.kind)) continue;
-            String output = firstAvailableOutput(node);
+            String output = defaultInsertionOutput(node);
             if (output != null) {
                 insertionTargetId = node.id;
                 insertionOutputKey = output;
