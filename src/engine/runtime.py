@@ -24,7 +24,7 @@ from src.engine.validation import validate_definition
 
 
 logger = logging.getLogger(__name__)
-_PLACEHOLDER = re.compile(r"{{\s*((?:user\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
+_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
 
 
 class TextSender(Protocol):
