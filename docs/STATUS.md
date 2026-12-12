@@ -19,6 +19,9 @@ Updated: 2026-12-12
 - Built-in blocks:
   - trigger.message
   - message.send_text
+  - message.send_keypad
+  - message.remove_keypad
+  - input.capture
   - data.set_variable
   - data.set_conversation
   - data.delete_conversation
@@ -26,7 +29,7 @@ Updated: 2026-12-12
   - flow.delay
   - flow.end
 - Text and numeric conditions; comparisons use Decimal for numeric operators.
-- Runtime placeholders include message_text, chat_id, sender_id, message_id and user-defined variables.
+- Runtime event variables include message_text, button_id, chat_id, sender_id and message_id, plus user-defined variables.
 - Temporary variables are scoped to one execution. Conversation variables are scoped by bot and chat, stored in SQLite and expire by TTL (the chat wizard currently sets seven days).
 - Graph repository supports draft creation/cloning, saving, validation, version publishing and immutable published versions.
 - Graph authoring is performed in the NEXORA visual editor. The central Rubika bot is limited to bot management and NXB file intake.
@@ -81,7 +84,7 @@ Updated: 2026-12-12
 ## Known limitations / next work
 
 - Visual graph editing is provided by NEXORA; the central bot is management and file intake only.
-- No wait-for-reply/resume node, scheduled triggers, reusable subflows or template marketplace yet; media/file blocks are under continued verification.
+- No wait-for-reply/resume node, scheduled triggers, reusable subflows or template marketplace yet.
 - Template button currently explains that the template library is not connected.
 - Token handoff is local Windows DPAPI only and not end-user self-service.
 - Inline Keypad requires the separate HTTPS Webhook receiver.
