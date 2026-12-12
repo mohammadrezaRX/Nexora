@@ -117,6 +117,9 @@ class VariableRegistry:
                     str(config.get("name", "")), value_type, scope, node_id,
                     declaration=bool(config.get("only_if_unset", True)),
                 )
+            elif kind == "data.modify_variable":
+                # A modifying operation references an existing number; it does not declare one.
+                continue
             elif kind == "data.set_conversation":
                 registry.add(
                     str(config.get("key", "")), "text", "conversation", node_id,
