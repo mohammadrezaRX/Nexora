@@ -1,0 +1,43 @@
+name: Nexora APK Build
+
+on:
+  push:
+    branches: [APK]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout APK source
+        uses: actions/checkout@v4
+        with:
+          ref: APK
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36 build packages
+        shell: pwsh
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and verify debug APK
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-debug-apk
+          path: build/NEXORA-debug.apk
+          if-no-files-found: error
+          retention-days: 14
