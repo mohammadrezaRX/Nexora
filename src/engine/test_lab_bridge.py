@@ -11,7 +11,6 @@ import asyncio
 import hmac
 import ipaddress
 import json
-import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -141,24 +140,33 @@ class PreviewBridgeServer:
         allow_lan: bool = False,
         session_manager: PreviewSessionManager | None = None,
     ) -> None:
-        if not isinstance(token, str) or len(token) < 32:
-            raise ValueError("The Test Lab bearer token must contain at least 32 characters.")
+        if (not isinstance(token, str) or len(token) < 32
+                or not token.isascii() or "\\n" in token or "\\r" in token):
+            raise ValueError("The Test Lab bearer token must be at least 32 ASCII characters.")
         if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
             raise ValueError("The Test Lab port must be between 0 and 65535.")
         if not isinstance(host, str) or not host.strip():
             raise ValueError("A bind host is required.")
 
         normalized_host = host.strip()
-        is_loopback = normalized_host.lower() == "localhost"
+        if normalized_host.lower() == "localhost":
+            normalized_host = "127.0.0.1"
         try:
             parsed_host = ipaddress.ip_address(normalized_host)
-            is_loopback = parsed_host.is_loopback
         except ValueError:
-            if not is_loopback:
-                raise ValueError("Use a loopback IP, or pass --allow-lan for LAN binding.")
+            raise ValueError("Use a loopback or private IPv4 address for the Test Lab bind.") from None
 
+        if parsed_host.version != 4:
+            raise ValueError("The Test Lab bridge currently supports IPv4 bind addresses only.")
+        is_loopback = parsed_host.is_loopback
+        is_lan_address = (
+            parsed_host.is_private or parsed_host.is_link_local
+            or parsed_host.is_unspecified
+        )
+        if not is_lan_address:
+            raise ValueError("Public IP binding is not permitted for the Test Lab bridge.")
         if not is_loopback and not allow_lan:
-            raise ValueError("Non-loopback binding requires explicit LAN permission.")
+            raise ValueError("Non-loopback binding requires explicit --allow-lan permission.")
 
         self.token = token
         self.host = normalized_host
