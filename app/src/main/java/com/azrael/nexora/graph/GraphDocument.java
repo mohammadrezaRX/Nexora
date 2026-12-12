@@ -301,8 +301,15 @@ public final class GraphDocument {
                 throw new IllegalStateException("برای قراردادن پایان، یک خروجی آزاد انتخاب کن.");
             for (int i = edges.size() - 1; i >= 0; i--) {
                 Edge edge = edges.get(i);
-                if (edge.from.equals(source.id) && edge.output.equals(output))
+                if (edge.from.equals(source.id) && edge.output.equals(output)) {
+                    Node existingTarget = findNode(edge.to);
+                    if (existingTarget != null && "flow.end".equals(existingTarget.kind)) {
+                        insertionTargetId = existingTarget.id;
+                        insertionOutputKey = null;
+                        return existingTarget;
+                    }
                     edges.remove(i);
+                }
             }
             Node end = addNode(id("end"), "flow.end", new JSONObject(),
                     source.x, source.y + 174f);
