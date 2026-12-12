@@ -31,6 +31,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -314,6 +315,8 @@ public final class TestLabActivity extends Activity {
         }
         JSONObject result = turn.optJSONObject("result");
         if (result != null) renderTrace(result);
+        JSONObject variables = turn.optJSONObject("variables");
+        if (variables != null) renderVariableSnapshot(variables);
         scrollToBottom();
     }
 
@@ -416,6 +419,61 @@ public final class TestLabActivity extends Activity {
         params.setMargins(dp(3), dp(5), dp(3), dp(8));
         transcript.addView(panel, params);
         scrollToBottom();
+    }
+
+    private void renderVariableSnapshot(JSONObject snapshot) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(11), dp(9), dp(11), dp(9));
+        panel.setBackground(shape(SURFACE, BORDER, 13));
+        panel.addView(makeText("وضعیت متغیرها · پس از این اجرا", 11, ACCENT, true));
+
+        String[][] groups = {
+                {"execution", "اجرای جاری"},
+                {"conversation", "حافظه گفتگو"},
+                {"user", "حافظه کاربر"},
+                {"bot", "حافظه ربات"}
+        };
+        boolean any = false;
+        for (String[] group : groups) {
+            JSONObject values = snapshot.optJSONObject(group[0]);
+            if (values == null) continue;
+            LinearLayout section = new LinearLayout(this);
+            section.setOrientation(LinearLayout.VERTICAL);
+            section.setPadding(dp(7), dp(6), dp(7), dp(3));
+            section.addView(makeText(group[1], 10, MUTED, true));
+            int shown = 0;
+            Iterator<String> keys = values.keys();
+            while (keys.hasNext() && shown < 30) {
+                String key = keys.next();
+                if (key.startsWith("__")) continue;
+                if ("execution".equals(group[0]) && (
+                        "message_text".equals(key) || "chat_id".equals(key)
+                        || "sender_id".equals(key) || "message_id".equals(key)
+                        || "button_id".equals(key))) continue;
+                Object raw = values.opt(key);
+                String value = raw == null || raw == JSONObject.NULL ? "null" : String.valueOf(raw);
+                if (value.length() > 100) value = value.substring(0, 97) + "…";
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                TextView name = makeText(key, 10, TEXT, true);
+                name.setTextDirection(View.TEXT_DIRECTION_LTR);
+                row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView val = makeText(value, 10, ACCENT, false);
+                val.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                val.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                row.addView(val, new LinearLayout.LayoutParams(0, -2, 1f));
+                section.addView(row);
+                shown++;
+                any = true;
+            }
+            if (shown == 0) section.addView(makeText("مقداری ثبت نشده", 10, MUTED, false));
+            panel.addView(section);
+        }
+        if (!any) panel.addView(makeText("هنوز متغیری مقداردهی نشده است.", 10, MUTED, false));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(3), dp(5), dp(3), dp(8));
+        transcript.addView(panel, params);
     }
 
     private void resetPreview() {
