@@ -61,6 +61,48 @@ class PreviewSessionTests(unittest.TestCase):
         self.assertEqual(session.turns, [])
         self.assertEqual(session.variable_snapshot()["conversation"], {})
 
+    def test_keypad_preview_preserves_ids_and_supports_button_round_trip(self):
+        definition = BotDefinition(
+            bot_id="source_bot", version=5, entry_node_id="trigger",
+            nodes=(
+                Node("trigger", "trigger.message", {}),
+                Node("condition", "logic.condition", {
+                    "variable": "button_id", "operator": "eq", "value": "login_action",
+                }),
+                Node("keypad", "message.send_keypad", {
+                    "text": "انتخاب کن",
+                    "rows": [["ورود", "راهنما"]],
+                    "button_ids": [["login_action", "help_action"]],
+                }),
+                Node("login", "message.send_text", {"text": "login route"}),
+                Node("end", "flow.end", {}),
+            ),
+            edges=(
+                Edge("trigger", "next", "condition"),
+                Edge("condition", "true", "login"),
+                Edge("condition", "false", "keypad"),
+                Edge("keypad", "next", "end"),
+                Edge("login", "next", "end"),
+            ),
+        )
+        session = PreviewSessionManager().create(definition)
+
+        async def run_round_trip():
+            display_turn = await session.submit_message("شروع")
+            click_turn = await session.submit_message("", button_id="login_action")
+            return display_turn, click_turn
+
+        display_turn, click_turn = asyncio.run(run_round_trip())
+
+        self.assertEqual(display_turn.result.status, "succeeded")
+        self.assertEqual(len(display_turn.output_events), 1)
+        keypad = display_turn.output_events[0]
+        self.assertEqual(keypad.kind, "keypad")
+        self.assertEqual(keypad.rows, (("ورود", "راهنما"),))
+        self.assertEqual(keypad.button_ids, (("login_action", "help_action"),))
+        self.assertEqual(click_turn.result.status, "succeeded")
+        self.assertEqual([event.text for event in click_turn.output_events], ["login route"])
+
     def test_button_id_is_passed_to_the_same_runtime(self):
         definition = BotDefinition(
             bot_id="source_bot", version=1, entry_node_id="trigger",
