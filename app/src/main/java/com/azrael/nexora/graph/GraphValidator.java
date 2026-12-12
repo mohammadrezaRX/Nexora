@@ -50,6 +50,21 @@ public final class GraphValidator {
         return value instanceof String || value instanceof Number || value instanceof Boolean;
     }
 
+
+    private static void validateVariableRetention(JSONObject config) {
+        if (!config.has("ttl_seconds")) return;
+        Object raw = config.opt("ttl_seconds");
+        if (!(raw instanceof Number)) {
+            throw new IllegalStateException("مدت نگهداری متغیر معتبر نیست.");
+        }
+        double seconds = ((Number) raw).doubleValue();
+        if (Double.isNaN(seconds) || Double.isInfinite(seconds)
+                || seconds != Math.rint(seconds)
+                || (seconds != -1 && (seconds < 1 || seconds > 2592000))) {
+            throw new IllegalStateException("مدت نگهداری باید بدون انقضا یا بین ۱ تا ۳۰ روز باشد.");
+        }
+    }
+
     private static boolean variableValueTypeInvalid(String value, String type) {
         if (value != null && value.contains("{{")) return false;
         if ("number".equals(type)) {
@@ -165,6 +180,7 @@ public final class GraphValidator {
                 String variableValue = node.config.optString("value", "");
                 if (variableValueTypeInvalid(variableValue, valueType))
                     throw new IllegalStateException("مقدار ثابت با نوع متغیر سازگار نیست.");
+                validateVariableRetention(node.config);
             } else if ("data.modify_variable".equals(node.kind)) {
                 String name = node.config.optString("name", "").trim();
                 String scope = node.config.optString("scope", "temporary");
@@ -175,18 +191,19 @@ public final class GraphValidator {
                         || (name.startsWith("bot.") && identifier(name.substring(4)));
                 if (!validName || name.length() > 64 || RESERVED.contains(name)
                         || !values("temporary", "conversation", "user", "bot").contains(scope)
-                        || !values("set", "increment", "decrement", "add", "subtract", "multiply", "divide").contains(operation)
+                        || !values("set", "increment", "decrement", "add", "subtract", "multiply", "divide", "delete").contains(operation)
                         || !(rawValue instanceof String || rawValue instanceof Number)
                         || rawValue instanceof Boolean)
                     throw new IllegalStateException("تنظیمات عملیات متغیر معتبر نیست.");
                 String value = String.valueOf(rawValue);
-                if (!value.contains("{{")) {
+                if (!"delete".equals(operation) && !value.contains("{{")) {
                     try {
                         new java.math.BigDecimal(value.trim());
                     } catch (RuntimeException error) {
                         throw new IllegalStateException("مقدار عملیات باید عددی باشد.");
                     }
                 }
+                validateVariableRetention(node.config);
             } else if ("data.set_conversation".equals(node.kind)) {
                 String key = node.config.optString("key");
                 Object ttl = node.config.opt("ttl_seconds");
