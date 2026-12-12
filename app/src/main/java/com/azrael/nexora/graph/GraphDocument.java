@@ -957,23 +957,6 @@ public final class GraphDocument {
             selectDefaultInsertionTarget();
     }
 
-    private void pruneUnreachableNodes() {
-        java.util.Set<String> reachable = new HashSet<>();
-        ArrayDeque<String> pending = new ArrayDeque<>();
-        pending.push(entryNodeId);
-        while (!pending.isEmpty()) {
-            String current = pending.pop();
-            if (!reachable.add(current)) continue;
-            for (Edge edge : edges) if (edge.from.equals(current)) pending.push(edge.to);
-        }
-        for (int i = nodes.size() - 1; i >= 0; i--)
-            if (!reachable.contains(nodes.get(i).id)) nodes.remove(i);
-        for (int i = edges.size() - 1; i >= 0; i--) {
-            Edge edge = edges.get(i);
-            if (!reachable.contains(edge.from) || !reachable.contains(edge.to)) edges.remove(i);
-        }
-    }
-
     private Set<String> reachableNodeIds() {
         Set<String> reachable = new HashSet<>();
         ArrayDeque<String> pending = new ArrayDeque<>();
@@ -993,12 +976,6 @@ public final class GraphDocument {
             if (!reachable.contains(node.id)) unreachable.add(node.id);
         }
         return unreachable;
-    }
-
-    private List<Node> terminals() {
-        // Kept as an empty compatibility helper. Open outputs are valid graph endpoints;
-        // the editor must never synthesize flow.end nodes merely to make insertion possible.
-        return new ArrayList<>();
     }
 
     public Node duplicateNode(String nodeId) {
