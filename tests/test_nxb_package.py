@@ -103,6 +103,68 @@ class NxbPackageTests(unittest.TestCase):
         self.assertEqual(graph.nodes[2].kind, "message.remove_keypad")
         self.assertEqual(graph.nodes[1].config["rows"], [["شروع", "راهنما"], ["پشتیبانی"]])
 
+    def test_contract_v5_preserves_custom_button_ids_for_callback_routing(self):
+        document = {
+            "format": "NEXORA",
+            "schemaVersion": 1,
+            "engineContractVersion": 5,
+            "entryNodeId": "start",
+            "nodes": [
+                {"id": "start", "kind": "trigger.message", "config": {}},
+                {"id": "check", "kind": "logic.condition", "config": {
+                    "variable": "button_id", "operator": "eq", "value": "login_button",
+                }},
+                {"id": "keypad", "kind": "message.send_keypad", "config": {
+                    "text": "انتخاب کن",
+                    "rows": [["ورود", "راهنما"], ["پشتیبانی"]],
+                    "button_ids": [["login_button", "help_page"], ["support_request"]],
+                }},
+                {"id": "login", "kind": "message.send_text", "config": {"text": "login route"}},
+                {"id": "end", "kind": "flow.end", "config": {}},
+            ],
+            "edges": [
+                {"from": "start", "output": "next", "to": "check"},
+                {"from": "check", "output": "true", "to": "login"},
+                {"from": "check", "output": "false", "to": "keypad"},
+                {"from": "login", "output": "next", "to": "end"},
+                {"from": "keypad", "output": "next", "to": "end"},
+            ],
+            "layout": [],
+        }
+
+        graph = decode_nxb(make_package(document))
+        keypad = next(node for node in graph.nodes if node.kind == "message.send_keypad")
+        condition = next(node for node in graph.nodes if node.kind == "logic.condition")
+        self.assertEqual(keypad.config["button_ids"], [
+            ["login_button", "help_page"], ["support_request"],
+        ])
+        self.assertEqual(condition.config["variable"], "button_id")
+        self.assertEqual(condition.config["value"], "login_button")
+
+    def test_contract_v5_rejects_duplicate_button_ids_in_package(self):
+        document = {
+            "format": "NEXORA",
+            "schemaVersion": 1,
+            "engineContractVersion": 5,
+            "entryNodeId": "start",
+            "nodes": [
+                {"id": "start", "kind": "trigger.message", "config": {}},
+                {"id": "keypad", "kind": "message.send_keypad", "config": {
+                    "text": "انتخاب کن",
+                    "rows": [["ورود", "ورود دوم"]],
+                    "button_ids": [["same_id", "same_id"]],
+                }},
+                {"id": "end", "kind": "flow.end", "config": {}},
+            ],
+            "edges": [
+                {"from": "start", "output": "next", "to": "keypad"},
+                {"from": "keypad", "output": "next", "to": "end"},
+            ],
+            "layout": [],
+        }
+        with self.assertRaises(NxbPackageError):
+            decode_nxb(make_package(document))
+
     def test_valid_package_decodes_to_engine_graph(self):
         graph = decode_nxb(make_package(sample_document()))
         self.assertEqual(graph.entry_node_id, "start")
