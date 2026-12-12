@@ -920,8 +920,14 @@ public final class GraphCanvasView extends View {
             return node.config.optString("key") + " · نگهداری در گفتگو";
         if ("data.delete_conversation".equals(node.kind))
             return node.config.optString("key") + " · حذف از حافظه";
-        if ("data.record".equals(node.kind))
-            return node.config.optString("operation") + " · " + node.config.optString("collection");
+        if ("data.record".equals(node.kind)) {
+            String operation = node.config.optString("operation");
+            String operationLabel = "upsert".equals(operation) ? "ثبت یا جایگزینی" :
+                    ("get".equals(operation) ? "خواندن" :
+                    ("update".equals(operation) ? "ویرایش" :
+                    ("delete".equals(operation) ? "حذف" : "فهرست")));
+            return operationLabel + " · " + node.config.optString("collection");
+        }
         if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه مکث";
         if ("flow.repeat".equals(node.kind))
             return node.config.optInt("iterations", 1) + " بار · بدنه را به ورودی حلقه برگردان";
@@ -951,20 +957,26 @@ public final class GraphCanvasView extends View {
             }
             return filename + " → " + node.config.optString("variable");
         }
-        if ("file.send".equals(node.kind)) return "ارسال ارجاع " + node.config.optString("file_variable");
+        if ("file.send".equals(node.kind)) return "ارسال فایل از متغیر «" + node.config.optString("file_variable") + "»";
         if ("file.inspect".equals(node.kind))
-            return node.config.optString("file_variable") + " → " + node.config.optString("result_variable");
-        if ("file.exists".equals(node.kind)) return "بررسی " + node.config.optString("file_variable");
-        if ("file.delete".equals(node.kind)) return "حذف " + node.config.optString("file_variable");
+            return "مشخصات «" + node.config.optString("file_variable") + "» → " + node.config.optString("result_variable");
+        if ("file.exists".equals(node.kind)) return "بررسی وجود «" + node.config.optString("file_variable") + "»";
+        if ("file.delete".equals(node.kind)) return "حذف فایل «" + node.config.optString("file_variable") + "»";
         if ("file.list".equals(node.kind))
-            return variableScopeLabel(node.config.optString("scope")) + " → " + node.config.optString("result_variable");
+            return "فهرست " + variableScopeLabel(node.config.optString("scope")) + " → " + node.config.optString("result_variable");
         if ("support.ticket_create".equals(node.kind))
             return "عنوان: " + node.config.optString("subject", node.config.optString("subject_variable"))
                     + " · شرح: " + node.config.optString("description_variable");
         if ("support.ticket_lookup".equals(node.kind))
             return "شناسه: " + node.config.optString("ticket_id_variable");
-        if ("support.ticket_update".equals(node.kind))
-            return "وضعیت جدید: " + node.config.optString("status");
+        if ("support.ticket_update".equals(node.kind)) {
+            String status = node.config.optString("status");
+            String statusLabel = "open".equals(status) ? "باز" :
+                    ("waiting_operator".equals(status) ? "در انتظار اپراتور" :
+                    ("in_progress".equals(status) ? "در حال بررسی" :
+                    ("resolved".equals(status) ? "حل‌شده" : "بسته")));
+            return "وضعیت جدید: " + statusLabel;
+        }
         if ("support.handoff".equals(node.kind)) {
             String chatId = node.config.optString("operator_chat_id");
             String senderId = node.config.optString("operator_sender_id");
