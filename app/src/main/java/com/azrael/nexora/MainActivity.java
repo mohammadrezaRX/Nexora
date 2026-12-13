@@ -2793,7 +2793,7 @@ public final class MainActivity extends Activity {
                     }
                 });
             });
-        }        } else if ("file.receive".equals(node.kind)) {
+        } else if ("file.receive".equals(node.kind)) {
             EditText variable = addField(fields, "نام متغیر فایل", node.config.optString("variable"));
             Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
             String[] scopeCodes = {"user", "conversation", "bot"};
