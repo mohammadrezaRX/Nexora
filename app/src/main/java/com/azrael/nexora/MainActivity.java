@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
     private Button undoButton;
     private Button redoButton;
     private Button groupSelectionButton;
+    private Button groupActionsButton;
     private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
 
@@ -243,9 +244,11 @@ public final class MainActivity extends Activity {
         });
         canvas.setGraphChangedListener(() -> changed("موقعیت بلوک تغییر کرد."));
         canvas.setMultiSelectionListener(count -> {
+            if (groupActionsButton != null)
+                groupActionsButton.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
             if (status == null) return;
             status.setText(count > 0
-                    ? count + " بلوک انتخاب شده‌اند؛ یکی از آن‌ها را بکش تا گروه با هم جابه‌جا شود."
+                    ? count + " بلوک انتخاب شده‌اند؛ یکی از آن‌ها را بکش تا گروه با هم جابه‌جا شود. برای تکثیر یا حذف، «عملیات» را بزن."
                     : "انتخاب گروهی پاک شد.");
         });
         canvas.setNodeActionListener(this::showNodeMenu);
@@ -392,18 +395,8 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(44), dp(34));
         groupParams.topMargin = dp(5);
         controls.addView(groupSelectionButton, groupParams);
-        groupSelectionButton.setOnClickListener(v -> {
-            boolean enabled = !canvas.isSelectionModeEnabled();
-            canvas.setSelectionModeEnabled(enabled);
-            groupSelectionButton.setText(enabled ? "پایان" : "چند");
-            groupSelectionButton.setBackground(roundRect(
-                    enabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
-                    enabled ? colorAccent() : colorBorder(), 11));
-            groupSelectionButton.setTextColor(enabled ? colorAccent() : colorText());
-            if (status != null) status.setText(enabled
-                    ? "انتخاب گروهی فعال است؛ روی فضای خالی بکش تا چند بلوک را انتخاب کنی، سپس یکی از آن‌ها را بکش تا همه جابه‌جا شوند."
-                    : "حالت انتخاب گروهی خاموش شد؛ گروه انتخاب‌شده همچنان قابل جابه‌جایی است.");
-        });
+        groupSelectionButton.setOnClickListener(v ->
+                setGroupSelectionMode(!canvas.isSelectionModeEnabled()));
 
         Button snapButton = compactButton("شبکه");
         snapButton.setTextSize(9);
@@ -429,7 +422,60 @@ public final class MainActivity extends Activity {
                     ? "چیدمان شبکه فعال شد؛ بلوک‌ها هنگام رهاکردن روی نزدیک‌ترین خانهٔ شبکه قرار می‌گیرند."
                     : "چیدمان آزاد فعال شد؛ بلوک‌ها بدون چسباندن به شبکه جابه‌جا می‌شوند.");
         });
+
+        groupActionsButton = compactButton("عملیات");
+        groupActionsButton.setTextSize(8.5f);
+        groupActionsButton.setContentDescription("تکثیر یا حذف گروه بلوک‌های انتخاب‌شده");
+        groupActionsButton.setBackground(roundRect(colorButton(), colorBorder(), 11));
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(dp(48), dp(34));
+        actionsParams.topMargin = dp(4);
+        controls.addView(groupActionsButton, actionsParams);
+        groupActionsButton.setVisibility(View.GONE);
+        groupActionsButton.setOnClickListener(v -> showSelectedGroupActions());
         return controls;
+    }
+
+    private void setGroupSelectionMode(boolean enabled) {
+        if (canvas != null) canvas.setSelectionModeEnabled(enabled);
+        if (groupSelectionButton != null) {
+            groupSelectionButton.setText(enabled ? "پایان" : "چند");
+            groupSelectionButton.setBackground(roundRect(
+                    enabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
+                    enabled ? colorAccent() : colorBorder(), 11));
+            groupSelectionButton.setTextColor(enabled ? colorAccent() : colorText());
+        }
+        if (status != null) status.setText(enabled
+                ? "انتخاب گروهی فعال است؛ روی فضای خالی بکش تا چند بلوک را انتخاب کنی، سپس یکی از آن‌ها را بکش تا همه جابه‌جا شوند."
+                : "حالت انتخاب گروهی خاموش شد؛ گروه انتخاب‌شده همچنان قابل جابه‌جایی است.");
+    }
+
+    private void showSelectedGroupActions() {
+        if (canvas == null || graph == null) return;
+        List<String> selectedIds = canvas.getSelectedNodeIds();
+        if (selectedIds.isEmpty()) {
+            if (groupActionsButton != null) groupActionsButton.setVisibility(View.GONE);
+            return;
+        }
+        showStyledChoiceDialog(selectedIds.size() + " بلوک انتخاب شده",
+                new String[] {"تکثیر گروه", "حذف گروه", "پایان انتخاب"}, which -> {
+                    try {
+                        if (which == 0) {
+                            List<GraphDocument.Node> copies = graph.duplicateNodes(selectedIds);
+                            setGroupSelectionMode(false);
+                            changed(copies.size() + " بلوک به‌صورت یک گروه مستقل تکثیر شد؛ اتصال‌های آن‌ها را جداگانه تنظیم کن.");
+                            if (!copies.isEmpty() && canvas != null) canvas.focusNode(copies.get(0).id);
+                        } else if (which == 1) {
+                            int deleted = graph.deleteNodes(selectedIds);
+                            setGroupSelectionMode(false);
+                            if (deleted > 0) changed(deleted + " بلوک انتخاب‌شده حذف شد.");
+                            else toast("در انتخاب، بلوک قابل‌حذفی وجود نداشت.");
+                        } else {
+                            setGroupSelectionMode(false);
+                        }
+                    } catch (Exception error) {
+                        toast("عملیات گروهی انجام نشد: " + error.getMessage());
+                    }
+                });
     }
 
     private View iconButton(String drawableName, String description, Runnable action) {
