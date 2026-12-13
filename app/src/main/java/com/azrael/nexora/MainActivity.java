@@ -3211,6 +3211,7 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(11), dp(10), dp(11), dp(9));
         content.setBackground(roundRect(colorCard(), colorBorder(), 14));
         content.setVisibility(View.GONE);
+        content.setTag(toggle);
         if (description != null && !description.trim().isEmpty()) {
             TextView note = text(description, 10, colorMuted(), false);
             note.setPadding(dp(2), 0, dp(2), dp(7));
@@ -3225,6 +3226,13 @@ public final class MainActivity extends Activity {
             toggle.setText(title + (expanded ? "  ▴" : "  ▾"));
         });
         return content;
+    }
+
+    private void setAdvancedSectionVisible(LinearLayout content, boolean visible) {
+        if (content == null) return;
+        Object tag = content.getTag();
+        if (tag instanceof View) ((View) tag).setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) content.setVisibility(View.GONE);
     }
 
     private EditText addMultilineField(LinearLayout parent, String hint, String value) {
