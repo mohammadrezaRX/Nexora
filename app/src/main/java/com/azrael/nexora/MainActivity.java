@@ -1561,15 +1561,19 @@ public final class MainActivity extends Activity {
                 && existing.optBoolean("editor_negate", false));
         section.addView(form.negate);
 
+        Runnable refreshConditionValue = () -> {
+            int selected = Math.max(0, Math.min(form.operator.getSelectedItemPosition(), form.operatorCodes.length - 1));
+            String selectedOperator = form.operatorCodes[selected];
+            boolean needsValue = !("is_empty".equals(selectedOperator)
+                    || "not_empty".equals(selectedOperator) || "exists".equals(selectedOperator)
+                    || "not_exists".equals(selectedOperator) || "is_true".equals(selectedOperator)
+                    || "is_false".equals(selectedOperator));
+            valueSection.setVisibility(needsValue ? View.VISIBLE : View.GONE);
+        };
         form.operator.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parentView, View view,
                                                  int position, long id) {
-                String selectedOperator = form.operatorCodes[Math.max(0, Math.min(position, form.operatorCodes.length - 1))];
-                boolean needsValue = !("is_empty".equals(selectedOperator)
-                        || "not_empty".equals(selectedOperator) || "exists".equals(selectedOperator)
-                        || "not_exists".equals(selectedOperator) || "is_true".equals(selectedOperator)
-                        || "is_false".equals(selectedOperator));
-                valueSection.setVisibility(needsValue ? View.VISIBLE : View.GONE);
+                refreshConditionValue.run();
             }
             @Override public void onNothingSelected(AdapterView<?> parentView) { }
         });
@@ -1589,6 +1593,7 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, -2);
         sectionParams.bottomMargin = dp(8);
         parent.addView(section, sectionParams);
+        form.operator.post(refreshConditionValue);
         return form;
     }
 
