@@ -66,6 +66,7 @@ public final class GraphCanvasView extends View {
     private final Set<String> selectedNodeIds = new LinkedHashSet<>();
     private final Map<String, float[]> dragStartPositions = new HashMap<>();
     private boolean selectionModeEnabled;
+    private boolean snapToGridEnabled;
     private boolean selectingRegion;
     private float selectionAnchorX;
     private float selectionAnchorY;
@@ -165,6 +166,8 @@ public final class GraphCanvasView extends View {
         invalidate();
     }
     public boolean isSelectionModeEnabled() { return selectionModeEnabled; }
+    public void setSnapToGridEnabled(boolean enabled) { snapToGridEnabled = enabled; }
+    public boolean isSnapToGridEnabled() { return snapToGridEnabled; }
     public int getSelectedNodeCount() { return selectedNodeIds.size(); }
     public void setUnreachableNodeIds(Set<String> values) {
         unreachableNodeIds = values == null ? new HashSet<>() : new HashSet<>(values);
@@ -1174,6 +1177,27 @@ public final class GraphCanvasView extends View {
         return doubleTap;
     }
 
+    private void snapActiveDragToGrid() {
+        if (selected == null) return;
+        float snappedX = Math.round(selected.x / GRID) * GRID;
+        float snappedY = Math.round(selected.y / GRID) * GRID;
+        float shiftX = snappedX - selected.x;
+        float shiftY = snappedY - selected.y;
+        if (!dragStartPositions.isEmpty()) {
+            // Snap the active node, then translate the whole group by the same
+            // delta so relative spacing between selected nodes is preserved.
+            for (String id : dragStartPositions.keySet()) {
+                GraphDocument.Node member = graph.findNode(id);
+                if (member == null) continue;
+                member.x += shiftX;
+                member.y += shiftY;
+            }
+        } else {
+            selected.x = snappedX;
+            selected.y = snappedY;
+        }
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         scaleDetector.onTouchEvent(event);
@@ -1182,6 +1206,7 @@ public final class GraphCanvasView extends View {
             // A second finger can arrive while a node/group is being dragged.
             // Commit the visible move before handing the gesture to pinch/zoom.
             boolean commitNodeMove = draggingNode && moved && selected != null;
+            if (commitNodeMove && snapToGridEnabled) snapActiveDragToGrid();
             draggingNode = false;
             dragStartPositions.clear();
             if (commitNodeMove && graphChangedListener != null)
@@ -1330,6 +1355,7 @@ public final class GraphCanvasView extends View {
                 return true;
             }
             case MotionEvent.ACTION_UP: {
+                if (draggingNode && moved && snapToGridEnabled) snapActiveDragToGrid();
                 boolean nodePositionChanged = draggingNode && moved;
                 if (selectingRegion) {
                     if (moved && selectionRect != null) {
