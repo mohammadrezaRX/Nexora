@@ -104,3 +104,14 @@ Updated: 2026-12-12
 - Android resources and Java sources compiled; the Debug APK was packaged and signature-verified with APK schemes v2 and v3.
 - Artifact: `NEXORA-editor-v2-debug-apk`, 1,383,171 bytes. Expiry: December 27, 2026.
 - Physical-device installation, touch testing, and visual QA have not yet been recorded. This remains an experimental Editor V2 build, not a final release.
+
+
+
+## Editor repair and keypad-privacy pass (2026-12-14)
+
+- Added separate structural validation for editor deletion operations. Single and group deletion now protect graph topology and node configuration, but do not roll back because of unrelated missing-variable, type or scope errors.
+- Full semantic variable validation remains enabled for package export. A broken variable reference can therefore be repaired in the editor, while an invalid executable graph is still rejected at export.
+- Duplicate variable declaration checks now ignore detached nodes, since detached nodes are not part of the executable graph.
+- Variable pickers now offer variables from the entry-reachable graph only. This prevents selecting a variable that exists on the canvas but is not connected to the bot's start path.
+- Keypad display labels remain in `rows`; generated internal button IDs remain in `button_ids`. The ID editor field is hidden and IDs are generated internally. The system variable picker uses friendly Persian labels instead of exposing internal field names.
+- The NXB schema and runtime/Engine source were not changed. The actual incoming-message mapping for reply-keypad taps still needs verification in the separate Bot Engine: visible button text should populate the message-text input, while the platform button ID should populate the internal button-ID variable.
