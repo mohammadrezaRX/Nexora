@@ -1746,14 +1746,16 @@ public final class MainActivity extends Activity {
         fields.addView(text("مقدار بولی", 11, colorMuted(), true));
         fields.addView(booleanValue, spinnerParams());
 
+        LinearLayout advanced = addAdvancedSection(fields, "تنظیمات پیشرفته",
+                "مدت نگهداری حافظه و رفتار مقداردهی اولیه.");
         Spinner retention = retentionSpinner(-1);
         TextView retentionLabel = text("مدت نگهداری", 11, colorMuted(), true);
-        fields.addView(retentionLabel);
-        fields.addView(retention, spinnerParams());
+        advanced.addView(retentionLabel);
+        advanced.addView(retention, spinnerParams());
         TextView retentionNote = text(
                 "برای حافظه گفتگو، کاربر یا ربات؛ «بدون انقضا» تا حذف دستی نگه می‌دارد.",
                 10, colorMuted(), false);
-        fields.addView(retentionNote);
+        advanced.addView(retentionNote);
 
         CheckBox onlyIfUnset = new CheckBox(this);
         onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
