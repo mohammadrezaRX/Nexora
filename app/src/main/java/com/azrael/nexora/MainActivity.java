@@ -2657,10 +2657,12 @@ public final class MainActivity extends Activity {
             fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
 
+            LinearLayout advanced = addAdvancedSection(fields, "تنظیمات پیشرفته",
+                    "مدت نگهداری متغیر و رفتار مقداردهی اولیه.");
             TextView retentionLabel = text("مدت نگهداری", 11, colorMuted(), true);
-            fields.addView(retentionLabel);
+            advanced.addView(retentionLabel);
             Spinner retention = retentionSpinner(node.config.optInt("ttl_seconds", -1));
-            fields.addView(retention, spinnerParams());
+            advanced.addView(retention, spinnerParams());
             Runnable refreshVariableRetention = () -> {
                 boolean persistent = !"temporary".equals(scopeCodes[Math.max(0,
                         Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
@@ -2679,7 +2681,7 @@ public final class MainActivity extends Activity {
             onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
             onlyIfUnset.setTextColor(colorText());
             onlyIfUnset.setChecked(node.config.optBoolean("only_if_unset", false));
-            fields.addView(onlyIfUnset);
+            advanced.addView(onlyIfUnset);
 
             showFormDialog("ویرایش متغیر", fields, () -> updateConfig(node, () -> {
                 int selectedType = Math.max(0, Math.min(valueType.getSelectedItemPosition(), typeCodes.length - 1));
