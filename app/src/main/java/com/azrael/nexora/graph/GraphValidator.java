@@ -79,6 +79,20 @@ public final class GraphValidator {
     }
 
     public static void validate(GraphDocument graph) {
+        validate(graph, true);
+    }
+
+    /**
+     * Validates node configuration and graph structure without enforcing
+     * variable declarations, references, types or scopes. This is used for
+     * editor operations such as deleting a broken block: semantic problems
+     * must not prevent a user from repairing the graph.
+     */
+    public static void validateStructure(GraphDocument graph) {
+        validate(graph, false);
+    }
+
+    private static void validate(GraphDocument graph, boolean validateVariables) {
         if (graph.nodes.isEmpty() || graph.nodes.size() > MAX_NODES)
             throw new IllegalStateException("تعداد بلوک‌های ربات معتبر نیست.");
 
@@ -97,8 +111,10 @@ public final class GraphValidator {
         Map<String, Set<String>> adjacency = new HashMap<>();
         int triggers = 0;
 
+        if (validateVariables) {
         Set<String> declaredVariables = new HashSet<>();
         for (GraphDocument.Node node : graph.nodes) {
+            if (!reachable.contains(node.id)) continue;
             String declaredName = null;
             if ("data.set_variable".equals(node.kind)) {
                 if (!node.config.has("only_if_unset") || node.config.optBoolean("only_if_unset", true)) {
@@ -114,6 +130,7 @@ public final class GraphValidator {
             }
             if (declaredName != null && !declaredName.isEmpty() && !declaredVariables.add(declaredName))
                 throw new IllegalStateException("تعریف اولیه با نام تکراری وجود دارد: " + declaredName);
+        }
         }
 
         for (GraphDocument.Node node : graph.nodes) {
@@ -401,7 +418,8 @@ public final class GraphValidator {
                 throw new IllegalStateException("یکی از بلوک‌ها به فایل پروژه‌ای ناموجود اشاره می‌کند.");
         }
 
-        VariableRegistry.validate(new ArrayList<>(nodes.values()));
+        if (validateVariables)
+            VariableRegistry.validate(new ArrayList<>(nodes.values()));
 
         if (triggers != 1 || !nodes.containsKey(graph.entryNodeId)
                 || !"trigger.message".equals(nodes.get(graph.entryNodeId).kind))
