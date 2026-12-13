@@ -2828,9 +2828,11 @@ public final class MainActivity extends Activity {
                     node.config.optString("scope", "temporary"))));
             fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
+            LinearLayout advanced = addAdvancedSection(fields, "تنظیمات پیشرفته",
+                    "مدت نگهداری مقدار در حافظهٔ گفتگو، کاربر یا ربات.");
             Spinner retention = retentionSpinner(node.config.optInt("ttl_seconds", -1));
-            fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
-            fields.addView(retention, spinnerParams());
+            advanced.addView(text("مدت نگهداری", 11, colorMuted(), true));
+            advanced.addView(retention, spinnerParams());
             showFormDialog("ویرایش عملیات متغیر", fields, () -> {
                 String name = selectedVariable(target);
                 String selectedScope = name.startsWith("user.") ? "user"
@@ -2844,7 +2846,8 @@ public final class MainActivity extends Activity {
                             Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))])
                             ? "0" : value.getText().toString().trim());
                     node.config.put("scope", selectedScope);
-                    node.config.put("ttl_seconds", selectedRetentionSeconds(retention));
+                    node.config.put("ttl_seconds", "temporary".equals(selectedScope)
+                            ? -1 : selectedRetentionSeconds(retention));
                 });
             });
         } else if ("flow.delay".equals(node.kind)) {
