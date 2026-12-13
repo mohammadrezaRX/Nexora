@@ -1893,7 +1893,10 @@ public final class MainActivity extends Activity {
         Runnable refreshWhileValue = () -> {
             String code = WHILE_OPERATOR_CODES[Math.max(0,
                     Math.min(operator.getSelectedItemPosition(), WHILE_OPERATOR_CODES.length - 1))];
+            boolean needsValue = !("is_empty".equals(code) || "not_empty".equals(code)
+                    || "is_true".equals(code) || "is_false".equals(code));
             boolean numeric = "gt".equals(code) || "gte".equals(code) || "lt".equals(code) || "lte".equals(code);
+            setFieldVisibility(value, needsValue ? View.VISIBLE : View.GONE);
             value.setInputType(numeric
                     ? android.text.InputType.TYPE_CLASS_NUMBER
                     | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -2785,7 +2788,10 @@ public final class MainActivity extends Activity {
             addVariableInsertionRow(fields, value);
             Runnable refreshWhileValue = () -> {
                 String code = whileCodes[Math.max(0, Math.min(operator.getSelectedItemPosition(), whileCodes.length - 1))];
+                boolean needsValue = !("is_empty".equals(code) || "not_empty".equals(code)
+                        || "is_true".equals(code) || "is_false".equals(code));
                 boolean numeric = "gt".equals(code) || "gte".equals(code) || "lt".equals(code) || "lte".equals(code);
+                setFieldVisibility(value, needsValue ? View.VISIBLE : View.GONE);
                 value.setInputType(numeric
                         ? android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
