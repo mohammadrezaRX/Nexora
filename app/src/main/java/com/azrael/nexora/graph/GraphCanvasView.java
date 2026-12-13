@@ -258,6 +258,30 @@ public final class GraphCanvasView extends View {
         invalidate();
     }
 
+    /**
+     * Keep the user's current viewport during history restoration. Only refit
+     * when the restored graph is completely outside the visible world area;
+     * this avoids surprising zoom/pan jumps on ordinary Undo and Redo.
+     */
+    public void ensureContentVisible() {
+        if (graph.nodes.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (GraphDocument.Node node : graph.nodes) {
+            minX = Math.min(minX, node.x);
+            minY = Math.min(minY, node.y);
+            maxX = Math.max(maxX, node.x + NODE_W);
+            maxY = Math.max(maxY, node.y + NODE_H);
+        }
+        RectF content = new RectF(minX, minY, maxX, maxY);
+        float visibleLeft = -panX / (density * zoom);
+        float visibleTop = -panY / (density * zoom);
+        RectF viewport = new RectF(visibleLeft, visibleTop,
+                visibleLeft + getWidth() / (density * zoom),
+                visibleTop + getHeight() / (density * zoom));
+        if (!RectF.intersects(content, viewport)) fitToContent();
+    }
+
     private float dp(float value) { return value * density; }
 
     @Override
@@ -1106,13 +1130,22 @@ public final class GraphCanvasView extends View {
         scaleDetector.onTouchEvent(event);
 
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-            multiTouch = true;
+            // A second finger can arrive while a node is being dragged. Commit the
+            // already-visible move before switching to pinch/pan mode so it is not
+            // lost from Undo/Redo and autosave history.
+            boolean commitNodeMove = draggingNode && moved && selected != null;
             draggingNode = false;
+            if (commitNodeMove && graphChangedListener != null)
+                graphChangedListener.onGraphChanged();
+
+            multiTouch = true;
             panning = false;
             connectingFrom = null;
+            connectingOutput = null;
             pendingEdgeSelection = null;
             clearSelectedEdge();
             moved = true;
+            invalidate();
             return true;
         }
 
@@ -1252,11 +1285,20 @@ public final class GraphCanvasView extends View {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
+                // Android may cancel a gesture when a parent takes over the touch
+                // stream. Revert an uncommitted node drag instead of leaving an
+                // unrecorded position in the document.
+                if (draggingNode && selected != null) {
+                    selected.x = nodeStartX;
+                    selected.y = nodeStartY;
+                }
                 connectingFrom = null;
+                connectingOutput = null;
                 pendingEdgeSelection = null;
                 clearSelectedEdge();
                 draggingNode = false;
                 panning = false;
+                multiTouch = false;
                 invalidate();
                 return true;
         }
