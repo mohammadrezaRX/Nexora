@@ -71,6 +71,7 @@ Updated: 2026-12-12
 - Group-selection tools include transactional duplicate/delete, six alignment modes, and horizontal/vertical spacing distribution. Group deletion requires explicit confirmation and preserves the start trigger.
 - Group duplication preserves connections whose source and target are both inside the selection. Connections crossing the selection boundary are omitted; copied groups remain detached from the trigger until explicitly connected.
 - Optional grid snapping places a moved node or group on the nearest canvas grid point while preserving relative positions inside the group. The preference is stored locally.
+- Selecting an edge exposes direct actions to insert a block into that exact route or disconnect it. Disconnecting preserves the downstream graph as an editable draft.
 - If Android cancels a drag, uncommitted node/group movement is reverted. Starting a pinch gesture while moving a node commits the visible move before changing gesture modes.
 - Undo/Redo preserves the current zoom and pan during normal history restoration. The canvas only refits if the restored graph is entirely outside the viewport.
 - Detached-node diagnostics are refreshed after Undo/Redo.
@@ -79,7 +80,7 @@ Updated: 2026-12-12
 
 ### Latest Editor V2 verification
 
-- GitHub Actions run [49120867658](https://github.com/mohammadrezaRX/Nexora/actions/runs/49120867658) completed successfully on commit `347dacc82e078870fca50f09064c14cd5047aec5`.
+- GitHub Actions run [49121126298](https://github.com/mohammadrezaRX/Nexora/actions/runs/49121126298) completed successfully on commit `2c3f3b20e5bbd7d3110b2e39d3e46bf6364d3551`.
 - Android resources and Java sources compiled; the Debug APK was packaged and verified with APK signature schemes v2 and v3.
-- Artifact: `NEXORA-editor-v2-debug-apk`, 1,378,170 bytes.
+- Artifact: `NEXORA-editor-v2-debug-apk`, 1,379,529 bytes.
 - Physical-device installation, touch testing, and visual QA have not yet been recorded. This remains an experimental Editor V2 build, not a final release.
