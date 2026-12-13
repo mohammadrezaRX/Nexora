@@ -63,3 +63,21 @@ Updated: 2026-12-12
 - Android resource compilation, Java compilation, DEX conversion, APK packaging, zipalign and signing succeeded. APK signature verification passed for v1, v2 and v3.
 - Artifact: NEXORA-debug-apk, APK size 1,365,918 bytes. Physical-device installation and manual UI/gesture QA remain outstanding.
 
+
+
+## Editor V2 interaction pass (2026-12-13)
+
+- Canvas now supports a dedicated group-selection mode. Dragging over empty canvas creates a marquee selection; dragging any selected node moves the selected group together.
+- The selection overlay and selected-node outlines are rendered directly on the graph canvas. Normal empty-canvas dragging still pans the workspace when group-selection mode is off.
+- Group movement is recorded as one graph-history operation. If Android cancels the gesture, the uncommitted group movement is reverted. Starting a pinch gesture while moving a node commits that move before changing gesture modes.
+- Undo/Redo now preserves the current zoom and pan during normal history restoration. It only refits the graph if the restored content is entirely outside the viewport.
+- Detached-node diagnostics are refreshed after Undo/Redo.
+- Insertion before an explicit end node with multiple incoming routes is rejected unless a single incoming edge is selected, preventing accidental branch merging.
+- Node duplication now rolls back atomically if validation fails.
+
+### Latest Editor V2 verification
+
+- GitHub Actions run [49119972119](https://github.com/mohammadrezaRX/Nexora/actions/runs/49119972119) completed successfully on commit `1ec55336e42eedc207ba2b7c8ccac6f6b885550a`.
+- Android resources and Java sources compiled; the Debug APK was packaged and verified with APK signature schemes v2 and v3.
+- Artifact: `NEXORA-editor-v2-debug-apk`, 1,373,617 bytes.
+- Physical-device installation, touch testing, and visual QA have not yet been recorded. The feature set therefore remains an experimental Editor V2 build, not a final release.
