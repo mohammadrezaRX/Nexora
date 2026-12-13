@@ -1037,6 +1037,69 @@ public final class GraphDocument {
         }
     }
 
+    /**
+     * Duplicate a selected set as an independent draft group. Connections are
+     * intentionally not copied: cloned branches must be wired explicitly so
+     * a group copy can never execute twice by accident.
+     */
+    public List<Node> duplicateNodes(List<String> nodeIds) {
+        if (nodeIds == null || nodeIds.isEmpty())
+            throw new IllegalArgumentException("ابتدا بلوک‌هایی را برای تکثیر انتخاب کن.");
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            List<Node> copies = new ArrayList<>();
+            Set<String> unique = new HashSet<>();
+            for (String nodeId : nodeIds) {
+                if (nodeId == null || !unique.add(nodeId)) continue;
+                Node source = findNode(nodeId);
+                if (source == null || "trigger.message".equals(source.kind)) continue;
+                Node copy = addNode(id("copy"), source.kind, copyConfig(source.config),
+                        source.x + 300f, source.y + 40f);
+                copies.add(copy);
+            }
+            if (copies.isEmpty())
+                throw new IllegalArgumentException("هیچ بلوک قابل‌تکثیری در انتخاب وجود ندارد.");
+            GraphValidator.validate(this);
+            insertionTargetId = copies.get(copies.size() - 1).id;
+            insertionOutputKey = null;
+            return copies;
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
+        }
+    }
+
+    /**
+     * Delete a selected set as one transaction. Each node is removed using
+     * the same path-preserving rules as single-node deletion. The start trigger
+     * is protected and simply ignored when it is part of a marquee selection.
+     */
+    public int deleteNodes(List<String> nodeIds) {
+        if (nodeIds == null || nodeIds.isEmpty()) return 0;
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            Set<String> unique = new HashSet<>();
+            int deleted = 0;
+            for (String nodeId : nodeIds) {
+                if (nodeId == null || !unique.add(nodeId)) continue;
+                Node node = findNode(nodeId);
+                if (node == null || "trigger.message".equals(node.kind)
+                        || entryNodeId.equals(node.id)) continue;
+                deleteNode(nodeId);
+                deleted++;
+            }
+            if (deleted == 0) return 0;
+            GraphValidator.validate(this);
+            if (insertionTargetId == null || findNode(insertionTargetId) == null)
+                selectDefaultInsertionTarget();
+            return deleted;
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw new IllegalStateException("حذف گروهی انجام نشد؛ برای حفظ ساختار مسیرها همهٔ تغییرات برگردانده شدند: "
+                    + (error.getMessage() == null ? "خطای اعتبارسنجی گراف" : error.getMessage()));
+        }
+    }
+
     public void setInsertionBeforeNode(String nodeId) {
         Node target = findNode(nodeId);
         if (target == null) throw new IllegalArgumentException("بلوک مقصد پیدا نشد.");
