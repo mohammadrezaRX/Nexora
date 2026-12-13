@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
     private static final int OPEN_TEST_LAB = 4112;
     private static final String PREFS = "nexora_preferences";
     private static final String DARK_MODE = "dark_mode";
+    private static final String SNAP_TO_GRID = "snap_to_grid";
     private static final String OPERATOR_CHAT = "support_operator_chat";
     private static final String OPERATOR_SENDER = "support_operator_sender";
 
@@ -207,6 +208,8 @@ public final class MainActivity extends Activity {
 
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
+        canvas.setSnapToGridEnabled(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(SNAP_TO_GRID, false));
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             if (node == null) {
@@ -400,6 +403,31 @@ public final class MainActivity extends Activity {
             if (status != null) status.setText(enabled
                     ? "انتخاب گروهی فعال است؛ روی فضای خالی بکش تا چند بلوک را انتخاب کنی، سپس یکی از آن‌ها را بکش تا همه جابه‌جا شوند."
                     : "حالت انتخاب گروهی خاموش شد؛ گروه انتخاب‌شده همچنان قابل جابه‌جایی است.");
+        });
+
+        Button snapButton = compactButton("شبکه");
+        snapButton.setTextSize(9);
+        snapButton.setContentDescription("چسباندن موقعیت بلوک‌ها به شبکه برای چیدمان دقیق");
+        boolean snapEnabled = canvas.isSnapToGridEnabled();
+        snapButton.setBackground(roundRect(
+                snapEnabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
+                snapEnabled ? colorAccent() : colorBorder(), 11));
+        snapButton.setTextColor(snapEnabled ? colorAccent() : colorText());
+        LinearLayout.LayoutParams snapParams = new LinearLayout.LayoutParams(dp(44), dp(34));
+        snapParams.topMargin = dp(4);
+        controls.addView(snapButton, snapParams);
+        snapButton.setOnClickListener(v -> {
+            boolean enabled = !canvas.isSnapToGridEnabled();
+            canvas.setSnapToGridEnabled(enabled);
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(SNAP_TO_GRID, enabled).apply();
+            snapButton.setBackground(roundRect(
+                    enabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
+                    enabled ? colorAccent() : colorBorder(), 11));
+            snapButton.setTextColor(enabled ? colorAccent() : colorText());
+            if (status != null) status.setText(enabled
+                    ? "چیدمان شبکه فعال شد؛ بلوک‌ها هنگام رهاکردن روی نزدیک‌ترین خانهٔ شبکه قرار می‌گیرند."
+                    : "چیدمان آزاد فعال شد؛ بلوک‌ها بدون چسباندن به شبکه جابه‌جا می‌شوند.");
         });
         return controls;
     }
