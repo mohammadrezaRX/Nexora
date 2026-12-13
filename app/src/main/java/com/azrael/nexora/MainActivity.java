@@ -84,8 +84,8 @@ public final class MainActivity extends Activity {
     private String currentProjectName = "";
 
     private static final String[] VARIABLE_LABELS = {
-            "متن پیام (message_text)", "شناسه دکمه (button_id)", "شناسه گفتگو (chat_id)",
-            "شناسه فرستنده (sender_id)", "شناسه پیام (message_id)"
+            "متن پیام", "گزینه صفحه‌کلید", "شناسه گفتگو",
+            "شناسه فرستنده", "شناسه پیام"
     };
     private static final String[] VARIABLE_CODES = {
             "message_text", "button_id", "chat_id", "sender_id", "message_id"
@@ -1606,7 +1606,12 @@ public final class MainActivity extends Activity {
     }
 
     private String[][] availableVariableChoices() {
-        return VariableRegistry.choices(graph.nodes);
+        java.util.Set<String> reachable = graph.reachableNodeIds();
+        List<GraphDocument.Node> executableNodes = new ArrayList<>();
+        for (GraphDocument.Node node : graph.nodes) {
+            if (reachable.contains(node.id)) executableNodes.add(node);
+        }
+        return VariableRegistry.choices(executableNodes);
     }
 
     private void addVariableInsertionRow(LinearLayout parent, EditText target) {
@@ -2130,7 +2135,7 @@ public final class MainActivity extends Activity {
         showFormDialog("ساخت صفحه‌کلید روبیکا", fields, () -> {
             JSONObject config = collectKeypadConfig(editor);
             addAction("message.send_keypad", config,
-                    "صفحه‌کلید ساخته شد؛ شناسهٔ هر دکمه را می‌توانی در شرط‌ها یا ورودی متغیر استفاده کنی.");
+                    "صفحه‌کلید ساخته شد؛ عنوان دکمه برای کاربر نمایش داده می‌شود و شناسه داخلی فقط در منطق شرط‌ها استفاده می‌شود.");
         });
     }
 
@@ -2140,7 +2145,7 @@ public final class MainActivity extends Activity {
                 : existing.optString("text", "");
         editor.message = addMultilineField(fields, "متن پیام همراه صفحه‌کلید", message);
         addVariableInsertionRow(fields, editor.message);
-        fields.addView(text("هر کارت یک دکمه است. عنوان در روبیکا دیده می‌شود؛ شناسه برای منطق ربات استفاده می‌شود.",
+        fields.addView(text("عنوانی که اینجا می‌نویسی برای کاربر نمایش داده می‌شود. شناسه داخلی هر دکمه خودکار ساخته می‌شود و فقط برای منطق شرط‌ها در بسته نگه داشته می‌شود.",
                 11, colorMuted(), false));
 
         editor.rowsContainer = new LinearLayout(this);
@@ -2290,17 +2295,9 @@ public final class MainActivity extends Activity {
         cell.id.setSingleLine(true);
         cell.id.setText(idValue == null || idValue.trim().isEmpty()
                 ? nextKeypadId(editor, row) : idValue);
-        cell.id.setTextSize(10);
-        cell.id.setHint("button_id");
-        cell.id.setTextColor(colorAccent());
-        cell.id.setHintTextColor(colorMuted());
-        cell.id.setTextDirection(View.TEXT_DIRECTION_LTR);
-        cell.id.setGravity(Gravity.CENTER);
-        cell.id.setPadding(dp(4), dp(2), dp(4), dp(2));
-        cell.id.setBackground(gradientRect(colorCard(), colorSurface(), 8, colorBorder()));
-        LinearLayout.LayoutParams idParams = new LinearLayout.LayoutParams(-1, dp(34));
-        idParams.topMargin = dp(4);
-        cell.view.addView(cell.id, idParams);
+        // Keep the machine identifier in the form model and NXB package,
+        // but never expose it as an editable or visible user-facing field.
+        cell.id.setVisibility(View.GONE);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
         params.setMargins(dp(2), 0, dp(2), 0);
