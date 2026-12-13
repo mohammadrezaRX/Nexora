@@ -2974,7 +2974,7 @@ public final class MainActivity extends Activity {
                     node.config.put("max_iterations", limit);
                 });
             });
-        } else if ("flow.once".equals(node.kind) {
+        } else if ("flow.once".equals(node.kind)) {
             Spinner scope = spinner(new String[] {"برای هر کاربر", "برای هر گفتگو", "برای کل ربات"});
             String[] scopeCodes = {"user", "conversation", "bot"};
             scope.setSelection(Math.max(0, indexOf(scopeCodes,
