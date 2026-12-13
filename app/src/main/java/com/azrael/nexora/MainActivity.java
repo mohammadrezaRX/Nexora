@@ -2393,6 +2393,39 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private byte[] readProjectFile(InputStream input) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > 256 * 1024)
+                throw new IllegalArgumentException("هر فایل پروژه حداکثر ۲۵۶ کیلوبایت است.");
+            bytes.write(buffer, 0, count);
+        }
+        return bytes.toByteArray();
+    }
+
+    private void importProjectFile(Uri fileUri) {
+        try (InputStream input = getContentResolver().openInputStream(fileUri)) {
+            if (input == null) throw new IllegalStateException("خواندن فایل ممکن نیست.");
+            String filename = fileUri.getLastPathSegment();
+            try (Cursor cursor = getContentResolver().query(
+                    fileUri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (column >= 0) filename = cursor.getString(column);
+                }
+            }
+            String mimeType = getContentResolver().getType(fileUri);
+            JSONObject added = graph.addProjectFile(filename, mimeType, readProjectFile(input));
+            changed("فایل به پروژه اضافه شد: " + added.optString("filename"));
+        } catch (Exception error) {
+            toast("افزودن فایل انجام نشد: " + error.getMessage());
+        }
+    }
+
     private void manageProjectFiles() {
         JSONArray files = graph.projectFiles;
         String[] labels = new String[files.length()];
