@@ -173,6 +173,18 @@ public final class GraphCanvasView extends View {
     public boolean isSnapToGridEnabled() { return snapToGridEnabled; }
     public int getSelectedNodeCount() { return selectedNodeIds.size(); }
     public List<String> getSelectedNodeIds() { return new ArrayList<>(selectedNodeIds); }
+    public void setSelectedNodeIds(List<String> nodeIds) {
+        selectedNodeIds.clear();
+        if (nodeIds != null) {
+            for (String id : nodeIds) {
+                if (id != null && graph.findNode(id) != null) selectedNodeIds.add(id);
+            }
+        }
+        String focusId = selectedNodeIds.isEmpty() ? null : selectedNodeIds.iterator().next();
+        setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+        notifyMultiSelectionChanged();
+        invalidate();
+    }
     private void notifyMultiSelectionChanged() {
         if (multiSelectionListener != null)
             multiSelectionListener.onSelectionChanged(selectedNodeIds.size());
