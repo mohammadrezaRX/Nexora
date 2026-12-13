@@ -810,9 +810,24 @@ public final class MainActivity extends Activity {
                 for (int i = 0; i < items.getChildCount(); i++) {
                     View child = items.getChildAt(i);
                     Object tag = child.getTag();
-                    if (tag instanceof String) {
+                    if (tag instanceof String && !"drawer_section".equals(tag)) {
                         child.setVisibility(((String) tag).contains(query) ? View.VISIBLE : View.GONE);
                     }
+                }
+                // Keep category headings only when at least one item in that category matches.
+                for (int i = 0; i < items.getChildCount(); i++) {
+                    View child = items.getChildAt(i);
+                    if (!"drawer_section".equals(child.getTag())) continue;
+                    boolean hasMatch = query.isEmpty();
+                    for (int j = i + 1; j < items.getChildCount(); j++) {
+                        View candidate = items.getChildAt(j);
+                        if ("drawer_section".equals(candidate.getTag())) break;
+                        if (candidate.getVisibility() == View.VISIBLE) {
+                            hasMatch = true;
+                            break;
+                        }
+                    }
+                    child.setVisibility(hasMatch ? View.VISIBLE : View.GONE);
                 }
             }
             @Override public void afterTextChanged(android.text.Editable s) { }
@@ -822,6 +837,7 @@ public final class MainActivity extends Activity {
     }
     private void addDrawerSection(LinearLayout parent, String title) {
         LinearLayout row = new LinearLayout(this);
+        row.setTag("drawer_section");
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(2), dp(13), dp(2), dp(7));
@@ -893,8 +909,9 @@ public final class MainActivity extends Activity {
     private String drawerDrawable(String title) {
         if (title.contains("دریافت و ذخیره فایل")) return "ic_save";
         if (title.contains("ارسال فایل")) return "ic_export";
-        if (title.contains("انتخاب فایل پروژه") || title.contains("فایل‌های پروژه")) return "ic_open";
-        if (title.contains("اطلاعات فایل") || title.contains("فهرست فایل")) return "ic_blocks";
+        if (title.contains("اطلاعات فایل") || title.contains("انتخاب فایل پروژه")
+                || title.contains("فایل‌های پروژه")) return "ic_open";
+        if (title.contains("فهرست فایل")) return "ic_blocks";
         if (title.contains("بررسی وجود فایل")) return "ic_logic";
         if (title.contains("حذف فایل")) return "ic_storage";
         if (title.contains("صفحه‌کلید")) return "ic_keypad";
