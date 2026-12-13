@@ -1967,10 +1967,6 @@ public final class MainActivity extends Activity {
         EditText choices = addField(advanced, "گزینه‌ها با ویرگول جدا شوند", "1, 2, 3");
         EditText invalid = addField(advanced, "پیام راهنمای ورودی نامعتبر", "مقدار واردشده معتبر نیست؛ دوباره تلاش کن.");
         addVariableInsertionRow(advanced, invalid);
-        Spinner attempts = spinner(new String[] {"یک تلاش", "دو تلاش", "سه تلاش", "پنج تلاش", "ده تلاش"});
-        TextView attemptsLabel = text("حداکثر تلاش برای پاسخ معتبر", 11, colorMuted(), true);
-        advanced.addView(attemptsLabel);
-        advanced.addView(attempts, spinnerParams());
 
         Runnable refreshInputFields = () -> {
             boolean buttonMode = source.getSelectedItemPosition() == 1;
@@ -1982,14 +1978,12 @@ public final class MainActivity extends Activity {
             boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
             typeLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
             type.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-            setFieldVisibility(minimum, textMode ? View.VISIBLE : View.GONE);
-            setFieldVisibility(maximum, textMode ? View.VISIBLE : View.GONE);
+            setFieldVisibility(minimum, !buttonMode ? View.VISIBLE : View.GONE);
+            setFieldVisibility(maximum, !buttonMode ? View.VISIBLE : View.GONE);
             setFieldVisibility(minimumValue, numericMode ? View.VISIBLE : View.GONE);
             setFieldVisibility(maximumValue, numericMode ? View.VISIBLE : View.GONE);
             setFieldVisibility(choices, !buttonMode && type.getSelectedItemPosition() == 2
                     ? View.VISIBLE : View.GONE);
-            attemptsLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-            attempts.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
         };
         source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
@@ -2028,8 +2022,6 @@ public final class MainActivity extends Activity {
                 if (!lower.isEmpty()) config.put("minimum_value", Double.parseDouble(lower));
                 if (!upper.isEmpty()) config.put("maximum_value", Double.parseDouble(upper));
             }
-            config.put("max_attempts", buttonMode ? 1 : new int[] {1, 2, 3, 5, 10}[
-                    Math.max(0, Math.min(attempts.getSelectedItemPosition(), 4))]);
             if (!buttonMode && type.getSelectedItemPosition() == 2) {
                 org.json.JSONArray values = new org.json.JSONArray();
                 for (String item : choices.getText().toString().split(",")) {
@@ -2880,15 +2872,6 @@ public final class MainActivity extends Activity {
                 }
             }
             EditText choices = addField(advanced, "گزینه‌ها با ویرگول جدا شوند", choiceText.toString());
-            int[] attemptCodes = {1, 2, 3, 5, 10};
-            Spinner attempts = spinner(new String[] {"یک تلاش", "دو تلاش", "سه تلاش", "پنج تلاش", "ده تلاش"});
-            int attemptIndex = 2;
-            for (int i = 0; i < attemptCodes.length; i++)
-                if (attemptCodes[i] == node.config.optInt("max_attempts", 3)) attemptIndex = i;
-            attempts.setSelection(attemptIndex);
-            TextView attemptsLabel = text("حداکثر تلاش برای پاسخ معتبر", 11, colorMuted(), true);
-            advanced.addView(attemptsLabel);
-            advanced.addView(attempts, spinnerParams());
             EditText invalid = addField(advanced, "پیام خطای ورودی", node.config.optString("invalid_message"));
             addVariableInsertionRow(advanced, invalid);
 
@@ -2910,14 +2893,12 @@ public final class MainActivity extends Activity {
                 refreshInputMode.run();
                 typeLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
                 type.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-                setFieldVisibility(minimum, textMode ? View.VISIBLE : View.GONE);
-                setFieldVisibility(maximum, textMode ? View.VISIBLE : View.GONE);
+                setFieldVisibility(minimum, !buttonMode ? View.VISIBLE : View.GONE);
+                setFieldVisibility(maximum, !buttonMode ? View.VISIBLE : View.GONE);
                 setFieldVisibility(minimumValue, numericMode ? View.VISIBLE : View.GONE);
                 setFieldVisibility(maximumValue, numericMode ? View.VISIBLE : View.GONE);
                 setFieldVisibility(choices, !buttonMode && type.getSelectedItemPosition() == 2
                         ? View.VISIBLE : View.GONE);
-                attemptsLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-                attempts.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
             };
             source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
@@ -2953,8 +2934,6 @@ public final class MainActivity extends Activity {
                     node.config.put("min_length", min);
                     node.config.put("max_length", max);
                     node.config.put("ttl_seconds", retentionSeconds);
-                    node.config.put("max_attempts", buttonMode ? 1
-                            : attemptCodes[Math.max(0, Math.min(attempts.getSelectedItemPosition(), attemptCodes.length - 1))]);
                     node.config.put("invalid_message", invalid.getText().toString().trim());
                     node.config.remove("minimum_value");
                     node.config.remove("maximum_value");
