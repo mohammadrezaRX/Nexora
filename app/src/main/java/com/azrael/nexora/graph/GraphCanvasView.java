@@ -22,6 +22,8 @@ import android.view.View;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -148,6 +150,7 @@ public final class GraphCanvasView extends View {
         selectingRegion = false;
         draggingNode = false;
         panning = false;
+        notifyMultiSelectionChanged();
         invalidate();
     }
 
@@ -169,6 +172,11 @@ public final class GraphCanvasView extends View {
     public void setSnapToGridEnabled(boolean enabled) { snapToGridEnabled = enabled; }
     public boolean isSnapToGridEnabled() { return snapToGridEnabled; }
     public int getSelectedNodeCount() { return selectedNodeIds.size(); }
+    public List<String> getSelectedNodeIds() { return new ArrayList<>(selectedNodeIds); }
+    private void notifyMultiSelectionChanged() {
+        if (multiSelectionListener != null)
+            multiSelectionListener.onSelectionChanged(selectedNodeIds.size());
+    }
     public void setUnreachableNodeIds(Set<String> values) {
         unreachableNodeIds = values == null ? new HashSet<>() : new HashSet<>(values);
         invalidate();
@@ -192,6 +200,7 @@ public final class GraphCanvasView extends View {
         selectionRect = null;
         selectingRegion = false;
         setSelectedNode(null);
+        notifyMultiSelectionChanged();
     }
 
     private void clearSelectedEdge() {
@@ -1251,6 +1260,9 @@ public final class GraphCanvasView extends View {
                 String[] output = new String[1];
                 GraphDocument.Node source = hitOutput(x, y, output);
                 if (source != null) {
+                    selectedNodeIds.clear();
+                    dragStartPositions.clear();
+                    notifyMultiSelectionChanged();
                     pendingEdgeSelection = null;
                     clearSelectedEdge();
                     connectingFrom = source.id;
@@ -1265,6 +1277,7 @@ public final class GraphCanvasView extends View {
                     if (edge != null) {
                         selectedNodeIds.clear();
                         dragStartPositions.clear();
+                        notifyMultiSelectionChanged();
                         pendingEdgeSelection = edge;
                         selectedEdgeFrom = edge.from;
                         selectedEdgeOutput = edge.output;
@@ -1288,8 +1301,10 @@ public final class GraphCanvasView extends View {
                             dragStartPositions.clear();
                             setSelectedNode(null);
                         } else {
-                            if (hit == null || !selectedNodeIds.contains(hit.id))
+                            if (hit == null || !selectedNodeIds.contains(hit.id)) {
                                 selectedNodeIds.clear();
+                                notifyMultiSelectionChanged();
+                            }
                             if (hit != null && selectionModeEnabled)
                                 selectedNodeIds.add(hit.id);
                             setSelectedNode(hit);
@@ -1374,8 +1389,7 @@ public final class GraphCanvasView extends View {
                     setSelectedNode(focusId == null ? null : graph.findNode(focusId));
                     selectionRect = null;
                     selectingRegion = false;
-                    if (multiSelectionListener != null)
-                        multiSelectionListener.onSelectionChanged(selectedNodeIds.size());
+                    notifyMultiSelectionChanged();
                 } else if (connectingFrom != null) {
                     GraphDocument.Node target = hitInput(x, y);
                     try {
@@ -1412,8 +1426,7 @@ public final class GraphCanvasView extends View {
                     }
                 } else if (selected != null && !moved) {
                     if (selectionListener != null) selectionListener.onSelected(selected);
-                    if (selectionModeEnabled && multiSelectionListener != null)
-                        multiSelectionListener.onSelectionChanged(selectedNodeIds.size());
+                    if (selectionModeEnabled) notifyMultiSelectionChanged();
                     if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
                         nodeActionListener.onNodeAction(selected);
                 }
