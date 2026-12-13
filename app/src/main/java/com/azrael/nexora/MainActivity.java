@@ -466,7 +466,7 @@ public final class MainActivity extends Activity {
         GraphDocument.Node source = graph.findNode(selectedEdgeSourceId);
         GraphDocument.Node target = graph.findNode(selectedEdgeTargetId);
         if (source == null || target == null) {
-            canvas.clearSelectedEdge();
+            canvas.clearSelection();
             return;
         }
         final String sourceId = selectedEdgeSourceId;
