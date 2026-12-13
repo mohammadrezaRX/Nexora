@@ -1762,6 +1762,8 @@ public final class MainActivity extends Activity {
         picker.spinner = spinner(options[1]);
         int selected = indexOf(picker.codes, currentId == null ? "" : currentId);
         if (selected >= 0) picker.spinner.setSelection(selected);
+        picker.label.setVisibility(View.GONE);
+        picker.spinner.setVisibility(View.GONE);
         parent.addView(picker.label);
         parent.addView(picker.spinner, spinnerParams());
         return picker;
@@ -2000,14 +2002,23 @@ public final class MainActivity extends Activity {
         Spinner operator = spinner(WHILE_OPERATOR_LABELS);
         fields.addView(text("عملگر", 11, colorMuted(), true));
         fields.addView(operator, spinnerParams());
-        EditText value = addField(fields, "مقدار مقایسه", "");
+        LinearLayout textValueSection = new LinearLayout(this);
+        textValueSection.setOrientation(LinearLayout.VERTICAL);
+        EditText value = addField(textValueSection, "مقدار مقایسه", "");
+        addVariableInsertionRow(textValueSection, value);
+        fields.addView(textValueSection);
+        ButtonValuePicker buttonValue = addButtonValuePicker(fields, "");
+
         Runnable refreshWhileValue = () -> {
             String code = WHILE_OPERATOR_CODES[Math.max(0,
                     Math.min(operator.getSelectedItemPosition(), WHILE_OPERATOR_CODES.length - 1))];
             boolean needsValue = !("is_empty".equals(code) || "not_empty".equals(code)
                     || "is_true".equals(code) || "is_false".equals(code));
             boolean numeric = "gt".equals(code) || "gte".equals(code) || "lt".equals(code) || "lte".equals(code);
-            setFieldVisibility(value, needsValue ? View.VISIBLE : View.GONE);
+            boolean buttonMode = "button_id".equals(selectedVariable(variable));
+            textValueSection.setVisibility(needsValue && !buttonMode ? View.VISIBLE : View.GONE);
+            buttonValue.label.setVisibility(needsValue && buttonMode ? View.VISIBLE : View.GONE);
+            buttonValue.spinner.setVisibility(needsValue && buttonMode ? View.VISIBLE : View.GONE);
             value.setInputType(numeric
                     ? android.text.InputType.TYPE_CLASS_NUMBER
                     | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -2021,6 +2032,19 @@ public final class MainActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> parentView) { }
         });
+        variable.spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                refreshWhileValue.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
+        });
+        variable.custom.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshWhileValue.run();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
         refreshWhileValue.run();
         EditText limit = addIntegerField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
         fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی «خروج» مسیر بعد از حلقه است.",
@@ -2029,12 +2053,15 @@ public final class MainActivity extends Activity {
             int maximum = Integer.parseInt(limit.getText().toString().trim());
             if (maximum < 1 || maximum > 100)
                 throw new IllegalArgumentException("حداکثر تکرار باید بین ۱ تا ۱۰۰ باشد.");
-            JSONObject c = new JSONObject();
-            c.put("variable", selectedVariable(variable));
-            c.put("operator", WHILE_OPERATOR_CODES[Math.max(0, Math.min(operator.getSelectedItemPosition(), WHILE_OPERATOR_CODES.length-1))]);
-            c.put("value", value.getText().toString());
-            c.put("max_iterations", maximum);
-            graph.addBranchAction("flow.while", c, new String[] {"body","done"});
+            String selected = selectedVariable(variable);
+            JSONObject config = new JSONObject();
+            config.put("variable", selected);
+            config.put("operator", WHILE_OPERATOR_CODES[Math.max(0,
+                    Math.min(operator.getSelectedItemPosition(), WHILE_OPERATOR_CODES.length - 1))]);
+            config.put("value", "button_id".equals(selected)
+                    ? selectedButtonValue(buttonValue) : value.getText().toString());
+            config.put("max_iterations", maximum);
+            graph.addBranchAction("flow.while", config, new String[] {"body","done"});
             changed("حلقهٔ شرطی اضافه شد؛ مسیر بدنه را پس از هر تکرار به ورودی حلقه وصل کن.");
         });
     }
@@ -2885,14 +2912,21 @@ public final class MainActivity extends Activity {
             operator.setSelection(Math.max(0, indexOf(whileCodes, node.config.optString("operator", "lt"))));
             fields.addView(text("عملگر شرط", 11, colorMuted(), true));
             fields.addView(operator, spinnerParams());
-            EditText value = addField(fields, "مقدار مقایسه", node.config.optString("value", ""));
-            addVariableInsertionRow(fields, value);
+            LinearLayout textValueSection = new LinearLayout(this);
+            textValueSection.setOrientation(LinearLayout.VERTICAL);
+            EditText value = addField(textValueSection, "مقدار مقایسه", node.config.optString("value", ""));
+            addVariableInsertionRow(textValueSection, value);
+            fields.addView(textValueSection);
+            ButtonValuePicker buttonValue = addButtonValuePicker(fields, node.config.optString("value", ""));
             Runnable refreshWhileValue = () -> {
                 String code = whileCodes[Math.max(0, Math.min(operator.getSelectedItemPosition(), whileCodes.length - 1))];
                 boolean needsValue = !("is_empty".equals(code) || "not_empty".equals(code)
                         || "is_true".equals(code) || "is_false".equals(code));
                 boolean numeric = "gt".equals(code) || "gte".equals(code) || "lt".equals(code) || "lte".equals(code);
-                setFieldVisibility(value, needsValue ? View.VISIBLE : View.GONE);
+                boolean buttonMode = "button_id".equals(selectedVariable(variable));
+                textValueSection.setVisibility(needsValue && !buttonMode ? View.VISIBLE : View.GONE);
+                buttonValue.label.setVisibility(needsValue && buttonMode ? View.VISIBLE : View.GONE);
+                buttonValue.spinner.setVisibility(needsValue && buttonMode ? View.VISIBLE : View.GONE);
                 value.setInputType(numeric
                         ? android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -2905,6 +2939,19 @@ public final class MainActivity extends Activity {
                     refreshWhileValue.run();
                 }
                 @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            variable.spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                    refreshWhileValue.run();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            variable.custom.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    refreshWhileValue.run();
+                }
+                @Override public void afterTextChanged(android.text.Editable s) { }
             });
             refreshWhileValue.run();
             EditText maximum = addIntegerField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
@@ -2922,11 +2969,12 @@ public final class MainActivity extends Activity {
                     node.config.put("variable", selected);
                     node.config.put("operator", whileCodes[Math.max(0,
                             Math.min(operator.getSelectedItemPosition(), whileCodes.length - 1))]);
-                    node.config.put("value", value.getText().toString());
+                    node.config.put("value", "button_id".equals(selected)
+                            ? selectedButtonValue(buttonValue) : value.getText().toString());
                     node.config.put("max_iterations", limit);
                 });
             });
-        } else if ("flow.once".equals(node.kind)) {
+        } else if ("flow.once".equals(node.kind) {
             Spinner scope = spinner(new String[] {"برای هر کاربر", "برای هر گفتگو", "برای کل ربات"});
             String[] scopeCodes = {"user", "conversation", "bot"};
             scope.setSelection(Math.max(0, indexOf(scopeCodes,
