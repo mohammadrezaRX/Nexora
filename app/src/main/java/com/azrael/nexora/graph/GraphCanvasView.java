@@ -21,7 +21,10 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 public final class GraphCanvasView extends View {
@@ -33,6 +36,7 @@ public final class GraphCanvasView extends View {
     }
     public interface NodeActionListener { void onNodeAction(GraphDocument.Node node); }
     public interface GraphChangedListener { void onGraphChanged(); }
+    public interface MultiSelectionListener { void onSelectionChanged(int count); }
 
     private static final float NODE_W = 260f;
     private static final float NODE_H = 112f;
@@ -57,7 +61,15 @@ public final class GraphCanvasView extends View {
     private EdgeSelectionListener edgeSelectionListener;
     private NodeActionListener nodeActionListener;
     private GraphChangedListener graphChangedListener;
+    private MultiSelectionListener multiSelectionListener;
     private Set<String> unreachableNodeIds = new HashSet<>();
+    private final Set<String> selectedNodeIds = new LinkedHashSet<>();
+    private final Map<String, float[]> dragStartPositions = new HashMap<>();
+    private boolean selectionModeEnabled;
+    private boolean selectingRegion;
+    private float selectionAnchorX;
+    private float selectionAnchorY;
+    private RectF selectionRect;
     private float panX;
     private float panY;
     private float zoom = 0.88f;
@@ -129,6 +141,10 @@ public final class GraphCanvasView extends View {
         connectingOutput = null;
         pendingEdgeSelection = null;
         clearSelectedEdge();
+        selectedNodeIds.clear();
+        dragStartPositions.clear();
+        selectionRect = null;
+        selectingRegion = false;
         draggingNode = false;
         panning = false;
         invalidate();
@@ -140,6 +156,16 @@ public final class GraphCanvasView extends View {
     public void setEdgeSelectionListener(EdgeSelectionListener value) { edgeSelectionListener = value; }
     public void setNodeActionListener(NodeActionListener value) { nodeActionListener = value; }
     public void setGraphChangedListener(GraphChangedListener value) { graphChangedListener = value; }
+    public void setMultiSelectionListener(MultiSelectionListener value) { multiSelectionListener = value; }
+    public void setSelectionModeEnabled(boolean enabled) {
+        selectionModeEnabled = enabled;
+        selectingRegion = false;
+        selectionRect = null;
+        dragStartPositions.clear();
+        invalidate();
+    }
+    public boolean isSelectionModeEnabled() { return selectionModeEnabled; }
+    public int getSelectedNodeCount() { return selectedNodeIds.size(); }
     public void setUnreachableNodeIds(Set<String> values) {
         unreachableNodeIds = values == null ? new HashSet<>() : new HashSet<>(values);
         invalidate();
@@ -158,6 +184,10 @@ public final class GraphCanvasView extends View {
     public void clearSelection() {
         pendingEdgeSelection = null;
         clearSelectedEdge();
+        selectedNodeIds.clear();
+        dragStartPositions.clear();
+        selectionRect = null;
+        selectingRegion = false;
         setSelectedNode(null);
     }
 
@@ -302,6 +332,7 @@ public final class GraphCanvasView extends View {
             if (RectF.intersects(viewport, nodeBounds)) drawNode(screen, node);
         }
         drawConnectionPreview(screen);
+        drawSelectionRectangle(screen);
         screen.restore();
     }
     private int backgroundGrid() { return darkMode ? 0xFF142234 : 0xFFE7EEF6; }
@@ -513,12 +544,16 @@ public final class GraphCanvasView extends View {
 
         boolean unreachable = unreachableNodeIds.contains(node.id);
         paint.setStyle(Paint.Style.STROKE);
+        boolean selectedInGroup = selectedNodeIds.contains(node.id);
         if (node == selected) {
             paint.setColor((0x006ADCF2) | ((int) (0x1C + selectionPulse * 0x28) << 24));
             paint.setStrokeWidth(8f + selectionPulse * 2.5f);
             canvas.drawRoundRect(rect, 18, 18, paint);
             paint.setColor(0xFF9CEFFF);
             paint.setStrokeWidth(2f + selectionPulse * 0.8f);
+        } else if (selectedInGroup) {
+            paint.setColor(0xFF6ADCF2);
+            paint.setStrokeWidth(2.0f);
         } else {
             paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
             paint.setStrokeWidth(unreachable ? 2.1f : 1.0f);
@@ -770,6 +805,20 @@ public final class GraphCanvasView extends View {
         canvas.drawCircle(x, y, PORT_R, paint);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawCircle(x, y, 2.8f, paint);
+    }
+
+    private void drawSelectionRectangle(Canvas canvas) {
+        if (selectionRect == null) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(darkMode ? 0x263FCBE8 : 0x22318FBD);
+        canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.8f);
+        paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
+        paint.setColor(darkMode ? 0xFF6ADCF2 : 0xFF167FA5);
+        canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
+        paint.setPathEffect(null);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     private void drawConnectionPreview(Canvas canvas) {
@@ -1130,15 +1179,17 @@ public final class GraphCanvasView extends View {
         scaleDetector.onTouchEvent(event);
 
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-            // A second finger can arrive while a node is being dragged. Commit the
-            // already-visible move before switching to pinch/pan mode so it is not
-            // lost from Undo/Redo and autosave history.
+            // A second finger can arrive while a node/group is being dragged.
+            // Commit the visible move before handing the gesture to pinch/zoom.
             boolean commitNodeMove = draggingNode && moved && selected != null;
             draggingNode = false;
+            dragStartPositions.clear();
             if (commitNodeMove && graphChangedListener != null)
                 graphChangedListener.onGraphChanged();
 
             multiTouch = true;
+            selectingRegion = false;
+            selectionRect = null;
             panning = false;
             connectingFrom = null;
             connectingOutput = null;
@@ -1187,22 +1238,52 @@ public final class GraphCanvasView extends View {
                 } else {
                     GraphDocument.Edge edge = hitEdge(x, y);
                     if (edge != null) {
+                        selectedNodeIds.clear();
+                        dragStartPositions.clear();
                         pendingEdgeSelection = edge;
                         selectedEdgeFrom = edge.from;
                         selectedEdgeOutput = edge.output;
                         selectedEdgeTo = edge.to;
                         setSelectedNode(null);
                         draggingNode = false;
+                        selectingRegion = false;
+                        selectionRect = null;
                         panning = true;
                     } else {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
-                        setSelectedNode(hitNode(x, y));
-                        draggingNode = selected != null;
-                        panning = selected == null;
-                        if (draggingNode) {
-                            nodeStartX = selected.x;
-                            nodeStartY = selected.y;
+                        GraphDocument.Node hit = hitNode(x, y);
+                        if (selectionModeEnabled && hit == null) {
+                            selectionAnchorX = x;
+                            selectionAnchorY = y;
+                            selectionRect = new RectF(x, y, x, y);
+                            selectingRegion = true;
+                            draggingNode = false;
+                            panning = false;
+                            dragStartPositions.clear();
+                            setSelectedNode(null);
+                        } else {
+                            if (hit == null || !selectedNodeIds.contains(hit.id))
+                                selectedNodeIds.clear();
+                            if (hit != null && selectionModeEnabled)
+                                selectedNodeIds.add(hit.id);
+                            setSelectedNode(hit);
+                            draggingNode = selected != null;
+                            selectingRegion = false;
+                            selectionRect = null;
+                            panning = selected == null;
+                            dragStartPositions.clear();
+                            if (draggingNode) {
+                                nodeStartX = selected.x;
+                                nodeStartY = selected.y;
+                                if (selectedNodeIds.contains(selected.id) && selectedNodeIds.size() > 1) {
+                                    for (String id : selectedNodeIds) {
+                                        GraphDocument.Node member = graph.findNode(id);
+                                        if (member != null)
+                                            dragStartPositions.put(id, new float[] {member.x, member.y});
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1219,12 +1300,26 @@ public final class GraphCanvasView extends View {
                         clearSelectedEdge();
                     }
                 }
-                if (connectingFrom != null) {
+                if (selectingRegion && selectionRect != null) {
+                    selectionRect.set(Math.min(selectionAnchorX, x), Math.min(selectionAnchorY, y),
+                            Math.max(selectionAnchorX, x), Math.max(selectionAnchorY, y));
+                } else if (connectingFrom != null) {
                     pointerX = event.getX();
                     pointerY = event.getY();
                 } else if (draggingNode && selected != null) {
-                    selected.x = nodeStartX + dx / (density * zoom);
-                    selected.y = nodeStartY + dy / (density * zoom);
+                    float worldDx = dx / (density * zoom);
+                    float worldDy = dy / (density * zoom);
+                    if (!dragStartPositions.isEmpty()) {
+                        for (Map.Entry<String, float[]> item : dragStartPositions.entrySet()) {
+                            GraphDocument.Node member = graph.findNode(item.getKey());
+                            if (member == null) continue;
+                            member.x = item.getValue()[0] + worldDx;
+                            member.y = item.getValue()[1] + worldDy;
+                        }
+                    } else {
+                        selected.x = nodeStartX + worldDx;
+                        selected.y = nodeStartY + worldDy;
+                    }
                 } else if (panning) {
                     panX += dx;
                     panY += dy;
@@ -1236,7 +1331,26 @@ public final class GraphCanvasView extends View {
             }
             case MotionEvent.ACTION_UP: {
                 boolean nodePositionChanged = draggingNode && moved;
-                if (connectingFrom != null) {
+                if (selectingRegion) {
+                    if (moved && selectionRect != null) {
+                        selectedNodeIds.clear();
+                        for (GraphDocument.Node node : graph.nodes) {
+                            RectF bounds = new RectF(node.x, node.y,
+                                    node.x + NODE_W, node.y + NODE_H);
+                            if (RectF.intersects(selectionRect, bounds))
+                                selectedNodeIds.add(node.id);
+                        }
+                    } else {
+                        selectedNodeIds.clear();
+                    }
+                    String focusId = selectedNodeIds.isEmpty()
+                            ? null : selectedNodeIds.iterator().next();
+                    setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+                    selectionRect = null;
+                    selectingRegion = false;
+                    if (multiSelectionListener != null)
+                        multiSelectionListener.onSelectionChanged(selectedNodeIds.size());
+                } else if (connectingFrom != null) {
                     GraphDocument.Node target = hitInput(x, y);
                     try {
                         if (target != null) {
@@ -1272,12 +1386,15 @@ public final class GraphCanvasView extends View {
                     }
                 } else if (selected != null && !moved) {
                     if (selectionListener != null) selectionListener.onSelected(selected);
+                    if (selectionModeEnabled && multiSelectionListener != null)
+                        multiSelectionListener.onSelectionChanged(selectedNodeIds.size());
                     if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
                         nodeActionListener.onNodeAction(selected);
                 }
                 pendingEdgeSelection = null;
                 draggingNode = false;
                 panning = false;
+                dragStartPositions.clear();
                 if (nodePositionChanged && graphChangedListener != null)
                     graphChangedListener.onGraphChanged();
                 performClick();
@@ -1286,15 +1403,26 @@ public final class GraphCanvasView extends View {
             }
             case MotionEvent.ACTION_CANCEL:
                 // Android may cancel a gesture when a parent takes over the touch
-                // stream. Revert an uncommitted node drag instead of leaving an
-                // unrecorded position in the document.
+                // stream. Revert an uncommitted node or group drag.
                 if (draggingNode && selected != null) {
-                    selected.x = nodeStartX;
-                    selected.y = nodeStartY;
+                    if (!dragStartPositions.isEmpty()) {
+                        for (Map.Entry<String, float[]> item : dragStartPositions.entrySet()) {
+                            GraphDocument.Node member = graph.findNode(item.getKey());
+                            if (member == null) continue;
+                            member.x = item.getValue()[0];
+                            member.y = item.getValue()[1];
+                        }
+                    } else {
+                        selected.x = nodeStartX;
+                        selected.y = nodeStartY;
+                    }
                 }
                 connectingFrom = null;
                 connectingOutput = null;
                 pendingEdgeSelection = null;
+                selectionRect = null;
+                selectingRegion = false;
+                dragStartPositions.clear();
                 clearSelectedEdge();
                 draggingNode = false;
                 panning = false;
