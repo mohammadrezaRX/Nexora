@@ -2800,7 +2800,7 @@ public final class MainActivity extends Activity {
             fields.addView(operation, spinnerParams());
             LinearLayout valueSection = new LinearLayout(this);
             valueSection.setOrientation(LinearLayout.VERTICAL);
-            EditText value = addField(valueSection, "مقدار یا گام عددی", node.config.optString("value", "1"));
+            EditText value = addDecimalField(valueSection, "مقدار یا گام عددی", node.config.optString("value", "1"));
             addVariableInsertionRow(valueSection, value);
             fields.addView(valueSection);
             Runnable refreshVariableOperation = () -> {
