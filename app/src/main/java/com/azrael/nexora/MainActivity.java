@@ -1736,7 +1736,14 @@ public final class MainActivity extends Activity {
         fields.addView(text("نوع مقدار", 11, colorMuted(), true));
         fields.addView(type, spinnerParams());
 
-        EditText value = addField(fields, "مقدار اولیه یا مقدار عملیات", "");
+        LinearLayout valueSection = new LinearLayout(this);
+        valueSection.setOrientation(LinearLayout.VERTICAL);
+        EditText value = addField(valueSection, "مقدار اولیه یا مقدار عملیات", "");
+        addVariableInsertionRow(valueSection, value);
+        fields.addView(valueSection);
+        Spinner booleanValue = spinner(new String[] {"درست", "نادرست"});
+        fields.addView(text("مقدار بولی", 11, colorMuted(), true));
+        fields.addView(booleanValue, spinnerParams());
 
         Spinner retention = retentionSpinner(-1);
         fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
@@ -1755,30 +1762,33 @@ public final class MainActivity extends Activity {
         Runnable refresh = () -> {
             int op = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
             int selectedScope = Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1));
+            int selectedType = Math.max(0, Math.min(type.getSelectedItemPosition(), typeCodes.length - 1));
             boolean defining = op == 0;
             boolean deleting = op == operationCodes.length - 1;
             boolean persistent = selectedScope != 0;
-            setFieldVisibility(value, deleting ? View.GONE : View.VISIBLE);
+            boolean booleanMode = defining && "boolean".equals(typeCodes[selectedType]);
+            valueSection.setVisibility(!deleting && !booleanMode ? View.VISIBLE : View.GONE);
+            booleanValue.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
             type.setVisibility(defining ? View.VISIBLE : View.GONE);
             onlyIfUnset.setVisibility(defining ? View.VISIBLE : View.GONE);
             retention.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
             retentionNote.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
-            if (defining) {
-                value.setHint("مقدار اولیه یا مقدار جدید");
-                if (type.getSelectedItemPosition() == 1) {
-                    value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                            | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
-                            | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-                } else {
-                    value.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                            | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                            | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-                }
-            } else if (!deleting) {
-                value.setHint("مقدار یا گام عددی؛ برای افزایش و کاهش معمولاً ۱");
+
+            if (defining && "number".equals(typeCodes[selectedType])) {
                 value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                         | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                value.setHint("عدد اولیه یا مقدار جدید");
+            } else if (defining) {
+                value.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                value.setHint("مقدار اولیه یا مقدار جدید");
+            } else if (!deleting) {
+                value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                value.setHint("مقدار یا گام عددی؛ برای افزایش و کاهش معمولاً ۱");
             }
         };
         AdapterView.OnItemSelectedListener refreshListener = new AdapterView.OnItemSelectedListener() {
@@ -1797,6 +1807,7 @@ public final class MainActivity extends Activity {
             if (rawName.isEmpty()) throw new IllegalArgumentException("نام متغیر را وارد کن.");
             int opIndex = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
             int scopeIndex = Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1));
+            int typeIndex = Math.max(0, Math.min(type.getSelectedItemPosition(), typeCodes.length - 1));
             String selectedScope = scopeCodes[scopeIndex];
             String baseName = rawName;
             if (rawName.startsWith("user.") || rawName.startsWith("bot.")) {
@@ -1816,9 +1827,12 @@ public final class MainActivity extends Activity {
                     ? -1 : selectedRetentionSeconds(retention);
 
             if ("set".equals(opCode)) {
+                String selectedValue = "boolean".equals(typeCodes[typeIndex])
+                        ? (booleanValue.getSelectedItemPosition() == 0 ? "true" : "false")
+                        : value.getText().toString();
                 config.put("name", baseName);
-                config.put("value", value.getText().toString());
-                config.put("value_type", typeCodes[Math.max(0, Math.min(type.getSelectedItemPosition(), 2))]);
+                config.put("value", selectedValue);
+                config.put("value_type", typeCodes[typeIndex]);
                 config.put("scope", selectedScope);
                 config.put("only_if_unset", onlyIfUnset.isChecked());
                 config.put("ttl_seconds", ttl);
@@ -1834,218 +1848,6 @@ public final class MainActivity extends Activity {
                 addAction("data.modify_variable", config,
                         "delete".equals(opCode) ? "متغیر حذف شد." : "عملیات متغیر اضافه شد.");
             }
-        });
-    }
-
-    private void addRecord() {
-        LinearLayout fields = formContainer();
-        String[] operationCodes = {"upsert", "get", "update", "delete", "list"};
-        Spinner operation = spinner(new String[] {
-                "\u0627\u06cc\u062c\u0627\u062f \u06cc\u0627 \u062c\u0627\u06cc\u06af\u0632\u06cc\u0646\u06cc",
-                "\u062e\u0648\u0627\u0646\u062f\u0646", "\u0648\u06cc\u0631\u0627\u06cc\u0634",
-                "\u062d\u0630\u0641", "\u0641\u0647\u0631\u0633\u062a"
-        });
-        fields.addView(text("\u0639\u0645\u0644\u06cc\u0627\u062a", 11, colorMuted(), true));
-        fields.addView(operation, spinnerParams());
-        EditText collection = addField(fields, "\u0646\u0627\u0645 \u0645\u062c\u0645\u0648\u0639\u0647 (\u0645\u062b\u0644\u0627\u064b tickets)", "records");
-        EditText recordId = addField(fields, "\u0634\u0646\u0627\u0633\u0647 \u0631\u06a9\u0648\u0631\u062f (\u0628\u0631\u0627\u06cc \u0641\u0647\u0631\u0633\u062a \u062e\u0627\u0644\u06cc \u0628\u0645\u0627\u0646\u062f)", "{{sender_id}}");
-        EditText fieldsJson = addMultilineField(fields, "\u0641\u06cc\u0644\u062f\u0647\u0627 \u0628\u0647 \u0635\u0648\u0631\u062a JSON", "{\"status\":\"open\"}");
-        EditText mappingsJson = addMultilineField(fields, "\u0646\u0642\u0634\u0647 \u0641\u06cc\u0644\u062f\u0647\u0627 \u0628\u0647 \u0645\u062a\u063a\u06cc\u0631\u0647\u0627 (JSON)", "{}");
-        EditText resultVariable = addField(fields, "\u0645\u062a\u063a\u06cc\u0631 \u062e\u0631\u0648\u062c\u06cc \u06a9\u0644 \u0631\u06a9\u0648\u0631\u062f (\u0627\u062e\u062a\u06cc\u0627\u0631\u06cc)", "record");
-        fields.addView(text("\u0645\u062b\u0627\u0644: status={{ticket_status}}, owner={{sender_id}}. \u0645\u0642\u0627\u062f\u06cc\u0631 \u0645\u062a\u063a\u06cc\u0631\u0647\u0627 \u062f\u0627\u062e\u0644 \u0627\u0644\u06af\u0648\u06cc JSON \u0642\u0631\u0627\u0631 \u0645\u06cc\u200c\u06af\u06cc\u0631\u0646\u062f.", 10, colorMuted(), false));
-        showFormDialog("\u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f", fields, () -> {
-            JSONObject config = new JSONObject();
-            int selected = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
-            config.put("operation", operationCodes[selected]);
-            config.put("collection", collection.getText().toString().trim());
-            config.put("record_id", recordId.getText().toString().trim());
-            config.put("fields", new JSONObject(fieldsJson.getText().toString()));
-            config.put("field_variables", new JSONObject(mappingsJson.getText().toString()));
-            config.put("result_variable", resultVariable.getText().toString().trim());
-            graph.addBranchAction("data.record", config, new String[] {"success", "not_found"});
-            changed("\u0628\u0644\u0648\u06a9 \u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f \u0627\u0636\u0627\u0641\u0647 \u0634\u062f.");
-        });
-    }
-
-    private void manageProjectFiles() {
-        JSONArray files = graph.projectFiles;
-        String[] labels = new String[files.length()];
-        String[] ids = new String[files.length()];
-        for (int i = 0; i < files.length(); i++) {
-            JSONObject item = files.optJSONObject(i);
-            if (item == null) continue;
-            labels[i] = item.optString("filename", "file");
-            ids[i] = item.optString("assetId");
-        }
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("فایل‌های همراه پروژه")
-                .setItems(labels, (d, which) -> new AlertDialog.Builder(this)
-                        .setTitle("حذف فایل پروژه؟")
-                        .setMessage(labels[which] + "\nبا حذف این فایل، ارجاع‌های آن در گراف دیگر قابل resolve نیستند.")
-                        .setNegativeButton("لغو", null)
-                        .setPositiveButton("حذف فایل", (confirm, selected) -> {
-                            graph.removeProjectFile(ids[which]);
-                            changed("فایل از پروژه حذف شد.");
-                            manageProjectFiles();
-                        }).show())
-                .setPositiveButton("افزودن فایل", null)
-                .setNegativeButton("بستن", null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("*/*");
-                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    startActivityForResult(intent, IMPORT_PROJECT_FILES);
-                    dialog.dismiss();
-                }));
-        dialog.show();
-        if (dialog.getWindow() != null)
-            dialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
-    }
-
-    private byte[] readProjectFile(InputStream input) throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        int total = 0;
-        int count;
-        while ((count = input.read(buffer)) != -1) {
-            total += count;
-            if (total > 256 * 1024)
-                throw new IllegalArgumentException("هر فایل پروژه حداکثر ۲۵۶ کیلوبایت است.");
-            bytes.write(buffer, 0, count);
-        }
-        return bytes.toByteArray();
-    }
-
-    private void importProjectFile(Uri fileUri) {
-        try (InputStream input = getContentResolver().openInputStream(fileUri)) {
-            if (input == null) throw new IllegalStateException("خواندن فایل ممکن نیست.");
-            String filename = fileUri.getLastPathSegment();
-            try (Cursor cursor = getContentResolver().query(
-                    fileUri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    if (column >= 0) filename = cursor.getString(column);
-                }
-            }
-            String mimeType = getContentResolver().getType(fileUri);
-            JSONObject added = graph.addProjectFile(filename, mimeType, readProjectFile(input));
-            changed("فایل به پروژه اضافه شد: " + added.optString("filename"));
-        } catch (Exception error) {
-            toast("افزودن فایل انجام نشد: " + error.getMessage());
-        }
-    }
-
-    private void addFileProject() {
-        if (graph.projectFiles.length() == 0) {
-            toast("ابتدا از «مدیریت فایل‌های پروژه» یک فایل وارد کن.");
-            return;
-        }
-        LinearLayout fields = formContainer();
-        List<String> assetIds = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        for (int i = 0; i < graph.projectFiles.length(); i++) {
-            JSONObject item = graph.projectFiles.optJSONObject(i);
-            if (item == null) continue;
-            assetIds.add(item.optString("assetId"));
-            names.add(item.optString("filename"));
-        }
-        Spinner file = spinner(names.toArray(new String[0]));
-        fields.addView(text("فایل پروژه", 11, colorMuted(), true));
-        fields.addView(file, spinnerParams());
-        EditText variable = addField(fields, "نام متغیر ارجاع فایل", "brand_image");
-        showFormDialog("انتخاب فایل پروژه", fields, () -> {
-            int index = Math.max(0, Math.min(file.getSelectedItemPosition(), assetIds.size() - 1));
-            JSONObject config = new JSONObject();
-            config.put("asset_id", assetIds.get(index));
-            config.put("variable", variable.getText().toString().trim());
-            graph.addBranchAction("file.project", config, new String[] {"success", "not_found"});
-            changed("ارجاع فایل پروژه به گراف اضافه شد.");
-        });
-    }
-
-    private void addFileSend() {
-        LinearLayout fields = formContainer();
-        VariablePicker file = addVariablePicker(fields, "متغیر ارجاع فایل", "user_avatar");
-        showFormDialog("ارسال فایل", fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("file_variable", selectedVariable(file));
-            graph.addBranchAction("file.send", config, new String[] {"sent", "failed"});
-            changed("بلوک ارسال فایل اضافه شد.");
-        });
-    }
-
-    private void addFileReceive() {
-        LinearLayout fields = formContainer();
-        EditText variable = addField(fields, "نام متغیر فایل", "user_avatar");
-        Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
-        fields.addView(text("مالکیت فایل", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        Spinner size = spinner(new String[] {"۱ مگابایت", "۲ مگابایت", "۳ مگابایت"});
-        fields.addView(text("حداکثر اندازه", 11, colorMuted(), true));
-        fields.addView(size, spinnerParams());
-        showFormDialog("دریافت فایل", fields, () -> {
-            JSONObject c = new JSONObject();
-            c.put("variable", variable.getText().toString().trim());
-            c.put("scope", new String[] {"user","conversation","bot"}[
-                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 2))]);
-            c.put("max_bytes", new int[] {1048576,2097152,3145728}[
-                    Math.max(0, Math.min(size.getSelectedItemPosition(), 2))]);
-            graph.addBranchAction("file.receive", c, new String[] {"success","failed"});
-            changed("بلوک دریافت فایل اضافه شد.");
-        });
-    }
-
-    private void addFileInspect() {
-        LinearLayout fields = formContainer();
-        VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل", "user_avatar");
-        EditText result = addField(fields, "متغیر نتیجه اطلاعات فایل", "file_info");
-        showFormDialog("اطلاعات فایل", fields, () -> {
-            JSONObject c = new JSONObject();
-            c.put("file_variable", selectedVariable(file));
-            c.put("result_variable", result.getText().toString().trim());
-            graph.addBranchAction("file.inspect", c, new String[] {"success","not_found"});
-            changed("بلوک اطلاعات فایل اضافه شد.");
-        });
-    }
-
-    private void addFileExists() {
-        LinearLayout fields = formContainer();
-        VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل", "user_avatar");
-        showFormDialog("بررسی وجود فایل", fields, () -> {
-            JSONObject c = new JSONObject();
-            c.put("file_variable", selectedVariable(file));
-            graph.addBranchAction("file.exists", c, new String[] {"exists","missing"});
-            changed("بلوک بررسی فایل اضافه شد.");
-        });
-    }
-
-    private void addFileDelete() {
-        LinearLayout fields = formContainer();
-        VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل", "user_avatar");
-        showFormDialog("حذف فایل", fields, () -> {
-            JSONObject c = new JSONObject();
-            c.put("file_variable", selectedVariable(file));
-            graph.addBranchAction("file.delete", c, new String[] {"deleted","not_found"});
-            changed("بلوک حذف فایل اضافه شد.");
-        });
-    }
-
-    private void addFileList() {
-        LinearLayout fields = formContainer();
-        Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
-        fields.addView(text("محدوده فهرست", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        EditText result = addField(fields, "متغیر فهرست فایل‌ها", "my_files");
-        showFormDialog("فهرست فایل‌ها", fields, () -> {
-            JSONObject c = new JSONObject();
-            c.put("scope", new String[] {"user","conversation","bot"}[
-                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 2))]);
-            c.put("result_variable", result.getText().toString().trim());
-            graph.addBranchAction("file.list", c, new String[] {"success","failed"});
-            changed("بلوک فهرست فایل اضافه شد.");
         });
     }
 
