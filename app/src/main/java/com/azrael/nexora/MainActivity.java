@@ -2146,8 +2146,10 @@ public final class MainActivity extends Activity {
         TextView typeLabel = text("نوع ورودی", 11, colorMuted(), true);
         fields.addView(typeLabel);
         fields.addView(type, spinnerParams());
-        EditText minimum = addField(fields, "حداقل تعداد نویسه", "1");
-        EditText maximum = addField(fields, "حداکثر تعداد نویسه", "500");
+        EditText minimum = addIntegerField(fields, "حداقل تعداد نویسه", "1");
+        EditText maximum = addIntegerField(fields, "حداکثر تعداد نویسه", "500");
+        EditText minimumValue = addDecimalField(fields, "کمترین مقدار عددی (اختیاری)", "");
+        EditText maximumValue = addDecimalField(fields, "بیشترین مقدار عددی (اختیاری)", "");
         Spinner retention = retentionSpinner(604800);
         fields.addView(text("مدت نگهداری پاسخ", 11, colorMuted(), true));
         fields.addView(retention, spinnerParams());
@@ -2155,7 +2157,8 @@ public final class MainActivity extends Activity {
         EditText invalid = addField(fields, "پیام راهنمای ورودی نامعتبر", "مقدار واردشده معتبر نیست؛ دوباره تلاش کن.");
         addVariableInsertionRow(fields, invalid);
         Spinner attempts = spinner(new String[] {"یک تلاش", "دو تلاش", "سه تلاش", "پنج تلاش", "ده تلاش"});
-        fields.addView(text("حداکثر تلاش برای پاسخ معتبر", 11, colorMuted(), true));
+        TextView attemptsLabel = text("حداکثر تلاش برای پاسخ معتبر", 11, colorMuted(), true);
+        fields.addView(attemptsLabel);
         fields.addView(attempts, spinnerParams());
         Runnable refreshInputFields = () -> {
             boolean buttonMode = source.getSelectedItemPosition() == 1;
@@ -2163,11 +2166,17 @@ public final class MainActivity extends Activity {
             sendPrompt.setEnabled(!buttonMode);
             prompt.setEnabled(!buttonMode && sendPrompt.isChecked());
             prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
+            boolean textMode = !buttonMode && type.getSelectedItemPosition() != 1;
+            boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
             typeLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
             type.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-            minimum.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-            maximum.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
+            minimum.setVisibility(textMode ? View.VISIBLE : View.GONE);
+            maximum.setVisibility(textMode ? View.VISIBLE : View.GONE);
+            minimumValue.setVisibility(numericMode ? View.VISIBLE : View.GONE);
+            maximumValue.setVisibility(numericMode ? View.VISIBLE : View.GONE);
             choices.setVisibility(!buttonMode && type.getSelectedItemPosition() == 2 ? View.VISIBLE : View.GONE);
+            attemptsLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
+            attempts.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
         };
         source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
@@ -2201,6 +2210,12 @@ public final class MainActivity extends Activity {
             config.put("min_length", min);
             config.put("max_length", max);
             config.put("invalid_message", invalid.getText().toString().trim());
+            if (!buttonMode && type.getSelectedItemPosition() == 1) {
+                String lower = minimumValue.getText().toString().trim();
+                String upper = maximumValue.getText().toString().trim();
+                if (!lower.isEmpty()) config.put("minimum_value", Double.parseDouble(lower));
+                if (!upper.isEmpty()) config.put("maximum_value", Double.parseDouble(upper));
+            }
             config.put("max_attempts", new int[] {1,2,3,5,10}[
                     Math.max(0, Math.min(attempts.getSelectedItemPosition(), 4))]);
             if (source.getSelectedItemPosition() == 0 && type.getSelectedItemPosition() == 2) {
