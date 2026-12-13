@@ -2393,6 +2393,155 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void manageProjectFiles() {
+        JSONArray files = graph.projectFiles;
+        String[] labels = new String[files.length()];
+        String[] ids = new String[files.length()];
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject item = files.optJSONObject(i);
+            if (item == null) continue;
+            labels[i] = item.optString("filename", "file");
+            ids[i] = item.optString("assetId");
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("فایل‌های همراه پروژه")
+                .setItems(labels, (d, which) -> new AlertDialog.Builder(this)
+                        .setTitle("حذف فایل پروژه؟")
+                        .setMessage(labels[which] + "\nبا حذف این فایل، ارجاع‌های آن در گراف دیگر قابل resolve نیستند.")
+                        .setNegativeButton("لغو", null)
+                        .setPositiveButton("حذف فایل", (confirm, selected) -> {
+                            graph.removeProjectFile(ids[which]);
+                            changed("فایل از پروژه حذف شد.");
+                            manageProjectFiles();
+                        }).show())
+                .setPositiveButton("افزودن فایل", null)
+                .setNegativeButton("بستن", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(intent, IMPORT_PROJECT_FILES);
+                    dialog.dismiss();
+                }));
+        dialog.show();
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+    }
+
+    private void addFileReceive() {
+        LinearLayout fields = formContainer();
+        EditText variable = addField(fields, "نام متغیر فایل", "user_avatar");
+        Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
+        fields.addView(text("مالکیت فایل", 11, colorMuted(), true));
+        fields.addView(scope, spinnerParams());
+        Spinner size = spinner(new String[] {"۱ مگابایت", "۲ مگابایت", "۳ مگابایت"});
+        fields.addView(text("حداکثر اندازه", 11, colorMuted(), true));
+        fields.addView(size, spinnerParams());
+        showFormDialog("دریافت فایل", fields, () -> {
+            JSONObject c = new JSONObject();
+            c.put("variable", variable.getText().toString().trim());
+            c.put("scope", new String[] {"user","conversation","bot"}[
+                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 2))]);
+            c.put("max_bytes", new int[] {1048576,2097152,3145728}[
+                    Math.max(0, Math.min(size.getSelectedItemPosition(), 2))]);
+            graph.addBranchAction("file.receive", c, new String[] {"success","failed"});
+            changed("بلوک دریافت فایل اضافه شد.");
+        });
+    }
+
+    private void addFileProject() {
+        if (graph.projectFiles.length() == 0) {
+            toast("ابتدا از «مدیریت فایل‌های پروژه» یک فایل وارد کن.");
+            return;
+        }
+        LinearLayout fields = formContainer();
+        List<String> assetIds = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < graph.projectFiles.length(); i++) {
+            JSONObject item = graph.projectFiles.optJSONObject(i);
+            if (item == null) continue;
+            assetIds.add(item.optString("assetId"));
+            names.add(item.optString("filename"));
+        }
+        Spinner file = spinner(names.toArray(new String[0]));
+        fields.addView(text("فایل پروژه", 11, colorMuted(), true));
+        fields.addView(file, spinnerParams());
+        EditText variable = addField(fields, "نام متغیر ارجاع فایل", "brand_image");
+        showFormDialog("انتخاب فایل پروژه", fields, () -> {
+            int index = Math.max(0, Math.min(file.getSelectedItemPosition(), assetIds.size() - 1));
+            JSONObject config = new JSONObject();
+            config.put("asset_id", assetIds.get(index));
+            config.put("variable", variable.getText().toString().trim());
+            graph.addBranchAction("file.project", config, new String[] {"success", "not_found"});
+            changed("ارجاع فایل پروژه به گراف اضافه شد.");
+        });
+    }
+
+    private void addFileInspect() {
+        LinearLayout fields = formContainer();
+        VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل", "user_avatar");
+        EditText result = addField(fields, "متغیر نتیجه اطلاعات فایل", "file_info");
+        showFormDialog("اطلاعات فایل", fields, () -> {
+            JSONObject c = new JSONObject();
+            c.put("file_variable", selectedVariable(file));
+            c.put("result_variable", result.getText().toString().trim());
+            graph.addBranchAction("file.inspect", c, new String[] {"success","not_found"});
+            changed("بلوک اطلاعات فایل اضافه شد.");
+        });
+    }
+
+    private void addFileExists() {
+        LinearLayout fields = formContainer();
+        VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل", "user_avatar");
+        showFormDialog("بررسی وجود فایل", fields, () -> {
+            JSONObject c = new JSONObject();
+            c.put("file_variable", selectedVariable(file));
+            graph.addBranchAction("file.exists", c, new String[] {"exists","missing"});
+            changed("بلوک بررسی فایل اضافه شد.");
+        });
+    }
+
+    private void addFileDelete() {
+        LinearLayout fields = formContainer();
+        VariablePicker file = addVariablePicker(fields, "متغیر حاوی فایل", "user_avatar");
+        showFormDialog("حذف فایل", fields, () -> {
+            JSONObject c = new JSONObject();
+            c.put("file_variable", selectedVariable(file));
+            graph.addBranchAction("file.delete", c, new String[] {"deleted","not_found"});
+            changed("بلوک حذف فایل اضافه شد.");
+        });
+    }
+
+    private void addFileList() {
+        LinearLayout fields = formContainer();
+        Spinner scope = spinner(new String[] {"کاربر", "گفتگو", "کل ربات"});
+        fields.addView(text("محدوده فهرست", 11, colorMuted(), true));
+        fields.addView(scope, spinnerParams());
+        EditText result = addField(fields, "متغیر فهرست فایل‌ها", "my_files");
+        showFormDialog("فهرست فایل‌ها", fields, () -> {
+            JSONObject c = new JSONObject();
+            c.put("scope", new String[] {"user","conversation","bot"}[
+                    Math.max(0, Math.min(scope.getSelectedItemPosition(), 2))]);
+            c.put("result_variable", result.getText().toString().trim());
+            graph.addBranchAction("file.list", c, new String[] {"success","failed"});
+            changed("بلوک فهرست فایل اضافه شد.");
+        });
+    }
+
+    private void addFileSend() {
+        LinearLayout fields = formContainer();
+        VariablePicker file = addVariablePicker(fields, "متغیر ارجاع فایل", "user_avatar");
+        showFormDialog("ارسال فایل", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("file_variable", selectedVariable(file));
+            graph.addBranchAction("file.send", config, new String[] {"sent", "failed"});
+            changed("بلوک ارسال فایل اضافه شد.");
+        });
+    }
+
     private void editNode(GraphDocument.Node node) {
         if (node == null || "trigger.message".equals(node.kind)) return;
         LinearLayout fields = formContainer();
