@@ -2135,6 +2135,7 @@ public final class MainActivity extends Activity {
         EditText variable = addField(fields, "نام متغیر برای ذخیره پاسخ", "customer_input");
         EditText prompt = addMultilineField(fields, "متن راهنمای اختیاری", "لطفاً پاسخ خود را وارد کن.");
         addVariableInsertionRow(fields, prompt);
+
         CheckBox sendPrompt = new CheckBox(this);
         sendPrompt.setText("ارسال پیام راهنما (اگر قبلش صفحه‌کلید فرستادی، خاموشش کن)");
         sendPrompt.setTextColor(colorText());
@@ -2144,6 +2145,7 @@ public final class MainActivity extends Activity {
             prompt.setEnabled(checked);
             prompt.setAlpha(checked ? 1f : 0.45f);
         });
+
         Spinner source = spinner(new String[] {"متن پیام کاربر", "شناسه دکمه انتخاب‌شده"});
         fields.addView(text("دریافت چه چیزی؟", 11, colorMuted(), true));
         fields.addView(source, spinnerParams());
@@ -2151,20 +2153,24 @@ public final class MainActivity extends Activity {
         TextView typeLabel = text("نوع ورودی", 11, colorMuted(), true);
         fields.addView(typeLabel);
         fields.addView(type, spinnerParams());
-        EditText minimum = addIntegerField(fields, "حداقل تعداد نویسه", "1");
-        EditText maximum = addIntegerField(fields, "حداکثر تعداد نویسه", "500");
-        EditText minimumValue = addDecimalField(fields, "کمترین مقدار عددی (اختیاری)", "");
-        EditText maximumValue = addDecimalField(fields, "بیشترین مقدار عددی (اختیاری)", "");
+
+        LinearLayout advanced = addAdvancedSection(fields, "تنظیمات پیشرفته",
+                "محدودیت ورودی، مدت نگهداری، گزینه‌ها و رفتار تلاش مجدد.");
+        EditText minimum = addIntegerField(advanced, "حداقل تعداد نویسه", "1");
+        EditText maximum = addIntegerField(advanced, "حداکثر تعداد نویسه", "500");
+        EditText minimumValue = addDecimalField(advanced, "کمترین مقدار عددی (اختیاری)", "");
+        EditText maximumValue = addDecimalField(advanced, "بیشترین مقدار عددی (اختیاری)", "");
         Spinner retention = retentionSpinner(604800);
-        fields.addView(text("مدت نگهداری پاسخ", 11, colorMuted(), true));
-        fields.addView(retention, spinnerParams());
-        EditText choices = addField(fields, "گزینه‌ها با ویرگول جدا شوند", "1, 2, 3");
-        EditText invalid = addField(fields, "پیام راهنمای ورودی نامعتبر", "مقدار واردشده معتبر نیست؛ دوباره تلاش کن.");
-        addVariableInsertionRow(fields, invalid);
+        advanced.addView(text("مدت نگهداری پاسخ", 11, colorMuted(), true));
+        advanced.addView(retention, spinnerParams());
+        EditText choices = addField(advanced, "گزینه‌ها با ویرگول جدا شوند", "1, 2, 3");
+        EditText invalid = addField(advanced, "پیام راهنمای ورودی نامعتبر", "مقدار واردشده معتبر نیست؛ دوباره تلاش کن.");
+        addVariableInsertionRow(advanced, invalid);
         Spinner attempts = spinner(new String[] {"یک تلاش", "دو تلاش", "سه تلاش", "پنج تلاش", "ده تلاش"});
         TextView attemptsLabel = text("حداکثر تلاش برای پاسخ معتبر", 11, colorMuted(), true);
-        fields.addView(attemptsLabel);
-        fields.addView(attempts, spinnerParams());
+        advanced.addView(attemptsLabel);
+        advanced.addView(attempts, spinnerParams());
+
         Runnable refreshInputFields = () -> {
             boolean buttonMode = source.getSelectedItemPosition() == 1;
             if (buttonMode) sendPrompt.setChecked(false);
@@ -2179,7 +2185,8 @@ public final class MainActivity extends Activity {
             setFieldVisibility(maximum, textMode ? View.VISIBLE : View.GONE);
             setFieldVisibility(minimumValue, numericMode ? View.VISIBLE : View.GONE);
             setFieldVisibility(maximumValue, numericMode ? View.VISIBLE : View.GONE);
-            setFieldVisibility(choices, !buttonMode && type.getSelectedItemPosition() == 2 ? View.VISIBLE : View.GONE);
+            setFieldVisibility(choices, !buttonMode && type.getSelectedItemPosition() == 2
+                    ? View.VISIBLE : View.GONE);
             attemptsLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
             attempts.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
         };
@@ -2196,34 +2203,33 @@ public final class MainActivity extends Activity {
             @Override public void onNothingSelected(AdapterView<?> parentView) { }
         });
         refreshInputFields.run();
+
         showFormDialog("دریافت پاسخ کاربر", fields, () -> {
-            String name = variable.getText().toString().trim();
-            String question = prompt.getText().toString().trim();
             boolean buttonMode = source.getSelectedItemPosition() == 1;
+            boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
             int min = buttonMode ? 1 : Integer.parseInt(minimum.getText().toString().trim());
             int max = buttonMode ? 64 : Integer.parseInt(maximum.getText().toString().trim());
-            int retentionSeconds = selectedRetentionSeconds(retention);
             JSONObject config = new JSONObject();
-            config.put("variable", name);
-            config.put("prompt", question);
-            config.put("send_prompt", source.getSelectedItemPosition() == 0 && sendPrompt.isChecked());
-            config.put("input_source", source.getSelectedItemPosition() == 1 ? "button_id" : "text");
-            config.put("ttl_seconds", retentionSeconds);
+            config.put("variable", variable.getText().toString().trim());
+            config.put("prompt", prompt.getText().toString().trim());
+            config.put("send_prompt", !buttonMode && sendPrompt.isChecked());
+            config.put("input_source", buttonMode ? "button_id" : "text");
+            config.put("ttl_seconds", selectedRetentionSeconds(retention));
             config.put("input_type", buttonMode ? "text"
-                    : (type.getSelectedItemPosition() == 1 ? "number"
+                    : (numericMode ? "number"
                     : (type.getSelectedItemPosition() == 2 ? "choice" : "text")));
             config.put("min_length", min);
             config.put("max_length", max);
             config.put("invalid_message", invalid.getText().toString().trim());
-            if (!buttonMode && type.getSelectedItemPosition() == 1) {
+            if (numericMode) {
                 String lower = minimumValue.getText().toString().trim();
                 String upper = maximumValue.getText().toString().trim();
                 if (!lower.isEmpty()) config.put("minimum_value", Double.parseDouble(lower));
                 if (!upper.isEmpty()) config.put("maximum_value", Double.parseDouble(upper));
             }
-            config.put("max_attempts", new int[] {1,2,3,5,10}[
+            config.put("max_attempts", buttonMode ? 1 : new int[] {1, 2, 3, 5, 10}[
                     Math.max(0, Math.min(attempts.getSelectedItemPosition(), 4))]);
-            if (source.getSelectedItemPosition() == 0 && type.getSelectedItemPosition() == 2) {
+            if (!buttonMode && type.getSelectedItemPosition() == 2) {
                 org.json.JSONArray values = new org.json.JSONArray();
                 for (String item : choices.getText().toString().split(",")) {
                     String option = item.trim();
