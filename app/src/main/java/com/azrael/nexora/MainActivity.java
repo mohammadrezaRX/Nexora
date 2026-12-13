@@ -1761,7 +1761,7 @@ public final class MainActivity extends Activity {
         onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
         onlyIfUnset.setTextColor(colorText());
         onlyIfUnset.setChecked(false);
-        fields.addView(onlyIfUnset);
+        advanced.addView(onlyIfUnset);
 
         Runnable refresh = () -> {
             int op = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
@@ -1779,6 +1779,7 @@ public final class MainActivity extends Activity {
             retentionLabel.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
             retention.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
             retentionNote.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
+            setAdvancedSectionVisible(advanced, defining || (persistent && !deleting));
 
             if (defining && "number".equals(typeCodes[selectedType])) {
                 value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
