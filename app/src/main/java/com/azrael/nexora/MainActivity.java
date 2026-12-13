@@ -484,10 +484,21 @@ public final class MainActivity extends Activity {
                                 if (!copies.isEmpty()) canvas.focusNode(copies.get(0).id);
                             }
                         } else if ("delete".equals(action)) {
-                            int deleted = graph.deleteNodes(selectedIds);
-                            setGroupSelectionMode(false);
-                            if (deleted > 0) changed(deleted + " بلوک انتخاب‌شده حذف شد.");
-                            else toast("در انتخاب، بلوک قابل‌حذفی وجود نداشت.");
+                            new AlertDialog.Builder(this)
+                                    .setTitle("حذف گروه")
+                                    .setMessage("تعداد " + selectedIds.size()
+                                            + " بلوک انتخاب شده است. این عملیات فقط در صورت معتبرماندن ساختار مسیرها انجام می‌شود.")
+                                    .setNegativeButton("لغو", null)
+                                    .setPositiveButton("حذف گروه", (dialog, selected) -> {
+                                        try {
+                                            int deleted = graph.deleteNodes(selectedIds);
+                                            setGroupSelectionMode(false);
+                                            if (deleted > 0) changed(deleted + " بلوک انتخاب‌شده حذف شد.");
+                                            else toast("در انتخاب، بلوک قابل‌حذفی وجود نداشت.");
+                                        } catch (Exception error) {
+                                            toast("حذف گروه انجام نشد: " + error.getMessage());
+                                        }
+                                    }).show();
                         } else if ("align".equals(action)) {
                             showStyledChoiceDialog("تراز گروه",
                                     new String[] {"لبهٔ چپ", "مرکز افقی", "لبهٔ راست",
