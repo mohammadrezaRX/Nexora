@@ -1990,9 +1990,8 @@ public final class MainActivity extends Activity {
             prompt.setAlpha(checked ? 1f : 0.45f);
         });
 
-        Spinner source = spinner(new String[] {"متن پیام کاربر", "شناسه دکمه انتخاب‌شده"});
-        fields.addView(text("دریافت چه چیزی؟", 11, colorMuted(), true));
-        fields.addView(source, spinnerParams());
+        fields.addView(text("متن دکمه به‌عنوان پاسخ دریافت می‌شود. برای شرط‌ها از متغیر سیستمی «شناسه دکمه» استفاده کن؛ شناسه داخلی به کاربر نمایش داده نمی‌شود.",
+                10, colorMuted(), false));
         Spinner type = spinner(new String[] {"متن", "عدد", "انتخاب از فهرست"});
         TextView typeLabel = text("نوع ورودی", 11, colorMuted(), true);
         fields.addView(typeLabel);
@@ -2012,28 +2011,19 @@ public final class MainActivity extends Activity {
         addVariableInsertionRow(advanced, invalid);
 
         Runnable refreshInputFields = () -> {
-            boolean buttonMode = source.getSelectedItemPosition() == 1;
-            if (buttonMode) sendPrompt.setChecked(false);
-            sendPrompt.setEnabled(!buttonMode);
-            prompt.setEnabled(!buttonMode && sendPrompt.isChecked());
+            boolean numericMode = type.getSelectedItemPosition() == 1;
+            sendPrompt.setEnabled(true);
+            prompt.setEnabled(sendPrompt.isChecked());
             prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
-            boolean textMode = !buttonMode && type.getSelectedItemPosition() != 1;
-            boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
-            typeLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-            type.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-            setFieldVisibility(minimum, !buttonMode ? View.VISIBLE : View.GONE);
-            setFieldVisibility(maximum, !buttonMode ? View.VISIBLE : View.GONE);
+            typeLabel.setVisibility(View.VISIBLE);
+            type.setVisibility(View.VISIBLE);
+            setFieldVisibility(minimum, View.VISIBLE);
+            setFieldVisibility(maximum, View.VISIBLE);
             setFieldVisibility(minimumValue, numericMode ? View.VISIBLE : View.GONE);
             setFieldVisibility(maximumValue, numericMode ? View.VISIBLE : View.GONE);
-            setFieldVisibility(choices, !buttonMode && type.getSelectedItemPosition() == 2
+            setFieldVisibility(choices, type.getSelectedItemPosition() == 2
                     ? View.VISIBLE : View.GONE);
         };
-        source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
-                refreshInputFields.run();
-            }
-            @Override public void onNothingSelected(AdapterView<?> parentView) { }
-        });
         type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
                 refreshInputFields.run();
@@ -2043,19 +2033,17 @@ public final class MainActivity extends Activity {
         refreshInputFields.run();
 
         showFormDialog("دریافت پاسخ کاربر", fields, () -> {
-            boolean buttonMode = source.getSelectedItemPosition() == 1;
-            boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
-            int min = buttonMode ? 1 : Integer.parseInt(minimum.getText().toString().trim());
-            int max = buttonMode ? 64 : Integer.parseInt(maximum.getText().toString().trim());
+            boolean numericMode = type.getSelectedItemPosition() == 1;
+            int min = Integer.parseInt(minimum.getText().toString().trim());
+            int max = Integer.parseInt(maximum.getText().toString().trim());
             JSONObject config = new JSONObject();
             config.put("variable", variable.getText().toString().trim());
             config.put("prompt", prompt.getText().toString().trim());
-            config.put("send_prompt", !buttonMode && sendPrompt.isChecked());
-            config.put("input_source", buttonMode ? "button_id" : "text");
+            config.put("send_prompt", sendPrompt.isChecked());
+            config.put("input_source", "text");
             config.put("ttl_seconds", selectedRetentionSeconds(retention));
-            config.put("input_type", buttonMode ? "text"
-                    : (numericMode ? "number"
-                    : (type.getSelectedItemPosition() == 2 ? "choice" : "text")));
+            config.put("input_type", numericMode ? "number"
+                    : (type.getSelectedItemPosition() == 2 ? "choice" : "text"));
             config.put("min_length", min);
             config.put("max_length", max);
             config.put("invalid_message", invalid.getText().toString().trim());
@@ -2065,7 +2053,7 @@ public final class MainActivity extends Activity {
                 if (!lower.isEmpty()) config.put("minimum_value", Double.parseDouble(lower));
                 if (!upper.isEmpty()) config.put("maximum_value", Double.parseDouble(upper));
             }
-            if (!buttonMode && type.getSelectedItemPosition() == 2) {
+            if (type.getSelectedItemPosition() == 2) {
                 org.json.JSONArray values = new org.json.JSONArray();
                 for (String item : choices.getText().toString().split(",")) {
                     String option = item.trim();
@@ -2916,10 +2904,8 @@ public final class MainActivity extends Activity {
             sendPrompt.setTextColor(colorText());
             sendPrompt.setChecked(node.config.optBoolean("send_prompt", true));
             fields.addView(sendPrompt);
-            Spinner source = spinner(new String[] {"متن پیام کاربر", "شناسه دکمه انتخاب‌شده"});
-            source.setSelection("button_id".equals(node.config.optString("input_source", "text")) ? 1 : 0);
-            fields.addView(text("دریافت چه چیزی؟", 11, colorMuted(), true));
-            fields.addView(source, spinnerParams());
+            fields.addView(text("متن دکمه به‌عنوان پاسخ دریافت می‌شود. برای شرط‌ها از متغیر سیستمی «شناسه دکمه» استفاده کن؛ شناسه داخلی به کاربر نمایش داده نمی‌شود.",
+                    10, colorMuted(), false));
             Spinner type = spinner(new String[] {"متن", "عدد", "انتخاب از فهرست"});
             String currentType = node.config.optString("input_type", "text");
             type.setSelection("number".equals(currentType) ? 1 : ("choice".equals(currentType) ? 2 : 0));
@@ -2953,37 +2939,23 @@ public final class MainActivity extends Activity {
             EditText invalid = addField(advanced, "پیام خطای ورودی", node.config.optString("invalid_message"));
             addVariableInsertionRow(advanced, invalid);
 
-            Runnable refreshInputMode = () -> {
-                boolean buttonMode = source.getSelectedItemPosition() == 1;
-                sendPrompt.setEnabled(!buttonMode);
-                prompt.setEnabled(!buttonMode && sendPrompt.isChecked());
-                prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
-            };
             sendPrompt.setOnCheckedChangeListener((button, checked) -> {
-                boolean enabled = checked && source.getSelectedItemPosition() == 0;
-                prompt.setEnabled(enabled);
-                prompt.setAlpha(enabled ? 1f : 0.45f);
+                prompt.setEnabled(checked);
+                prompt.setAlpha(checked ? 1f : 0.45f);
             });
             Runnable refreshInputFields = () -> {
-                boolean buttonMode = source.getSelectedItemPosition() == 1;
-                boolean textMode = !buttonMode && type.getSelectedItemPosition() != 1;
-                boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
-                refreshInputMode.run();
-                typeLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-                type.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-                setFieldVisibility(minimum, !buttonMode ? View.VISIBLE : View.GONE);
-                setFieldVisibility(maximum, !buttonMode ? View.VISIBLE : View.GONE);
+                boolean numericMode = type.getSelectedItemPosition() == 1;
+                typeLabel.setVisibility(View.VISIBLE);
+                type.setVisibility(View.VISIBLE);
+                setFieldVisibility(minimum, View.VISIBLE);
+                setFieldVisibility(maximum, View.VISIBLE);
                 setFieldVisibility(minimumValue, numericMode ? View.VISIBLE : View.GONE);
                 setFieldVisibility(maximumValue, numericMode ? View.VISIBLE : View.GONE);
-                setFieldVisibility(choices, !buttonMode && type.getSelectedItemPosition() == 2
+                setFieldVisibility(choices, type.getSelectedItemPosition() == 2
                         ? View.VISIBLE : View.GONE);
+                prompt.setEnabled(sendPrompt.isChecked());
+                prompt.setAlpha(prompt.isEnabled() ? 1f : 0.45f);
             };
-            source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
-                    refreshInputFields.run();
-                }
-                @Override public void onNothingSelected(AdapterView<?> parentView) { }
-            });
             type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
                     refreshInputFields.run();
@@ -2992,23 +2964,21 @@ public final class MainActivity extends Activity {
             });
             refreshInputFields.run();
             showFormDialog("ویرایش دریافت ورودی", fields, () -> {
-                boolean buttonMode = source.getSelectedItemPosition() == 1;
-                boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
-                int min = buttonMode ? 1 : (numericMode
+                boolean numericMode = type.getSelectedItemPosition() == 1;
+                int min = numericMode
                         ? node.config.optInt("min_length", 1)
-                        : Integer.parseInt(minimum.getText().toString().trim()));
-                int max = buttonMode ? 64 : (numericMode
+                        : Integer.parseInt(minimum.getText().toString().trim());
+                int max = numericMode
                         ? node.config.optInt("max_length", 500)
-                        : Integer.parseInt(maximum.getText().toString().trim()));
+                        : Integer.parseInt(maximum.getText().toString().trim());
                 int retentionSeconds = selectedRetentionSeconds(retention);
                 updateConfig(node, () -> {
                     node.config.put("variable", variable.getText().toString().trim());
                     node.config.put("prompt", prompt.getText().toString().trim());
-                    node.config.put("send_prompt", !buttonMode && sendPrompt.isChecked());
-                    node.config.put("input_source", buttonMode ? "button_id" : "text");
-                    node.config.put("input_type", buttonMode ? "text"
-                            : (numericMode ? "number"
-                            : (type.getSelectedItemPosition() == 2 ? "choice" : "text")));
+                    node.config.put("send_prompt", sendPrompt.isChecked());
+                    node.config.put("input_source", "text");
+                    node.config.put("input_type", numericMode ? "number"
+                            : (type.getSelectedItemPosition() == 2 ? "choice" : "text"));
                     node.config.put("min_length", min);
                     node.config.put("max_length", max);
                     node.config.put("ttl_seconds", retentionSeconds);
@@ -3022,7 +2992,7 @@ public final class MainActivity extends Activity {
                         if (!upper.isEmpty()) node.config.put("maximum_value", Double.parseDouble(upper));
                     }
                     node.config.remove("choices");
-                    if (!buttonMode && type.getSelectedItemPosition() == 2) {
+                    if (type.getSelectedItemPosition() == 2) {
                         org.json.JSONArray options = new org.json.JSONArray();
                         for (String item : choices.getText().toString().split(",")) {
                             String option = item.trim();
