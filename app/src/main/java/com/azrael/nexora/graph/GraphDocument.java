@@ -996,7 +996,7 @@ public final class GraphDocument {
             selectDefaultInsertionTarget();
     }
 
-    private Set<String> reachableNodeIds() {
+    public Set<String> reachableNodeIds() {
         Set<String> reachable = new HashSet<>();
         ArrayDeque<String> pending = new ArrayDeque<>();
         pending.push(entryNodeId);
