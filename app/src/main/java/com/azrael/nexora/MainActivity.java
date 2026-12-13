@@ -2681,7 +2681,7 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("متوجه شدم", null)
                     .show();
         } else if ("flow.repeat".equals(node.kind)) {
-            EditText iterations = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
+            EditText iterations = addIntegerField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
             fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
                     10, colorMuted(), false));
@@ -2710,7 +2710,7 @@ public final class MainActivity extends Activity {
             fields.addView(operator, spinnerParams());
             EditText value = addField(fields, "مقدار مقایسه", node.config.optString("value", ""));
             addVariableInsertionRow(fields, value);
-            EditText maximum = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
+            EditText maximum = addIntegerField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("max_iterations", 20)));
             fields.addView(text("بدنه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی While وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
                     10, colorMuted(), false));
@@ -2736,7 +2736,7 @@ public final class MainActivity extends Activity {
                     node.config.optString("scope", "user"))));
             fields.addView(text("محدوده اجرای یک‌باره", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
-            EditText interval = addField(fields, "فاصله اجرای مجدد به ثانیه (۰ تا ۲۵۹۲۰۰۰)",
+            EditText interval = addIntegerField(fields, "فاصله اجرای مجدد به ثانیه (۰ تا ۲۵۹۲۰۰۰)",
                     String.valueOf(node.config.optInt("interval_seconds", 0)));
             showFormDialog("ویرایش اجرای یک‌باره", fields, () -> {
                 int seconds = Integer.parseInt(interval.getText().toString().trim());
@@ -2803,7 +2803,7 @@ public final class MainActivity extends Activity {
                 });
             });
         } else if ("flow.delay".equals(node.kind)) {
-            EditText seconds = addField(fields, "مدت مکث به ثانیه",
+            EditText seconds = addDecimalField(fields, "مدت مکث به ثانیه",
                     String.valueOf(node.config.optDouble("seconds", 1)));
             showFormDialog("ویرایش مکث", fields, () -> {
                 double count = Double.parseDouble(seconds.getText().toString().trim());
