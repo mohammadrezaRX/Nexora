@@ -1238,7 +1238,8 @@ public final class MainActivity extends Activity {
             return;
         }
         boolean isEndNode = "flow.end".equals(node.kind);
-        boolean hasEditableSettings = !isEndNode && !"message.remove_keypad".equals(node.kind);
+        boolean hasEditableSettings = !isEndNode && !"message.remove_keypad".equals(node.kind)
+                && !"data.record".equals(node.kind);
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
@@ -1546,8 +1547,11 @@ public final class MainActivity extends Activity {
         section.addView(form.operator, spinnerParams());
 
         String currentValue = existing == null ? "\u0633\u0644\u0627\u0645" : existing.optString("value");
-        form.value = addField(section, "\u0645\u0642\u062f\u0627\u0631\u06cc\u0020\u06a9\u0647\u0020\u0628\u0627\u06cc\u062f\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f", currentValue);
-        addVariableInsertionRow(section, form.value);
+        LinearLayout valueSection = new LinearLayout(this);
+        valueSection.setOrientation(LinearLayout.VERTICAL);
+        form.value = addField(valueSection, "\u0645\u0642\u062f\u0627\u0631\u06cc\u0020\u06a9\u0647\u0020\u0628\u0627\u06cc\u062f\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f", currentValue);
+        addVariableInsertionRow(valueSection, form.value);
+        section.addView(valueSection);
         form.negate = new CheckBox(this);
         form.negate.setText("\u0646\u062a\u06cc\u062c\u0647\u0020\u0627\u06cc\u0646\u0020\u0634\u0631\u0637\u0020\u0628\u0631\u0639\u06a9\u0633\u0020\u0634\u0648\u062f");
         form.negate.setTextSize(12);
@@ -1565,8 +1569,7 @@ public final class MainActivity extends Activity {
                         || "not_empty".equals(selectedOperator) || "exists".equals(selectedOperator)
                         || "not_exists".equals(selectedOperator) || "is_true".equals(selectedOperator)
                         || "is_false".equals(selectedOperator));
-                form.value.setEnabled(needsValue);
-                form.value.setAlpha(needsValue ? 1f : 0.45f);
+                valueSection.setVisibility(needsValue ? View.VISIBLE : View.GONE);
             }
             @Override public void onNothingSelected(AdapterView<?> parentView) { }
         });
@@ -2657,30 +2660,11 @@ public final class MainActivity extends Activity {
                 node.config.put("key", key.getText().toString().trim());
             }));
         } else if ("data.record".equals(node.kind)) {
-            String[] operationCodes = {"upsert", "get", "update", "delete", "list"};
-            Spinner operation = spinner(new String[] {
-                    "\u0627\u06cc\u062c\u0627\u062f \u06cc\u0627 \u062c\u0627\u06cc\u06af\u0632\u06cc\u0646\u06cc",
-                    "\u062e\u0648\u0627\u0646\u062f\u0646", "\u0648\u06cc\u0631\u0627\u06cc\u0634",
-                    "\u062d\u0630\u0641", "\u0641\u0647\u0631\u0633\u062a"
-            });
-            int opIndex = 0;
-            for (int i = 0; i < operationCodes.length; i++)
-                if (operationCodes[i].equals(node.config.optString("operation"))) opIndex = i;
-            operation.setSelection(opIndex);
-            fields.addView(operation, spinnerParams());
-            EditText collection = addField(fields, "\u0646\u0627\u0645 \u0645\u062c\u0645\u0648\u0639\u0647", node.config.optString("collection"));
-            EditText recordId = addField(fields, "\u0634\u0646\u0627\u0633\u0647 \u0631\u06a9\u0648\u0631\u062f", node.config.optString("record_id"));
-            EditText fieldsJson = addMultilineField(fields, "\u0641\u06cc\u0644\u062f\u0647\u0627 (JSON)", node.config.optJSONObject("fields") == null ? "{}" : node.config.optJSONObject("fields").toString());
-            EditText mappingsJson = addMultilineField(fields, "\u0646\u0642\u0634\u0647 \u0641\u06cc\u0644\u062f\u0647\u0627 (JSON)", node.config.optJSONObject("field_variables") == null ? "{}" : node.config.optJSONObject("field_variables").toString());
-            EditText resultVariable = addField(fields, "\u0645\u062a\u063a\u06cc\u0631 \u062e\u0631\u0648\u062c\u06cc", node.config.optString("result_variable"));
-            showFormDialog("\u0648\u06cc\u0631\u0627\u06cc\u0634 \u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f", fields, () -> updateConfig(node, () -> {
-                node.config.put("operation", operationCodes[Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
-                node.config.put("collection", collection.getText().toString().trim());
-                node.config.put("record_id", recordId.getText().toString().trim());
-                node.config.put("fields", new JSONObject(fieldsJson.getText().toString()));
-                node.config.put("field_variables", new JSONObject(mappingsJson.getText().toString()));
-                node.config.put("result_variable", resultVariable.getText().toString().trim());
-            }));
+            new AlertDialog.Builder(this)
+                    .setTitle("بلوک سازگاری قدیمی")
+                    .setMessage("این بلوک فقط برای بازکردن پروژه‌های قدیمی نگه داشته شده است. تنظیمات ساختاری آن در ویرایشگر جدید نمایش داده نمی‌شود و در کتابخانهٔ بلوک‌های جدید هم قرار ندارد. برای تغییر رفتار، از بلوک‌های متغیر و حافظه استفاده کن.")
+                    .setPositiveButton("متوجه شدم", null)
+                    .show();
         } else if ("flow.repeat".equals(node.kind)) {
             EditText iterations = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
@@ -2759,8 +2743,23 @@ public final class MainActivity extends Activity {
                     node.config.optString("operation", "increment"))));
             fields.addView(text("عملیات", 11, colorMuted(), true));
             fields.addView(operation, spinnerParams());
-            EditText value = addField(fields, "مقدار یا گام عددی", node.config.optString("value", "1"));
-            addVariableInsertionRow(fields, value);
+            Runnable refreshVariableOperation = () -> {
+                boolean needsValue = !"delete".equals(operationCodes[Math.max(0,
+                        Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
+                valueSection.setVisibility(needsValue ? View.VISIBLE : View.GONE);
+            };
+            operation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                    refreshVariableOperation.run();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            refreshVariableOperation.run();
+            LinearLayout valueSection = new LinearLayout(this);
+            valueSection.setOrientation(LinearLayout.VERTICAL);
+            EditText value = addField(valueSection, "مقدار یا گام عددی", node.config.optString("value", "1"));
+            addVariableInsertionRow(valueSection, value);
+            fields.addView(valueSection);
             Spinner scope = spinner(new String[] {
                     "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
             });
