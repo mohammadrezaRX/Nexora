@@ -2374,22 +2374,32 @@ public final class MainActivity extends Activity {
     }
 
     private String nextKeypadId(KeypadEditorForm editor, KeypadRowForm targetRow) {
-        int rowNumber = Math.max(1, editor.rows.indexOf(targetRow) + 1);
-        int suffix = 1;
-        while (true) {
-            String candidate = "button_" + rowNumber + "_" + suffix++;
-            boolean found = false;
-            for (KeypadRowForm row : editor.rows) {
-                for (KeypadCellForm cell : row.buttons) {
-                    if (candidate.equals(cell.id.getText().toString().trim())) {
-                        found = true;
-                        break;
-                    }
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (GraphDocument.Node node : graph.nodes) {
+            if (!"message.send_keypad".equals(node.kind)) continue;
+            org.json.JSONArray rows = node.config.optJSONArray("button_ids");
+            if (rows == null) continue;
+            for (int i = 0; i < rows.length(); i++) {
+                org.json.JSONArray ids = rows.optJSONArray(i);
+                if (ids == null) continue;
+                for (int j = 0; j < ids.length(); j++) {
+                    String saved = ids.optString(j, "").trim();
+                    if (!saved.isEmpty()) used.add(saved);
                 }
-                if (found) break;
             }
-            if (!found) return candidate;
         }
+        for (KeypadRowForm row : editor.rows) {
+            for (KeypadCellForm cell : row.buttons) {
+                String saved = cell.id.getText().toString().trim();
+                if (!saved.isEmpty()) used.add(saved);
+            }
+        }
+        int suffix = 1;
+        String candidate;
+        do {
+            candidate = "nexora_btn_" + suffix++;
+        } while (used.contains(candidate));
+        return candidate;
     }
 
     private int countKeypadCells(KeypadEditorForm editor) {
