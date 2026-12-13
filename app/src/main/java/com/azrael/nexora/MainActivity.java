@@ -2850,10 +2850,14 @@ public final class MainActivity extends Activity {
             TextView typeLabel = text("نوع ورودی", 11, colorMuted(), true);
             fields.addView(typeLabel);
             fields.addView(type, spinnerParams());
-            EditText minimum = addField(fields, "حداقل تعداد نویسه",
+            EditText minimum = addIntegerField(fields, "حداقل تعداد نویسه",
                     String.valueOf(node.config.optInt("min_length", 1)));
-            EditText maximum = addField(fields, "حداکثر تعداد نویسه",
+            EditText maximum = addIntegerField(fields, "حداکثر تعداد نویسه",
                     String.valueOf(node.config.optInt("max_length", 500)));
+            EditText minimumValue = addDecimalField(fields, "کمترین مقدار عددی (اختیاری)",
+                    node.config.has("minimum_value") ? node.config.optString("minimum_value") : "");
+            EditText maximumValue = addDecimalField(fields, "بیشترین مقدار عددی (اختیاری)",
+                    node.config.has("maximum_value") ? node.config.optString("maximum_value") : "");
             Spinner retention = retentionSpinner(node.config.optInt("ttl_seconds", 604800));
             fields.addView(text("مدت نگهداری پاسخ", 11, colorMuted(), true));
             fields.addView(retention, spinnerParams());
@@ -2866,6 +2870,15 @@ public final class MainActivity extends Activity {
                 }
             }
             EditText choices = addField(fields, "گزینه‌ها با ویرگول جدا شوند", choiceText.toString());
+            Spinner attempts = spinner(new String[] {"یک تلاش", "دو تلاش", "سه تلاش", "پنج تلاش", "ده تلاش"});
+            int[] attemptCodes = {1, 2, 3, 5, 10};
+            int attemptIndex = 2;
+            for (int i = 0; i < attemptCodes.length; i++)
+                if (attemptCodes[i] == node.config.optInt("max_attempts", 3)) attemptIndex = i;
+            attempts.setSelection(attemptIndex);
+            TextView attemptsLabel = text("حداکثر تلاش برای پاسخ معتبر", 11, colorMuted(), true);
+            fields.addView(attemptsLabel);
+            fields.addView(attempts, spinnerParams());
             EditText invalid = addField(fields, "پیام خطای ورودی", node.config.optString("invalid_message"));
             addVariableInsertionRow(fields, invalid);
             Runnable refreshInputFields = () -> {
@@ -2873,9 +2886,15 @@ public final class MainActivity extends Activity {
                 refreshInputMode.run();
                 typeLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
                 type.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-                minimum.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
-                maximum.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
+                boolean textMode = !buttonMode && type.getSelectedItemPosition() != 1;
+                boolean numericMode = !buttonMode && type.getSelectedItemPosition() == 1;
+                minimum.setVisibility(textMode ? View.VISIBLE : View.GONE);
+                maximum.setVisibility(textMode ? View.VISIBLE : View.GONE);
+                minimumValue.setVisibility(numericMode ? View.VISIBLE : View.GONE);
+                maximumValue.setVisibility(numericMode ? View.VISIBLE : View.GONE);
                 choices.setVisibility(!buttonMode && type.getSelectedItemPosition() == 2 ? View.VISIBLE : View.GONE);
+                attemptsLabel.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
+                attempts.setVisibility(buttonMode ? View.GONE : View.VISIBLE);
             };
             source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
@@ -2906,7 +2925,17 @@ public final class MainActivity extends Activity {
                     node.config.put("min_length", buttonMode ? 1 : min);
                     node.config.put("max_length", buttonMode ? 64 : max);
                     node.config.put("ttl_seconds", retentionSeconds);
+                    node.config.put("max_attempts", buttonMode ? 1
+                            : attemptCodes[Math.max(0, Math.min(attempts.getSelectedItemPosition(), attemptCodes.length - 1))]);
                     node.config.put("invalid_message", invalid.getText().toString().trim());
+                    node.config.remove("minimum_value");
+                    node.config.remove("maximum_value");
+                    if (!buttonMode && type.getSelectedItemPosition() == 1) {
+                        String lower = minimumValue.getText().toString().trim();
+                        String upper = maximumValue.getText().toString().trim();
+                        if (!lower.isEmpty()) node.config.put("minimum_value", Double.parseDouble(lower));
+                        if (!upper.isEmpty()) node.config.put("maximum_value", Double.parseDouble(upper));
+                    }
                     node.config.remove("choices");
                     if (!buttonMode && type.getSelectedItemPosition() == 2) {
                         org.json.JSONArray options = new org.json.JSONArray();
