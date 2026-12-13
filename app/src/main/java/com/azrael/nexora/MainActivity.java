@@ -2046,7 +2046,7 @@ public final class MainActivity extends Activity {
 
     private void addRepeat() {
         LinearLayout fields = formContainer();
-        EditText count = addField(fields, "تعداد تکرار (۱ تا ۱۰۰)", "3");
+        EditText count = addIntegerField(fields, "تعداد تکرار (۱ تا ۱۰۰)", "3");
         fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی «خروج» مسیر بعد از حلقه است.",
                 10, colorMuted(), false));
         showFormDialog("تکرار محدود", fields, () -> {
@@ -2067,7 +2067,7 @@ public final class MainActivity extends Activity {
         fields.addView(text("عملگر", 11, colorMuted(), true));
         fields.addView(operator, spinnerParams());
         EditText value = addField(fields, "مقدار مقایسه", "");
-        EditText limit = addField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
+        EditText limit = addIntegerField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
         fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی «خروج» مسیر بعد از حلقه است.",
                 10, colorMuted(), false));
         showFormDialog("حلقهٔ شرطی", fields, () -> {
@@ -2114,7 +2114,7 @@ public final class MainActivity extends Activity {
 
     private void addDelay() {
         LinearLayout fields = formContainer();
-        EditText seconds = addField(fields, "مدت مکث به ثانیه (صفر تا پنج)", "1");
+        EditText seconds = addDecimalField(fields, "مدت مکث به ثانیه (صفر تا پنج)", "1");
         showFormDialog("افزودن مکث", fields, () -> {
             double value = Double.parseDouble(seconds.getText().toString().trim());
             if (Double.isNaN(value) || value < 0 || value > 5)
