@@ -2758,6 +2758,11 @@ public final class MainActivity extends Activity {
                     node.config.optString("operation", "increment"))));
             fields.addView(text("عملیات", 11, colorMuted(), true));
             fields.addView(operation, spinnerParams());
+            LinearLayout valueSection = new LinearLayout(this);
+            valueSection.setOrientation(LinearLayout.VERTICAL);
+            EditText value = addField(valueSection, "مقدار یا گام عددی", node.config.optString("value", "1"));
+            addVariableInsertionRow(valueSection, value);
+            fields.addView(valueSection);
             Runnable refreshVariableOperation = () -> {
                 boolean needsValue = !"delete".equals(operationCodes[Math.max(0,
                         Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1))]);
@@ -2770,11 +2775,6 @@ public final class MainActivity extends Activity {
                 @Override public void onNothingSelected(AdapterView<?> parentView) { }
             });
             refreshVariableOperation.run();
-            LinearLayout valueSection = new LinearLayout(this);
-            valueSection.setOrientation(LinearLayout.VERTICAL);
-            EditText value = addField(valueSection, "مقدار یا گام عددی", node.config.optString("value", "1"));
-            addVariableInsertionRow(valueSection, value);
-            fields.addView(valueSection);
             Spinner scope = spinner(new String[] {
                     "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
             });
