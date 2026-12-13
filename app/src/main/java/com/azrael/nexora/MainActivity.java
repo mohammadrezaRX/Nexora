@@ -2620,13 +2620,15 @@ public final class MainActivity extends Activity {
             boolean savedBoolean = "true".equalsIgnoreCase(node.config.optString("value", "false"))
                     || "1".equals(node.config.optString("value", "false"));
             booleanValue.setSelection(savedBoolean ? 0 : 1);
-            fields.addView(text("مقدار بولی", 11, colorMuted(), true));
+            TextView booleanValueLabel = text("مقدار بولی", 11, colorMuted(), true);
+            fields.addView(booleanValueLabel);
             fields.addView(booleanValue, spinnerParams());
 
             Runnable refreshValueType = () -> {
                 int selectedType = Math.max(0, Math.min(valueType.getSelectedItemPosition(), typeCodes.length - 1));
                 boolean booleanMode = "boolean".equals(typeCodes[selectedType]);
                 valueSection.setVisibility(booleanMode ? View.GONE : View.VISIBLE);
+                booleanValueLabel.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
                 booleanValue.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
                 value.setInputType("number".equals(typeCodes[selectedType])
                         ? android.text.InputType.TYPE_CLASS_NUMBER
@@ -2652,9 +2654,23 @@ public final class MainActivity extends Activity {
             fields.addView(text("محدوده متغیر", 11, colorMuted(), true));
             fields.addView(scope, spinnerParams());
 
+            TextView retentionLabel = text("مدت نگهداری", 11, colorMuted(), true);
+            fields.addView(retentionLabel);
             Spinner retention = retentionSpinner(node.config.optInt("ttl_seconds", -1));
-            fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
             fields.addView(retention, spinnerParams());
+            Runnable refreshVariableRetention = () -> {
+                boolean persistent = !"temporary".equals(scopeCodes[Math.max(0,
+                        Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+                retentionLabel.setVisibility(persistent ? View.VISIBLE : View.GONE);
+                retention.setVisibility(persistent ? View.VISIBLE : View.GONE);
+            };
+            scope.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                    refreshVariableRetention.run();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            refreshVariableRetention.run();
 
             CheckBox onlyIfUnset = new CheckBox(this);
             onlyIfUnset.setText("فقط اگر متغیر وجود نداشت، مقداردهی اولیه کن");
@@ -2672,7 +2688,9 @@ public final class MainActivity extends Activity {
                 node.config.put("scope", scopeCodes[Math.max(0,
                         Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
                 node.config.put("only_if_unset", onlyIfUnset.isChecked());
-                node.config.put("ttl_seconds", selectedRetentionSeconds(retention));
+                node.config.put("ttl_seconds", "temporary".equals(scopeCodes[Math.max(0,
+                        Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))])
+                        ? -1 : selectedRetentionSeconds(retention));
             }));
         } else if ("data.set_conversation".equals(node.kind)) {
             EditText key = addField(fields, "نام حافظه (با حروف لاتین)",
