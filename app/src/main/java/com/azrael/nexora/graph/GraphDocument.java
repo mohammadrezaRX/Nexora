@@ -1022,12 +1022,19 @@ public final class GraphDocument {
         if (source == null) throw new IllegalArgumentException("بلوک پیدا نشد.");
         if ("trigger.message".equals(source.kind))
             throw new IllegalArgumentException("بلوک شروع ربات قابل تکثیر نیست.");
-        Node duplicate = addNode(id("copy"), source.kind, copyConfig(source.config),
-                source.x + 300f, source.y + 40f);
-        GraphValidator.validate(this);
-        insertionTargetId = duplicate.id;
-        insertionOutputKey = null;
-        return duplicate;
+
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            Node duplicate = addNode(id("copy"), source.kind, copyConfig(source.config),
+                    source.x + 300f, source.y + 40f);
+            GraphValidator.validate(this);
+            insertionTargetId = duplicate.id;
+            insertionOutputKey = null;
+            return duplicate;
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
+        }
     }
 
     public void setInsertionBeforeNode(String nodeId) {
