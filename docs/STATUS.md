@@ -67,17 +67,19 @@ Updated: 2026-12-12
 
 ## Editor V2 interaction pass (2026-12-13)
 
-- Canvas now supports a dedicated group-selection mode. Dragging over empty canvas creates a marquee selection; dragging any selected node moves the selected group together.
-- The selection overlay and selected-node outlines are rendered directly on the graph canvas. Normal empty-canvas dragging still pans the workspace when group-selection mode is off.
-- Group movement is recorded as one graph-history operation. If Android cancels the gesture, the uncommitted group movement is reverted. Starting a pinch gesture while moving a node commits that move before changing gesture modes.
-- Undo/Redo now preserves the current zoom and pan during normal history restoration. It only refits the graph if the restored content is entirely outside the viewport.
+- Canvas supports a dedicated group-selection mode. Dragging over empty canvas creates a marquee selection; dragging any selected node moves the selected group together. The selection remains active after the move so the group can be laid out or edited again.
+- Group-selection tools include transactional duplicate/delete, six alignment modes, and horizontal/vertical spacing distribution. Group deletion requires explicit confirmation and preserves the start trigger.
+- Group duplication preserves connections whose source and target are both inside the selection. Connections crossing the selection boundary are omitted; copied groups remain detached from the trigger until explicitly connected.
+- Optional grid snapping places a moved node or group on the nearest canvas grid point while preserving relative positions inside the group. The preference is stored locally.
+- If Android cancels a drag, uncommitted node/group movement is reverted. Starting a pinch gesture while moving a node commits the visible move before changing gesture modes.
+- Undo/Redo preserves the current zoom and pan during normal history restoration. The canvas only refits if the restored graph is entirely outside the viewport.
 - Detached-node diagnostics are refreshed after Undo/Redo.
 - Insertion before an explicit end node with multiple incoming routes is rejected unless a single incoming edge is selected, preventing accidental branch merging.
-- Node duplication now rolls back atomically if validation fails.
+- Single-node duplication and group duplicate/delete/layout operations use transactional rollback when validation fails.
 
 ### Latest Editor V2 verification
 
-- GitHub Actions run [49119972119](https://github.com/mohammadrezaRX/Nexora/actions/runs/49119972119) completed successfully on commit `1ec55336e42eedc207ba2b7c8ccac6f6b885550a`.
+- GitHub Actions run [49120867658](https://github.com/mohammadrezaRX/Nexora/actions/runs/49120867658) completed successfully on commit `347dacc82e078870fca50f09064c14cd5047aec5`.
 - Android resources and Java sources compiled; the Debug APK was packaged and verified with APK signature schemes v2 and v3.
-- Artifact: `NEXORA-editor-v2-debug-apk`, 1,373,617 bytes.
-- Physical-device installation, touch testing, and visual QA have not yet been recorded. The feature set therefore remains an experimental Editor V2 build, not a final release.
+- Artifact: `NEXORA-editor-v2-debug-apk`, 1,378,170 bytes.
+- Physical-device installation, touch testing, and visual QA have not yet been recorded. This remains an experimental Editor V2 build, not a final release.
