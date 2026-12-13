@@ -130,6 +130,8 @@ public final class MainActivity extends Activity {
         Spinner operator;
         String[] operatorCodes;
         EditText value;
+        Spinner buttonChoice;
+        String[] buttonChoiceCodes;
         CheckBox negate;
         LinearLayout container;
     }
@@ -1509,6 +1511,7 @@ public final class MainActivity extends Activity {
             form.variableLabels[form.variableLabels.length - 1] = "متغیر فعلی: " + form.selectedVariable;
             selectedVariableIndex = form.variableCodes.length - 1;
         }
+        final Runnable[] refreshConditionValueRef = new Runnable[] {null};
         form.variableButton = button(form.variableLabels[selectedVariableIndex] + "  ▾", false);
         form.variableButton.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         form.variableButton.setOnClickListener(v -> {
@@ -1517,6 +1520,8 @@ public final class MainActivity extends Activity {
                     .setItems(form.variableLabels, (dialog, which) -> {
                         form.selectedVariable = form.variableCodes[which];
                         form.variableButton.setText(form.variableLabels[which] + "  ▾");
+                        if (refreshConditionValueRef[0] != null)
+                            refreshConditionValueRef[0].run();
                     })
                     .setNeutralButton("متغیر سفارشی", (dialog, which) -> {
                         EditText custom = new EditText(this);
@@ -1535,6 +1540,8 @@ public final class MainActivity extends Activity {
                                     }
                                     form.selectedVariable = value;
                                     form.variableButton.setText("متغیر سفارشی: " + value + "  ▾");
+                                    if (refreshConditionValueRef[0] != null)
+                                        refreshConditionValueRef[0].run();
                                 }).show();
                     })
                     .setNegativeButton("بستن", null)
@@ -1549,8 +1556,22 @@ public final class MainActivity extends Activity {
         String currentValue = existing == null ? "\u0633\u0644\u0627\u0645" : existing.optString("value");
         LinearLayout valueSection = new LinearLayout(this);
         valueSection.setOrientation(LinearLayout.VERTICAL);
-        form.value = addField(valueSection, "\u0645\u0642\u062f\u0627\u0631\u06cc\u0020\u06a9\u0647\u0020\u0628\u0627\u06cc\u062f\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f", currentValue);
-        addVariableInsertionRow(valueSection, form.value);
+        LinearLayout textComparisonSection = new LinearLayout(this);
+        textComparisonSection.setOrientation(LinearLayout.VERTICAL);
+        form.value = addField(textComparisonSection,
+                "\u0645\u0642\u062f\u0627\u0631\u06cc\u0020\u06a9\u0647\u0020\u0628\u0627\u06cc\u062f\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f",
+                currentValue);
+        addVariableInsertionRow(textComparisonSection, form.value);
+        valueSection.addView(textComparisonSection);
+        String[][] buttonChoices = keypadButtonChoices(
+                existing == null ? "" : existing.optString("value"));
+        form.buttonChoiceCodes = buttonChoices[0];
+        TextView buttonChoiceLabel = text("عنوان دکمه", 11, colorMuted(), true);
+        valueSection.addView(buttonChoiceLabel);
+        form.buttonChoice = spinner(buttonChoices[1]);
+        int savedButtonIndex = indexOf(form.buttonChoiceCodes, currentValue);
+        if (savedButtonIndex >= 0) form.buttonChoice.setSelection(savedButtonIndex);
+        valueSection.addView(form.buttonChoice, spinnerParams());
         section.addView(valueSection);
         form.negate = new CheckBox(this);
         form.negate.setText("\u0646\u062a\u06cc\u062c\u0647\u0020\u0627\u06cc\u0646\u0020\u0634\u0631\u0637\u0020\u0628\u0631\u0639\u06a9\u0633\u0020\u0634\u0648\u062f");
@@ -1570,6 +1591,7 @@ public final class MainActivity extends Activity {
                     || "is_false".equals(selectedOperator));
             boolean numeric = "gt".equals(selectedOperator) || "gte".equals(selectedOperator)
                     || "lt".equals(selectedOperator) || "lte".equals(selectedOperator);
+            boolean buttonIdMode = "button_id".equals(form.selectedVariable);
             form.value.setInputType(numeric
                     ? android.text.InputType.TYPE_CLASS_NUMBER
                     | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -1577,7 +1599,14 @@ public final class MainActivity extends Activity {
                     : android.text.InputType.TYPE_CLASS_TEXT
                     | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             valueSection.setVisibility(needsValue ? View.VISIBLE : View.GONE);
+            textComparisonSection.setVisibility(
+                    needsValue && !buttonIdMode ? View.VISIBLE : View.GONE);
+            buttonChoiceLabel.setVisibility(
+                    needsValue && buttonIdMode ? View.VISIBLE : View.GONE);
+            form.buttonChoice.setVisibility(
+                    needsValue && buttonIdMode ? View.VISIBLE : View.GONE);
         };
+        refreshConditionValueRef[0] = refreshConditionValue;
         form.operator.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parentView, View view,
                                                  int position, long id) {
@@ -1612,6 +1641,46 @@ public final class MainActivity extends Activity {
             if (!unreachable.contains(node.id)) executableNodes.add(node);
         }
         return VariableRegistry.choices(executableNodes);
+    }
+
+    /** Visible labels map to private button IDs; IDs are never shown in the picker. */
+    private String[][] keypadButtonChoices(String currentId) {
+        java.util.LinkedHashMap<String, String> choices = new java.util.LinkedHashMap<>();
+        int keypadNumber = 0;
+        for (GraphDocument.Node node : graph.nodes) {
+            if (!"message.send_keypad".equals(node.kind)) continue;
+            keypadNumber++;
+            org.json.JSONArray rows = node.config.optJSONArray("rows");
+            org.json.JSONArray ids = node.config.optJSONArray("button_ids");
+            if (rows == null || ids == null) continue;
+            for (int row = 0; row < rows.length() && row < ids.length(); row++) {
+                org.json.JSONArray labels = rows.optJSONArray(row);
+                org.json.JSONArray rowIds = ids.optJSONArray(row);
+                if (labels == null || rowIds == null) continue;
+                for (int col = 0; col < labels.length() && col < rowIds.length(); col++) {
+                    String buttonId = rowIds.optString(col, "").trim();
+                    String buttonText = labels.optString(col, "").trim();
+                    if (buttonId.isEmpty() || buttonText.isEmpty()) continue;
+                    String visible = "«" + buttonText + "» · صفحه‌کلید " + keypadNumber
+                            + " · ردیف " + (row + 1);
+                    choices.putIfAbsent(buttonId, visible);
+                }
+            }
+        }
+        if (currentId != null && !currentId.trim().isEmpty()
+                && !choices.containsKey(currentId)) {
+            choices.put(currentId, "دکمه قدیمی یا حذف‌شده (فقط برای حفظ شرط فعلی)");
+        }
+        if (choices.isEmpty()) {
+            return new String[][] {
+                    new String[] {""},
+                    new String[] {"هنوز دکمه‌ای در صفحه‌کلیدها تعریف نشده است"}
+            };
+        }
+        return new String[][] {
+                choices.keySet().toArray(new String[0]),
+                choices.values().toArray(new String[0])
+        };
     }
 
     private void addVariableInsertionRow(LinearLayout parent, EditText target) {
@@ -1706,10 +1775,20 @@ public final class MainActivity extends Activity {
         if (variable == null || variable.trim().isEmpty())
             throw new IllegalArgumentException("ابتدا یک متغیر را انتخاب کن.");
         String operator = form.operatorCodes[Math.max(0, Math.min(form.operator.getSelectedItemPosition(), form.operatorCodes.length - 1))];
-        String value = ("is_empty".equals(operator) || "not_empty".equals(operator)
+        boolean needsValue = !("is_empty".equals(operator) || "not_empty".equals(operator)
                 || "exists".equals(operator) || "not_exists".equals(operator)
-                || "is_true".equals(operator) || "is_false".equals(operator))
-                ? "" : form.value.getText().toString();
+                || "is_true".equals(operator) || "is_false".equals(operator));
+        String value = "";
+        if (needsValue && "button_id".equals(variable)) {
+            int position = form.buttonChoice.getSelectedItemPosition();
+            if (position < 0 || position >= form.buttonChoiceCodes.length
+                    || form.buttonChoiceCodes[position].isEmpty()) {
+                throw new IllegalArgumentException("ابتدا یک دکمه در صفحه‌کلید تعریف کن.");
+            }
+            value = form.buttonChoiceCodes[position];
+        } else if (needsValue) {
+            value = form.value.getText().toString();
+        }
         JSONObject config = new JSONObject();
         config.put("variable", variable);
         config.put("operator", operator);
