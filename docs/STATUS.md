@@ -84,3 +84,23 @@ Updated: 2026-12-12
 - Android resources and Java sources compiled; the Debug APK was packaged and verified with APK signature schemes v2 and v3.
 - Artifact: `NEXORA-editor-v2-debug-apk`, 1,379,529 bytes.
 - Physical-device installation, touch testing, and visual QA have not yet been recorded. This remains an experimental Editor V2 build, not a final release.
+
+
+## Editor V2 form and node-clarity pass (2026-12-13)
+
+- Form dialogs now use persistent field labels, consistent input padding, accessible content descriptions and label associations. Field titles no longer disappear when values are prefilled.
+- Long forms are height-capped and scrollable; the dialog adjusts for the on-screen keyboard. Save-time validation errors appear inside the form rather than only as a transient toast.
+- Added collapsible advanced sections and conditional field visibility. Input-capture and variable forms keep their core controls visible while less-used settings remain grouped.
+- Input capture exposes supported text/number/choice modes, button-ID input, optional prompt sending, character limits, numeric lower/upper bounds, choices, invalid-response text and retention. Unsupported `max_attempts` was deliberately removed because the current runtime contract does not implement it.
+- Numeric keyboards are selected for numeric limits, arithmetic operands, delay values and numeric condition/While comparisons. Operators that do not need a comparison value hide that field.
+- Variable creation/editing now uses a boolean picker for true/false, a numeric keyboard for numeric values, context-aware advanced retention controls and correct Persian boolean previews.
+- Variable setting, arithmetic, conversation-memory save and conversation-memory delete nodes now have distinct titles, colors and vector-like canvas glyphs. The obsolete `data.record` block remains compatibility-only and is marked as a legacy node rather than exposed as a new editor action.
+- File project import/library handlers were checked against the prior successful source and restored after a form refactor removed them. The file library, bounded file reader and import path remain intact.
+- Engine code and the NXB package contract were not changed during this pass.
+
+### Latest Editor V2 verification
+
+- GitHub Actions run [49126329075](https://github.com/mohammadrezaRX/Nexora/actions/runs/49126329075) completed successfully on commit `3dd181d68fe8c1ac7caea12a47c6dc461f17b111`.
+- Android resources and Java sources compiled; the Debug APK was packaged and signature-verified with APK schemes v2 and v3.
+- Artifact: `NEXORA-editor-v2-debug-apk`, 1,383,171 bytes. Expiry: December 27, 2026.
+- Physical-device installation, touch testing, and visual QA have not yet been recorded. This remains an experimental Editor V2 build, not a final release.
