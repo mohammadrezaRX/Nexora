@@ -1041,9 +1041,13 @@ public final class GraphCanvasView extends View {
             if (node.config.optBoolean("editor_negate", false)) result = "نتیجه برعکس شده · " + result;
             return result;
         }
-        if ("data.set_variable".equals(node.kind))
-            return node.config.optString("name") + " · مقداردهی " + node.config.optString("value")
+        if ("data.set_variable".equals(node.kind)) {
+            String value = node.config.optString("value");
+            if ("boolean".equals(node.config.optString("value_type", "text")))
+                value = ("true".equalsIgnoreCase(value) || "1".equals(value)) ? "درست" : "نادرست";
+            return node.config.optString("name") + " · مقداردهی " + value
                     + " · " + variableScopeLabel(node.config.optString("scope", "temporary"));
+        }
         if ("data.modify_variable".equals(node.kind)) {
             String op = node.config.optString("operation");
             String label = "delete".equals(op) ? "حذف" :
