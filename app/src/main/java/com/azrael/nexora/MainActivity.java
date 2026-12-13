@@ -1733,7 +1733,8 @@ public final class MainActivity extends Activity {
         fields.addView(scope, spinnerParams());
 
         Spinner type = spinner(typeLabels);
-        fields.addView(text("نوع مقدار", 11, colorMuted(), true));
+        TextView typeLabel = text("نوع مقدار", 11, colorMuted(), true);
+        fields.addView(typeLabel);
         fields.addView(type, spinnerParams());
 
         LinearLayout valueSection = new LinearLayout(this);
@@ -1746,7 +1747,8 @@ public final class MainActivity extends Activity {
         fields.addView(booleanValue, spinnerParams());
 
         Spinner retention = retentionSpinner(-1);
-        fields.addView(text("مدت نگهداری", 11, colorMuted(), true));
+        TextView retentionLabel = text("مدت نگهداری", 11, colorMuted(), true);
+        fields.addView(retentionLabel);
         fields.addView(retention, spinnerParams());
         TextView retentionNote = text(
                 "برای حافظه گفتگو، کاربر یا ربات؛ «بدون انقضا» تا حذف دستی نگه می‌دارد.",
@@ -1769,8 +1771,10 @@ public final class MainActivity extends Activity {
             boolean booleanMode = defining && "boolean".equals(typeCodes[selectedType]);
             valueSection.setVisibility(!deleting && !booleanMode ? View.VISIBLE : View.GONE);
             booleanValue.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
+            typeLabel.setVisibility(defining ? View.VISIBLE : View.GONE);
             type.setVisibility(defining ? View.VISIBLE : View.GONE);
             onlyIfUnset.setVisibility(defining ? View.VISIBLE : View.GONE);
+            retentionLabel.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
             retention.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
             retentionNote.setVisibility(persistent && !deleting ? View.VISIBLE : View.GONE);
 
