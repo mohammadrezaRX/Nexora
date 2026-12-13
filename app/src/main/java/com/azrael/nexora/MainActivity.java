@@ -1568,6 +1568,14 @@ public final class MainActivity extends Activity {
                     || "not_empty".equals(selectedOperator) || "exists".equals(selectedOperator)
                     || "not_exists".equals(selectedOperator) || "is_true".equals(selectedOperator)
                     || "is_false".equals(selectedOperator));
+            boolean numeric = "gt".equals(selectedOperator) || "gte".equals(selectedOperator)
+                    || "lt".equals(selectedOperator) || "lte".equals(selectedOperator);
+            form.value.setInputType(numeric
+                    ? android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    : android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             valueSection.setVisibility(needsValue ? View.VISIBLE : View.GONE);
         };
         form.operator.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -1882,6 +1890,24 @@ public final class MainActivity extends Activity {
         fields.addView(text("عملگر", 11, colorMuted(), true));
         fields.addView(operator, spinnerParams());
         EditText value = addField(fields, "مقدار مقایسه", "");
+        Runnable refreshWhileValue = () -> {
+            String code = WHILE_OPERATOR_CODES[Math.max(0,
+                    Math.min(operator.getSelectedItemPosition(), WHILE_OPERATOR_CODES.length - 1))];
+            boolean numeric = "gt".equals(code) || "gte".equals(code) || "lt".equals(code) || "lte".equals(code);
+            value.setInputType(numeric
+                    ? android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    : android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        };
+        operator.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                refreshWhileValue.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
+        });
+        refreshWhileValue.run();
         EditText limit = addIntegerField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)", "20");
         fields.addView(text("بدنهٔ حلقه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی حلقه وصل کن؛ خروجی «خروج» مسیر بعد از حلقه است.",
                 10, colorMuted(), false));
@@ -2757,6 +2783,23 @@ public final class MainActivity extends Activity {
             fields.addView(operator, spinnerParams());
             EditText value = addField(fields, "مقدار مقایسه", node.config.optString("value", ""));
             addVariableInsertionRow(fields, value);
+            Runnable refreshWhileValue = () -> {
+                String code = whileCodes[Math.max(0, Math.min(operator.getSelectedItemPosition(), whileCodes.length - 1))];
+                boolean numeric = "gt".equals(code) || "gte".equals(code) || "lt".equals(code) || "lte".equals(code);
+                value.setInputType(numeric
+                        ? android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        : android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            };
+            operator.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                    refreshWhileValue.run();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            refreshWhileValue.run();
             EditText maximum = addIntegerField(fields, "حداکثر تکرار ایمن (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("max_iterations", 20)));
             fields.addView(text("بدنه پایان خودکار ندارد. آخرین بلوک بدنه را به ورودی While وصل کن؛ خروجی خروج مسیر بعد از حلقه است.",
