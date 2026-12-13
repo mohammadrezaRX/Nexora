@@ -382,6 +382,20 @@ public final class GraphDocument {
         }
     }
 
+    /**
+     * An explicit end node may be reached by several independent branches.
+     * Inserting before it without choosing one incoming edge would silently
+     * merge those routes, changing the bot's behavior.
+     */
+    private List<Edge> requireSingleIncomingEnd(Node end) {
+        List<Edge> incoming = inboundTo(end.id);
+        if (incoming.isEmpty())
+            throw new IllegalStateException("این پایان هنوز به مسیری وصل نیست.");
+        if (incoming.size() != 1)
+            throw new IllegalStateException("این پایان چند ورودی دارد؛ برای جلوگیری از ادغام ناخواستهٔ شاخه‌ها، اتصال دقیق موردنظر را انتخاب کن و بلوک را روی همان اتصال درج کن.");
+        return incoming;
+    }
+
     private Node insertActionAtCursor(String kind, JSONObject config) {
         if (insertionTargetId == null) return null;
         Node source = findNode(insertionTargetId);
@@ -392,7 +406,7 @@ public final class GraphDocument {
         }
 
         if ("flow.end".equals(source.kind)) {
-            List<Edge> incoming = inboundTo(source.id);
+            List<Edge> incoming = requireSingleIncomingEnd(source);
             if (incoming.isEmpty())
                 throw new IllegalStateException("این پایان هنوز به مسیری وصل نیست.");
             float insertY = source.y;
@@ -455,7 +469,7 @@ public final class GraphDocument {
         Node downstream = null;
         String sourceOutput;
         if ("flow.end".equals(source.kind)) {
-            List<Edge> incoming = inboundTo(source.id);
+            List<Edge> incoming = requireSingleIncomingEnd(source);
             if (incoming.isEmpty())
                 throw new IllegalStateException("این پایان هنوز به مسیری وصل نیست.");
             float insertY = source.y;
@@ -576,7 +590,7 @@ public final class GraphDocument {
         float conditionX = source.x;
         float conditionY;
         if ("flow.end".equals(source.kind)) {
-            List<Edge> incoming = inboundTo(source.id);
+            List<Edge> incoming = requireSingleIncomingEnd(source);
             if (incoming.isEmpty()) {
                 throw new IllegalStateException("برای افزودن شرط، ابتدا یک مسیر متصل را انتخاب کن.");
             }
@@ -718,7 +732,7 @@ public final class GraphDocument {
         float downstreamShift = conditions.size() * 166f + 22f;
 
         if ("flow.end".equals(source.kind)) {
-            List<Edge> incoming = inboundTo(source.id);
+            List<Edge> incoming = requireSingleIncomingEnd(source);
             if (incoming.isEmpty()) {
                 throw new IllegalStateException("برای افزودن گروه شرط، ابتدا یک مسیر متصل را انتخاب کن.");
             }
