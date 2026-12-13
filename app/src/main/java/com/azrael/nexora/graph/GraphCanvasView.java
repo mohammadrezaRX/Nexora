@@ -689,15 +689,40 @@ public final class GraphCanvasView extends View {
             canvas.drawLine(x + 15, y + 26, x + 15, y + 29, paint);
             canvas.drawLine(x + 1, y + 15, x + 4, y + 15, paint);
             canvas.drawLine(x + 26, y + 15, x + 29, y + 15, paint);
-        } else if ("data.set_variable".equals(node.kind)
-                || "data.modify_variable".equals(node.kind)
-                || "data.set_conversation".equals(node.kind)
-                || "data.delete_conversation".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 5, y + 4, x + 25, y + 26), 4, 4, paint);
-            canvas.drawLine(x + 9, y + 10, x + 21, y + 10, paint);
-            canvas.drawLine(x + 9, y + 15, x + 21, y + 15, paint);
-            canvas.drawLine(x + 9, y + 20, x + 17, y + 20, paint);
-            canvas.drawCircle(x + 22, y + 22, 2.2f, paint);
+        } else if ("data.set_variable".equals(node.kind)) {
+            // A named value: a compact card with a variable marker and value line.
+            canvas.drawRoundRect(new RectF(x + 4, y + 5, x + 26, y + 25), 5, 5, paint);
+            canvas.drawCircle(x + 10, y + 12, 2.3f, paint);
+            canvas.drawLine(x + 15, y + 11, x + 22, y + 11, paint);
+            canvas.drawLine(x + 8, y + 19, x + 22, y + 19, paint);
+        } else if ("data.modify_variable".equals(node.kind)) {
+            canvas.drawRoundRect(new RectF(x + 4, y + 4, x + 26, y + 26), 5, 5, paint);
+            String op = node.config.optString("operation", "increment");
+            String symbol = "increment".equals(op) || "add".equals(op) || "set".equals(op) ? "+" :
+                    ("decrement".equals(op) || "subtract".equals(op) ? "−" :
+                    ("multiply".equals(op) ? "×" : ("divide".equals(op) ? "÷" : "−")));
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(17f);
+            paint.setFakeBoldText(true);
+            canvas.drawText(symbol, x + 9f, y + 22f, paint);
+            paint.setFakeBoldText(false);
+            paint.setStyle(Paint.Style.STROKE);
+            canvas.drawLine(x + 18, y + 10, x + 23, y + 10, paint);
+            canvas.drawLine(x + 18, y + 15, x + 23, y + 15, paint);
+            canvas.drawLine(x + 18, y + 20, x + 23, y + 20, paint);
+        } else if ("data.set_conversation".equals(node.kind)) {
+            canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
+            canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
+            canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
+            canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
+            canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
+        } else if ("data.delete_conversation".equals(node.kind)) {
+            canvas.drawOval(new RectF(x + 4, y + 4, x + 22, y + 10), paint);
+            canvas.drawLine(x + 4, y + 8, x + 4, y + 22, paint);
+            canvas.drawLine(x + 22, y + 8, x + 22, y + 22, paint);
+            canvas.drawArc(new RectF(x + 4, y + 17, x + 22, y + 25), 0, 180, false, paint);
+            canvas.drawLine(x + 19, y + 14, x + 27, y + 22, paint);
+            canvas.drawLine(x + 27, y + 14, x + 19, y + 22, paint);
         } else if (node.kind.startsWith("support.")) {
             canvas.drawArc(new RectF(x + 4, y + 3, x + 26, y + 25), 205, 130, false, paint);
             canvas.drawRoundRect(new RectF(x + 3, y + 14, x + 8, y + 23), 2, 2, paint);
@@ -897,10 +922,10 @@ public final class GraphCanvasView extends View {
             case "message.send_text": return 0xFF55E6B5;
             case "message.send_keypad": return 0xFF64B9FF;
             case "message.remove_keypad": return 0xFF8DA8BA;
-            case "data.set_variable":
-            case "data.modify_variable":
-            case "data.set_conversation":
-            case "data.delete_conversation":
+            case "data.set_variable": return 0xFFFFB85C;
+            case "data.modify_variable": return 0xFFBC91FF;
+            case "data.set_conversation": return 0xFF72CDA7;
+            case "data.delete_conversation": return 0xFFFF829C;
             case "data.record": return 0xFFFFB85C;
             case "flow.delay": return 0xFFA9B8CD;
             case "input.capture": return 0xFF67D9EC;
@@ -930,10 +955,10 @@ public final class GraphCanvasView extends View {
             case "message.send_keypad": return "نمایش صفحه‌کلید روبیکا";
             case "message.remove_keypad": return "حذف صفحه‌کلید";
             case "logic.condition": return "بررسی شرط";
-            case "data.set_variable":
-            case "data.modify_variable":
-            case "data.set_conversation":
-            case "data.delete_conversation": return "متغیر";
+            case "data.set_variable": return "تنظیم متغیر";
+            case "data.modify_variable": return "عملیات متغیر";
+            case "data.set_conversation": return "ذخیره در حافظه";
+            case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
             case "flow.delay": return "مکث";
             case "input.capture": return "دریافت پاسخ کاربر";
