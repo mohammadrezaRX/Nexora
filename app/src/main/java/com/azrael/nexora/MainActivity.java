@@ -3110,9 +3110,20 @@ public final class MainActivity extends Activity {
     }
 
     private EditText addField(LinearLayout parent, String hint, String value) {
+        LinearLayout field = new LinearLayout(this);
+        field.setOrientation(LinearLayout.VERTICAL);
+        TextView label = text(hint, 10, colorMuted(), true);
+        label.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        label.setPadding(dp(2), 0, dp(2), dp(4));
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
+        field.addView(label, labelParams);
+
         EditText input = new EditText(this);
+        input.setId(View.generateViewId());
+        label.setLabelFor(input.getId());
+        input.setContentDescription(hint);
         input.setText(value);
-        input.setHint(hint);
+        input.setHint("مقدار را وارد کن");
         input.setSingleLine(true);
         input.setTextSize(14);
         input.setTypeface(techTypeface(Typeface.NORMAL));
@@ -3120,12 +3131,20 @@ public final class MainActivity extends Activity {
         input.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
-        input.setPadding(dp(10), dp(7), dp(10), dp(7));
+        input.setPadding(dp(12), dp(7), dp(12), dp(7));
         input.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(50));
-        params.bottomMargin = dp(7);
-        parent.addView(input, params);
+        field.addView(input, new LinearLayout.LayoutParams(-1, dp(46)));
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        parent.addView(field, params);
         return input;
+    }
+
+    private void setFieldVisibility(EditText input, int visibility) {
+        if (input == null) return;
+        View wrapper = input.getParent() instanceof View ? (View) input.getParent() : input;
+        wrapper.setVisibility(visibility);
     }
 
     private EditText addIntegerField(LinearLayout parent, String hint, String value) {
@@ -3148,25 +3167,35 @@ public final class MainActivity extends Activity {
     }
 
     private EditText addMultilineField(LinearLayout parent, String hint, String value) {
+        LinearLayout field = new LinearLayout(this);
+        field.setOrientation(LinearLayout.VERTICAL);
+        TextView label = text(hint, 10, colorMuted(), true);
+        label.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        label.setPadding(dp(2), 0, dp(2), dp(4));
+        field.addView(label, new LinearLayout.LayoutParams(-1, -2));
+
         EditText input = new EditText(this);
+        input.setId(View.generateViewId());
+        label.setLabelFor(input.getId());
+        input.setContentDescription(hint);
         input.setText(value);
-        input.setHint(hint);
+        input.setHint("متن را وارد کن");
         input.setSingleLine(false);
         input.setMinLines(3);
-        input.setTypeface(techTypeface(Typeface.NORMAL));
         input.setMaxLines(6);
         input.setTextSize(14);
         input.setTypeface(techTypeface(Typeface.NORMAL));
         input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
-        input.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         input.setGravity(Gravity.TOP | Gravity.RIGHT);
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
-        input.setPadding(dp(10), dp(8), dp(10), dp(8));
+        input.setPadding(dp(12), dp(9), dp(12), dp(9));
         input.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
-        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, dp(112));
-        fieldParams.bottomMargin = dp(8);
-        parent.addView(input, fieldParams);
+        field.addView(input, new LinearLayout.LayoutParams(-1, dp(112)));
+
+        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, -2);
+        fieldParams.bottomMargin = dp(9);
+        parent.addView(field, fieldParams);
         return input;
     }
 
