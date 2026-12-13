@@ -1781,8 +1781,7 @@ public final class MainActivity extends Activity {
                 value.setHint("عدد اولیه یا مقدار جدید");
             } else if (defining) {
                 value.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
                 value.setHint("مقدار اولیه یا مقدار جدید");
             } else if (!deleting) {
                 value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
@@ -2456,8 +2455,7 @@ public final class MainActivity extends Activity {
                         | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                         | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                         : android.text.InputType.TYPE_CLASS_TEXT
-                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             };
             valueType.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
