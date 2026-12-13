@@ -3085,6 +3085,25 @@ public final class MainActivity extends Activity {
         return input;
     }
 
+    private EditText addIntegerField(LinearLayout parent, String hint, String value) {
+        EditText input = addField(parent, hint, value);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        input.setTextDirection(View.TEXT_DIRECTION_LTR);
+        input.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        return input;
+    }
+
+    private EditText addDecimalField(LinearLayout parent, String hint, String value) {
+        EditText input = addField(parent, hint, value);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setTextDirection(View.TEXT_DIRECTION_LTR);
+        input.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        return input;
+    }
+
     private EditText addMultilineField(LinearLayout parent, String hint, String value) {
         EditText input = new EditText(this);
         input.setText(value);
@@ -3256,11 +3275,36 @@ public final class MainActivity extends Activity {
     }
 
     private void showFormDialog(String title, View body, ConfigSaver saver) {
-        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(8), dp(12), dp(8));
 
+        TextView feedback = text("", 11, 0xFFFFB36D, true);
+        feedback.setPadding(dp(11), dp(9), dp(11), dp(9));
+        feedback.setBackground(roundRect(darkMode ? 0x332D2115 : 0xFFFFF3DF,
+                darkMode ? 0xFF70502D : 0xFFEACB98, 11));
+        feedback.setVisibility(View.GONE);
+        LinearLayout.LayoutParams feedbackParams = new LinearLayout.LayoutParams(-1, -2);
+        feedbackParams.bottomMargin = dp(8);
+        content.addView(feedback, feedbackParams);
+        content.addView(body, new LinearLayout.LayoutParams(-1, -2));
+
+        ScrollView scroll = new ScrollView(this) {
+            @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int screenHeight = getResources().getDisplayMetrics().heightPixels;
+                int maximum = Math.max(dp(240), screenHeight - dp(170));
+                int requested = MeasureSpec.getSize(heightMeasureSpec);
+                int mode = MeasureSpec.getMode(heightMeasureSpec);
+                if (mode == MeasureSpec.UNSPECIFIED || requested > maximum)
+                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(maximum, MeasureSpec.AT_MOST);
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
         scroll.setFillViewport(false);
-
-        scroll.addView(body);
+        scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setNestedScrollingEnabled(true);
+        scroll.addView(content);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
@@ -3270,11 +3314,17 @@ public final class MainActivity extends Activity {
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
+                    feedback.setVisibility(View.GONE);
                     try {
                         saver.save();
                         dialog.dismiss();
                     } catch (Exception error) {
-                        toast(error.getMessage());
+                        String message = error.getMessage();
+                        feedback.setText("ذخیره انجام نشد: "
+                                + (message == null || message.trim().isEmpty()
+                                ? "مقادیر فرم را بررسی کن." : message));
+                        feedback.setVisibility(View.VISIBLE);
+                        scroll.post(() -> scroll.smoothScrollTo(0, 0));
                     }
                 }));
         dialog.show();
@@ -3290,6 +3340,9 @@ public final class MainActivity extends Activity {
             window.dimAmount = 0.78f;
             dialog.getWindow().setAttributes(window);
             dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            dialog.getWindow().setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                            | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
             dialog.getWindow().setElevation(dp(18));
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colorAccent());
