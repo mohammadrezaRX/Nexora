@@ -1038,9 +1038,9 @@ public final class GraphDocument {
     }
 
     /**
-     * Duplicate a selected set as an independent draft group. Connections are
-     * intentionally not copied: cloned branches must be wired explicitly so
-     * a group copy can never execute twice by accident.
+     * Duplicate a selected set as an independent draft group. Internal edges
+     * between selected nodes are preserved, while edges crossing the selection
+     * boundary are omitted. The copied group is never attached to the trigger.
      */
     public List<Node> duplicateNodes(List<String> nodeIds) {
         if (nodeIds == null || nodeIds.isEmpty())
@@ -1048,6 +1048,7 @@ public final class GraphDocument {
         Snapshot snapshot = new Snapshot(this);
         try {
             List<Node> copies = new ArrayList<>();
+            Map<String, String> remap = new HashMap<>();
             Set<String> unique = new HashSet<>();
             for (String nodeId : nodeIds) {
                 if (nodeId == null || !unique.add(nodeId)) continue;
@@ -1056,9 +1057,19 @@ public final class GraphDocument {
                 Node copy = addNode(id("copy"), source.kind, copyConfig(source.config),
                         source.x + 300f, source.y + 40f);
                 copies.add(copy);
+                remap.put(source.id, copy.id);
             }
             if (copies.isEmpty())
                 throw new IllegalArgumentException("هیچ بلوک قابل‌تکثیری در انتخاب وجود ندارد.");
+
+            List<Edge> copiedEdges = new ArrayList<>();
+            for (Edge edge : edges) {
+                String copiedFrom = remap.get(edge.from);
+                String copiedTo = remap.get(edge.to);
+                if (copiedFrom != null && copiedTo != null)
+                    copiedEdges.add(new Edge(copiedFrom, edge.output, copiedTo));
+            }
+            edges.addAll(copiedEdges);
             GraphValidator.validate(this);
             insertionTargetId = copies.get(copies.size() - 1).id;
             insertionOutputKey = null;
