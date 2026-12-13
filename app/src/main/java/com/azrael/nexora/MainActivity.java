@@ -1743,7 +1743,8 @@ public final class MainActivity extends Activity {
         addVariableInsertionRow(valueSection, value);
         fields.addView(valueSection);
         Spinner booleanValue = spinner(new String[] {"درست", "نادرست"});
-        fields.addView(text("مقدار بولی", 11, colorMuted(), true));
+        TextView booleanValueLabel = text("مقدار بولی", 11, colorMuted(), true);
+        fields.addView(booleanValueLabel);
         fields.addView(booleanValue, spinnerParams());
 
         LinearLayout advanced = addAdvancedSection(fields, "تنظیمات پیشرفته",
@@ -1772,6 +1773,7 @@ public final class MainActivity extends Activity {
             boolean persistent = selectedScope != 0;
             boolean booleanMode = defining && "boolean".equals(typeCodes[selectedType]);
             valueSection.setVisibility(!deleting && !booleanMode ? View.VISIBLE : View.GONE);
+            booleanValueLabel.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
             booleanValue.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
             typeLabel.setVisibility(defining ? View.VISIBLE : View.GONE);
             type.setVisibility(defining ? View.VISIBLE : View.GONE);
