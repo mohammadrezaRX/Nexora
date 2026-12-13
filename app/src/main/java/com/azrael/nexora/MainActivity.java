@@ -3870,10 +3870,10 @@ public final class MainActivity extends Activity {
             case "file.list": return "فهرست فایل‌ها";
             case "logic.condition": return "بررسی شرط";
             case "message.send_text": return "ارسال پیام";
-            case "data.set_variable":
-            case "data.modify_variable":
-            case "data.set_conversation":
-            case "data.delete_conversation": return "متغیر";
+            case "data.set_variable": return "تنظیم متغیر";
+            case "data.modify_variable": return "عملیات متغیر";
+            case "data.set_conversation": return "ذخیره در حافظه";
+            case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";
