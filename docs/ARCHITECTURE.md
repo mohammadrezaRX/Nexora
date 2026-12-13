@@ -11,7 +11,7 @@
 
 ## Engine contract versions
 
-NEXORA emits engineContractVersion = 4. The importer remains backward-compatible with contracts 2 and 3.
+NEXORA emits engineContractVersion = 6. The importer remains backward-compatible with contracts 2 through 6.
 
 Supported block kinds include:
 
