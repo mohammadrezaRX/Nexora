@@ -242,7 +242,7 @@ public final class MainActivity extends Activity {
             if (success) changed(message == null ? "اتصال گراف تغییر کرد." : message);
             else status.setText(message == null ? "اتصال انجام نشد." : message);
         });
-        canvas.setGraphChangedListener(() -> changed("موقعیت بلوک تغییر کرد."));
+        canvas.setGraphChangedListener(() -> changedPreservingCanvasSelection("موقعیت بلوک تغییر کرد."));
         canvas.setMultiSelectionListener(count -> {
             if (groupActionsButton != null)
                 groupActionsButton.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
@@ -3340,6 +3340,34 @@ public final class MainActivity extends Activity {
         if (status != null && !unreachable.isEmpty()) {
             status.setText("⚠ " + unreachable.size()
                     + " بلوک از مسیر شروع جداست؛ این بلوک‌ها در خروجی اجرایی وارد نمی‌شوند.");
+        }
+    }
+
+    private void changedPreservingCanvasSelection(String message) {
+        List<String> selectedIds = canvas == null
+                ? new ArrayList<>() : canvas.getSelectedNodeIds();
+        if (selectedIds.isEmpty() && canvas != null && canvas.getSelected() != null)
+            selectedIds.add(canvas.getSelected().id);
+
+        String current = captureGraphSnapshot();
+        if (current != null) {
+            history.record(current);
+            saveAutosave(current);
+        }
+        updateHistoryButtons();
+        if (canvas != null) {
+            canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
+            canvas.setSelectedNodeIds(selectedIds);
+            canvas.invalidate();
+        }
+        if (status != null) {
+            status.animate().cancel();
+            status.setAlpha(0.62f);
+            int detached = graph.unreachableNodeIds().size();
+            status.setText(message + (detached > 0
+                    ? " · هشدار: " + detached + " بلوک جدا" : ""));
+            status.animate().alpha(1f).setDuration(180)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
     }
 
