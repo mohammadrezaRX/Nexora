@@ -934,7 +934,7 @@ public final class GraphCanvasView extends View {
             case "data.modify_variable":
             case "data.set_conversation":
             case "data.delete_conversation": return "متغیر";
-            case "data.record": return "مدیریت رکورد";
+            case "data.record": return "بلوک قدیمی";
             case "flow.delay": return "مکث";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
@@ -1036,14 +1036,8 @@ public final class GraphCanvasView extends View {
             return node.config.optString("key") + " · نگهداری در گفتگو";
         if ("data.delete_conversation".equals(node.kind))
             return node.config.optString("key") + " · حذف از حافظه";
-        if ("data.record".equals(node.kind)) {
-            String operation = node.config.optString("operation");
-            String operationLabel = "upsert".equals(operation) ? "ثبت یا جایگزینی" :
-                    ("get".equals(operation) ? "خواندن" :
-                    ("update".equals(operation) ? "ویرایش" :
-                    ("delete".equals(operation) ? "حذف" : "فهرست")));
-            return operationLabel + " · " + node.config.optString("collection");
-        }
+        if ("data.record".equals(node.kind))
+            return "فقط برای سازگاری با پروژه‌های قدیمی نگه داشته شده است.";
         if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه مکث";
         if ("flow.repeat".equals(node.kind))
             return node.config.optInt("iterations", 1) + " بار · بدنه را به ورودی حلقه برگردان";
