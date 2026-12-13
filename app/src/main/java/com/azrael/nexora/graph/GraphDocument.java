@@ -1037,6 +1037,91 @@ public final class GraphDocument {
         }
     }
 
+    private List<Node> requireLayoutSelection(List<String> nodeIds, int minimum) {
+        List<Node> selectedNodes = new ArrayList<>();
+        Set<String> unique = new HashSet<>();
+        if (nodeIds != null) {
+            for (String nodeId : nodeIds) {
+                if (nodeId == null || !unique.add(nodeId)) continue;
+                Node node = findNode(nodeId);
+                if (node != null) selectedNodes.add(node);
+            }
+        }
+        if (selectedNodes.size() < minimum)
+            throw new IllegalArgumentException("برای این عملیات دست‌کم " + minimum + " بلوک را انتخاب کن.");
+        return selectedNodes;
+    }
+
+    /** Align the selected nodes using the editor's fixed card dimensions. */
+    public int alignNodes(List<String> nodeIds, String alignment) {
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            List<Node> selectedNodes = requireLayoutSelection(nodeIds, 2);
+            float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+            float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (Node node : selectedNodes) {
+                minX = Math.min(minX, node.x);
+                minY = Math.min(minY, node.y);
+                maxX = Math.max(maxX, node.x + 260f);
+                maxY = Math.max(maxY, node.y + 112f);
+            }
+            float centerX = (minX + maxX) * 0.5f;
+            float centerY = (minY + maxY) * 0.5f;
+            for (Node node : selectedNodes) {
+                switch (alignment) {
+                    case "left": node.x = minX; break;
+                    case "center_x": node.x = centerX - 130f; break;
+                    case "right": node.x = maxX - 260f; break;
+                    case "top": node.y = minY; break;
+                    case "center_y": node.y = centerY - 56f; break;
+                    case "bottom": node.y = maxY - 112f; break;
+                    default: throw new IllegalArgumentException("نوع تراز انتخاب‌شده معتبر نیست.");
+                }
+            }
+            GraphValidator.validate(this);
+            return selectedNodes.size();
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
+        }
+    }
+
+    /** Distribute selected nodes evenly while keeping the outer nodes fixed. */
+    public int distributeNodes(List<String> nodeIds, String axis) {
+        Snapshot snapshot = new Snapshot(this);
+        try {
+            List<Node> selectedNodes = requireLayoutSelection(nodeIds, 3);
+            final boolean horizontal;
+            if ("horizontal".equals(axis)) horizontal = true;
+            else if ("vertical".equals(axis)) horizontal = false;
+            else throw new IllegalArgumentException("جهت توزیع فاصله معتبر نیست.");
+
+            selectedNodes.sort((left, right) -> Float.compare(
+                    horizontal ? left.x : left.y, horizontal ? right.x : right.y));
+            float first = horizontal ? selectedNodes.get(0).x : selectedNodes.get(0).y;
+            Node lastNode = selectedNodes.get(selectedNodes.size() - 1);
+            float last = horizontal ? lastNode.x : lastNode.y;
+            float itemExtent = horizontal ? 260f : 112f;
+            float minimumSpan = itemExtent * (selectedNodes.size() - 1);
+            if (last - first + 0.001f < minimumSpan)
+                throw new IllegalArgumentException(horizontal
+                        ? "فاصلهٔ دو بلوک کناری برای توزیع افقی کافی نیست؛ ابتدا آن‌ها را کمی از هم دور کن."
+                        : "فاصلهٔ دو بلوک کناری برای توزیع عمودی کافی نیست؛ ابتدا آن‌ها را کمی از هم دور کن.");
+
+            float step = (last - first) / (selectedNodes.size() - 1);
+            for (int i = 1; i < selectedNodes.size() - 1; i++) {
+                Node node = selectedNodes.get(i);
+                if (horizontal) node.x = first + step * i;
+                else node.y = first + step * i;
+            }
+            GraphValidator.validate(this);
+            return selectedNodes.size();
+        } catch (RuntimeException error) {
+            snapshot.restore(this);
+            throw error;
+        }
+    }
+
     /**
      * Duplicate a selected set as an independent draft group. Internal edges
      * between selected nodes are preserved, while edges crossing the selection
