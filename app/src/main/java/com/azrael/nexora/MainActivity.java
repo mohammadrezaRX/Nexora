@@ -2624,15 +2624,46 @@ public final class MainActivity extends Activity {
         } else if ("data.set_variable".equals(node.kind)) {
             EditText name = addField(fields, "نام متغیر (با حروف لاتین)",
                     node.config.optString("name"));
-            EditText value = addField(fields, "مقدار", node.config.optString("value"));
-            addVariableInsertionRow(fields, value);
-
-            Spinner valueType = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
             String[] typeCodes = {"text", "number", "boolean"};
-            int currentType = indexOf(typeCodes, node.config.optString("value_type", "text"));
-            valueType.setSelection(Math.max(0, currentType));
+            Spinner valueType = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
+            int currentType = Math.max(0, indexOf(typeCodes,
+                    node.config.optString("value_type", "text")));
+            valueType.setSelection(currentType);
             fields.addView(text("نوع متغیر", 11, colorMuted(), true));
             fields.addView(valueType, spinnerParams());
+
+            LinearLayout valueSection = new LinearLayout(this);
+            valueSection.setOrientation(LinearLayout.VERTICAL);
+            EditText value = addField(valueSection, "مقدار", node.config.optString("value"));
+            addVariableInsertionRow(valueSection, value);
+            fields.addView(valueSection);
+            Spinner booleanValue = spinner(new String[] {"درست", "نادرست"});
+            boolean savedBoolean = "true".equalsIgnoreCase(node.config.optString("value", "false"))
+                    || "1".equals(node.config.optString("value", "false"));
+            booleanValue.setSelection(savedBoolean ? 0 : 1);
+            fields.addView(text("مقدار بولی", 11, colorMuted(), true));
+            fields.addView(booleanValue, spinnerParams());
+
+            Runnable refreshValueType = () -> {
+                int selectedType = Math.max(0, Math.min(valueType.getSelectedItemPosition(), typeCodes.length - 1));
+                boolean booleanMode = "boolean".equals(typeCodes[selectedType]);
+                valueSection.setVisibility(booleanMode ? View.GONE : View.VISIBLE);
+                booleanValue.setVisibility(booleanMode ? View.VISIBLE : View.GONE);
+                value.setInputType("number".equals(typeCodes[selectedType])
+                        ? android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        : android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            };
+            valueType.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                    refreshValueType.run();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parentView) { }
+            });
+            refreshValueType.run();
 
             Spinner scope = spinner(new String[] {
                     "فقط اجرای جاری", "حافظه گفتگو", "حافظه اختصاصی کاربر", "حافظه کل ربات"
@@ -2654,10 +2685,12 @@ public final class MainActivity extends Activity {
             fields.addView(onlyIfUnset);
 
             showFormDialog("ویرایش متغیر", fields, () -> updateConfig(node, () -> {
+                int selectedType = Math.max(0, Math.min(valueType.getSelectedItemPosition(), typeCodes.length - 1));
                 node.config.put("name", name.getText().toString().trim());
-                node.config.put("value", value.getText().toString());
-                node.config.put("value_type", typeCodes[Math.max(0,
-                        Math.min(valueType.getSelectedItemPosition(), typeCodes.length - 1))]);
+                node.config.put("value", "boolean".equals(typeCodes[selectedType])
+                        ? (booleanValue.getSelectedItemPosition() == 0 ? "true" : "false")
+                        : value.getText().toString());
+                node.config.put("value_type", typeCodes[selectedType]);
                 node.config.put("scope", scopeCodes[Math.max(0,
                         Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
                 node.config.put("only_if_unset", onlyIfUnset.isChecked());
