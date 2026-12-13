@@ -3171,6 +3171,36 @@ public final class MainActivity extends Activity {
         return input;
     }
 
+    private LinearLayout addAdvancedSection(LinearLayout parent, String title, String description) {
+        Button toggle = button(title + "  ▾", false);
+        toggle.setTextSize(11);
+        toggle.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-1, dp(42));
+        toggleParams.topMargin = dp(4);
+        toggleParams.bottomMargin = dp(6);
+        parent.addView(toggle, toggleParams);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(11), dp(10), dp(11), dp(9));
+        content.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        content.setVisibility(View.GONE);
+        if (description != null && !description.trim().isEmpty()) {
+            TextView note = text(description, 10, colorMuted(), false);
+            note.setPadding(dp(2), 0, dp(2), dp(7));
+            content.addView(note);
+        }
+        LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(-1, -2);
+        contentParams.bottomMargin = dp(8);
+        parent.addView(content, contentParams);
+        toggle.setOnClickListener(v -> {
+            boolean expanded = content.getVisibility() != View.VISIBLE;
+            content.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            toggle.setText(title + (expanded ? "  ▴" : "  ▾"));
+        });
+        return content;
+    }
+
     private EditText addMultilineField(LinearLayout parent, String hint, String value) {
         LinearLayout field = new LinearLayout(this);
         field.setOrientation(LinearLayout.VERTICAL);
