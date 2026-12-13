@@ -984,7 +984,7 @@ public final class GraphDocument {
         }
 
         try {
-            GraphValidator.validate(this);
+            GraphValidator.validateStructure(this);
         } catch (RuntimeException error) {
             nodes.clear();
             nodes.addAll(oldNodes);
@@ -1185,7 +1185,7 @@ public final class GraphDocument {
                 deleted++;
             }
             if (deleted == 0) return 0;
-            GraphValidator.validate(this);
+            GraphValidator.validateStructure(this);
             if (insertionTargetId == null || findNode(insertionTargetId) == null)
                 selectDefaultInsertionTarget();
             return deleted;
