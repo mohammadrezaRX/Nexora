@@ -111,28 +111,6 @@ public final class GraphValidator {
         Map<String, Set<String>> adjacency = new HashMap<>();
         int triggers = 0;
 
-        if (validateVariables) {
-        Set<String> declaredVariables = new HashSet<>();
-        for (GraphDocument.Node node : graph.nodes) {
-            if (!reachable.contains(node.id)) continue;
-            String declaredName = null;
-            if ("data.set_variable".equals(node.kind)) {
-                if (!node.config.has("only_if_unset") || node.config.optBoolean("only_if_unset", true)) {
-                    declaredName = node.config.optString("name", "").trim();
-                    String scope = node.config.optString("scope", "temporary");
-                    if ("user".equals(scope)) declaredName = "user." + declaredName;
-                    else if ("bot".equals(scope)) declaredName = "bot." + declaredName;
-                }
-            } else if ("data.set_conversation".equals(node.kind)) {
-                declaredName = node.config.optString("key", "").trim();
-            } else if ("input.capture".equals(node.kind)) {
-                declaredName = node.config.optString("variable", "").trim();
-            }
-            if (declaredName != null && !declaredName.isEmpty() && !declaredVariables.add(declaredName))
-                throw new IllegalStateException("تعریف اولیه با نام تکراری وجود دارد: " + declaredName);
-        }
-        }
-
         for (GraphDocument.Node node : graph.nodes) {
             if (!reachable.contains(node.id)) continue;
             if (nodes.put(node.id, node) != null)
