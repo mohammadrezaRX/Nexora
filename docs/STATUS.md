@@ -1,6 +1,6 @@
 # NEXORA Development Status
 
-Updated: 2026-12-12
+Updated: 2026-12-14
 
 ## Current Android editor milestone
 
@@ -115,3 +115,21 @@ Updated: 2026-12-12
 - Variable pickers now offer variables from the entry-reachable graph only. This prevents selecting a variable that exists on the canvas but is not connected to the bot's start path.
 - Keypad display labels remain in `rows`; generated internal button IDs remain in `button_ids`. The ID editor field is hidden and IDs are generated internally. The system variable picker uses friendly Persian labels instead of exposing internal field names.
 - The NXB schema and runtime/Engine source were not changed. The actual incoming-message mapping for reply-keypad taps still needs verification in the separate Bot Engine: visible button text should populate the message-text input, while the platform button ID should populate the internal button-ID variable.
+
+
+## Variable repair and hidden keypad IDs pass (2026-12-14)
+
+- Added structure-only graph validation for editor deletion operations. Single and group deletion no longer roll back merely because a remaining node references an undefined variable; full semantic variable validation remains enabled for project validation and NXB export.
+- Repeated assignments/initializations of the same variable across reachable branches are accepted when the variable type and scope remain compatible. The runtime `only_if_unset` option no longer changes whether the editor's static registry recognizes a writer.
+- Variable pickers now exclude definitions from unreachable/detached nodes, matching the executable graph and NXB export boundary.
+- Keypad button IDs are generated internally, hidden from the form, and newly generated IDs are unique across the project. Existing stored IDs are preserved when editing a keypad.
+- The condition and While editors let users choose a keypad button by its visible title. The graph still stores the corresponding internal button ID as the condition value.
+- New and edited input-capture blocks read message text rather than replacing the response variable with the internal button ID. The built-in `button_id` variable remains available for condition checks.
+- Engine source and the NXB v6 package contract were not changed. The actual incoming Rubika update mapping (message text versus auxiliary button ID) still requires a live-chat verification; a successful Android build alone does not certify that network behavior.
+
+### Latest verification
+
+- GitHub Actions run [49164173064](https://github.com/mohammadrezaRX/Nexora/actions/runs/49164173064) succeeded on commit `91f818632ce3026f0cf674aa76cd20ceedd4e854`.
+- Android resources and Java sources compiled, the Debug APK was packaged, and the workflow uploaded artifact `NEXORA-editor-v2-debug-apk`.
+- Artifact size: 1,384,536 bytes. Artifact expires December 27, 2026.
+- Physical-device installation and live Rubika keyboard interaction have not yet been verified for this pass.
