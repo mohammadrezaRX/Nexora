@@ -3673,7 +3673,7 @@ public final class MainActivity extends Activity {
             case "data.modify_variable":
             case "data.set_conversation":
             case "data.delete_conversation": return "متغیر";
-            case "data.record": return "\u0645\u062f\u06cc\u0631\u06cc\u062a \u0631\u06a9\u0648\u0631\u062f";
+            case "data.record": return "بلوک قدیمی";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";
             default: return "پایان مسیر";
