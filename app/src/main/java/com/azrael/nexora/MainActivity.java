@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
     private Uri supportProjectUri;
     private Button undoButton;
     private Button redoButton;
+    private Button groupSelectionButton;
     private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
 
@@ -238,6 +239,12 @@ public final class MainActivity extends Activity {
             else status.setText(message == null ? "اتصال انجام نشد." : message);
         });
         canvas.setGraphChangedListener(() -> changed("موقعیت بلوک تغییر کرد."));
+        canvas.setMultiSelectionListener(count -> {
+            if (status == null) return;
+            status.setText(count > 0
+                    ? count + " بلوک انتخاب شده‌اند؛ یکی از آن‌ها را بکش تا گروه با هم جابه‌جا شود."
+                    : "انتخاب گروهی پاک شد.");
+        });
         canvas.setNodeActionListener(this::showNodeMenu);
         workArea.addView(canvas, new FrameLayout.LayoutParams(-1, -1));
         workArea.addView(buildZoomControls(), frameEndTop());
@@ -374,6 +381,26 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams fitParams = new LinearLayout.LayoutParams(dp(40), dp(34));
         fitParams.topMargin = dp(3);
         controls.addView(fit, fitParams);
+
+        groupSelectionButton = compactButton("چند");
+        groupSelectionButton.setTextSize(10);
+        groupSelectionButton.setContentDescription("انتخاب گروهی و جابه‌جایی چند بلوک");
+        groupSelectionButton.setBackground(roundRect(colorButton(), colorBorder(), 11));
+        LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(44), dp(34));
+        groupParams.topMargin = dp(5);
+        controls.addView(groupSelectionButton, groupParams);
+        groupSelectionButton.setOnClickListener(v -> {
+            boolean enabled = !canvas.isSelectionModeEnabled();
+            canvas.setSelectionModeEnabled(enabled);
+            groupSelectionButton.setText(enabled ? "پایان" : "چند");
+            groupSelectionButton.setBackground(roundRect(
+                    enabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
+                    enabled ? colorAccent() : colorBorder(), 11));
+            groupSelectionButton.setTextColor(enabled ? colorAccent() : colorText());
+            if (status != null) status.setText(enabled
+                    ? "انتخاب گروهی فعال است؛ روی فضای خالی بکش تا چند بلوک را انتخاب کنی، سپس یکی از آن‌ها را بکش تا همه جابه‌جا شوند."
+                    : "حالت انتخاب گروهی خاموش شد؛ گروه انتخاب‌شده همچنان قابل جابه‌جایی است.");
+        });
         return controls;
     }
 
