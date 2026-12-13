@@ -43,7 +43,6 @@ public final class VariableRegistry {
     }
 
     private final Map<String, Definition> definitions = new LinkedHashMap<>();
-    private final Set<String> declarations = new HashSet<>();
 
     private VariableRegistry() { }
 
@@ -83,14 +82,15 @@ public final class VariableRegistry {
             if (strict && !previous.valueType.equals(type)
                     && !"any".equals(previous.valueType) && !"any".equals(type))
                 throw new IllegalStateException("نوع متغیر «" + name + "» در بلوک‌ها یکسان نیست.");
-            if (declaration && strict && !declarations.add(name))
-                throw new IllegalStateException("تعریف اولیهٔ متغیر «" + name + "» تکراری است.");
+            // Multiple reachable blocks may initialize or update the same variable
+            // on separate branches. A repeated assignment is not a duplicate symbol.
             if ("any".equals(previous.valueType) && !"any".equals(type))
                 definitions.put(name, new Definition(name, type, scope, label));
             return;
         }
         definitions.put(name, new Definition(name, type, scope, label));
-        if (declaration) declarations.add(name);
+        // Any supported writer establishes the symbol, independent of its
+        // runtime "only if unset" behavior.
     }
 
     private static String outputTypeForInput(String inputType) {
