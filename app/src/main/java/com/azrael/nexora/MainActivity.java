@@ -76,6 +76,10 @@ public final class MainActivity extends Activity {
     private Button redoButton;
     private Button groupSelectionButton;
     private Button groupActionsButton;
+    private Button connectionActionsButton;
+    private String selectedEdgeSourceId;
+    private String selectedEdgeOutputKey;
+    private String selectedEdgeTargetId;
     private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
 
@@ -231,12 +235,23 @@ public final class MainActivity extends Activity {
         });
         canvas.setEdgeSelectionListener((source, output, target) -> {
             try {
+                selectedEdgeSourceId = source.id;
+                selectedEdgeOutputKey = output;
+                selectedEdgeTargetId = target.id;
                 graph.setInsertionTarget(source.id, output);
-                status.setText("اتصال «" + branchOutputLabel(output) + "» انتخاب شد؛ بلوک بعدی بین «"
-                        + label(source.kind) + "» و «" + label(target.kind) + "» درج می‌شود.");
+                status.setText("اتصال «" + branchOutputLabel(output) + "» انتخاب شد؛ از ابزار «اتصال» می‌توانی بلوک درج یا اتصال را قطع کنی.");
             } catch (RuntimeException error) {
                 status.setText(error.getMessage());
             }
+        });
+        canvas.setEdgeSelectionStateListener(selected -> {
+            if (!selected) {
+                selectedEdgeSourceId = null;
+                selectedEdgeOutputKey = null;
+                selectedEdgeTargetId = null;
+            }
+            if (connectionActionsButton != null)
+                connectionActionsButton.setVisibility(selected ? View.VISIBLE : View.GONE);
         });
         canvas.setConnectionListener((success, message) -> {
             if (success) changed(message == null ? "اتصال گراف تغییر کرد." : message);
@@ -432,7 +447,59 @@ public final class MainActivity extends Activity {
         controls.addView(groupActionsButton, actionsParams);
         groupActionsButton.setVisibility(View.GONE);
         groupActionsButton.setOnClickListener(v -> showSelectedGroupActions());
+
+        connectionActionsButton = compactButton("اتصال");
+        connectionActionsButton.setTextSize(8.5f);
+        connectionActionsButton.setContentDescription("درج بلوک در اتصال انتخاب‌شده یا قطع آن");
+        connectionActionsButton.setBackground(roundRect(colorButton(), colorBorder(), 11));
+        LinearLayout.LayoutParams connectionParams = new LinearLayout.LayoutParams(dp(48), dp(34));
+        connectionParams.topMargin = dp(4);
+        controls.addView(connectionActionsButton, connectionParams);
+        connectionActionsButton.setVisibility(View.GONE);
+        connectionActionsButton.setOnClickListener(v -> showSelectedEdgeActions());
         return controls;
+    }
+
+    private void showSelectedEdgeActions() {
+        if (graph == null || canvas == null || selectedEdgeSourceId == null
+                || selectedEdgeOutputKey == null || selectedEdgeTargetId == null) return;
+        GraphDocument.Node source = graph.findNode(selectedEdgeSourceId);
+        GraphDocument.Node target = graph.findNode(selectedEdgeTargetId);
+        if (source == null || target == null) {
+            canvas.clearSelectedEdge();
+            return;
+        }
+        final String sourceId = selectedEdgeSourceId;
+        final String output = selectedEdgeOutputKey;
+        final String targetId = selectedEdgeTargetId;
+        showStyledChoiceDialog("اتصال «" + branchOutputLabel(output) + "»",
+                new String[] {"درج بلوک در این مسیر", "قطع اتصال"}, which -> {
+                    if (which == 0) {
+                        try {
+                            graph.setInsertionTarget(sourceId, output);
+                            status.setText("محل درج انتخاب شد؛ بلوک موردنظر را از کتابخانه انتخاب کن.");
+                            openDrawer();
+                        } catch (Exception error) {
+                            toast("انتخاب محل درج انجام نشد: " + error.getMessage());
+                        }
+                    } else {
+                        new AlertDialog.Builder(this)
+                                .setTitle("قطع اتصال")
+                                .setMessage("اتصال «" + branchOutputLabel(output) + "» از «"
+                                        + label(source.kind) + "» به «" + label(target.kind)
+                                        + "» قطع شود؟ بلوک مقصد و مسیر ادامه به‌صورت پیش‌نویس باقی می‌مانند.")
+                                .setNegativeButton("لغو", null)
+                                .setPositiveButton("قطع اتصال", (dialog, selected) -> {
+                                    try {
+                                        boolean removed = graph.disconnectOutput(sourceId, output);
+                                        if (removed) changed("اتصال قطع شد؛ مسیر جداشده در پروژه باقی ماند.");
+                                        else toast("این خروجی دیگر اتصال فعالی ندارد.");
+                                    } catch (Exception error) {
+                                        toast("قطع اتصال انجام نشد: " + error.getMessage());
+                                    }
+                                }).show();
+                    }
+                });
     }
 
     private void setGroupSelectionMode(boolean enabled) {
