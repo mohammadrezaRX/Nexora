@@ -36,6 +36,7 @@ public final class GraphCanvasView extends View {
     public interface EdgeSelectionListener {
         void onEdgeSelected(GraphDocument.Node source, String output, GraphDocument.Node target);
     }
+    public interface EdgeSelectionStateListener { void onEdgeSelectionStateChanged(boolean selected); }
     public interface NodeActionListener { void onNodeAction(GraphDocument.Node node); }
     public interface GraphChangedListener { void onGraphChanged(); }
     public interface MultiSelectionListener { void onSelectionChanged(int count); }
@@ -61,6 +62,7 @@ public final class GraphCanvasView extends View {
     private ConnectionListener connectionListener;
     private OutputSelectionListener outputSelectionListener;
     private EdgeSelectionListener edgeSelectionListener;
+    private EdgeSelectionStateListener edgeSelectionStateListener;
     private NodeActionListener nodeActionListener;
     private GraphChangedListener graphChangedListener;
     private MultiSelectionListener multiSelectionListener;
@@ -158,6 +160,7 @@ public final class GraphCanvasView extends View {
     public void setConnectionListener(ConnectionListener value) { connectionListener = value; }
     public void setOutputSelectionListener(OutputSelectionListener value) { outputSelectionListener = value; }
     public void setEdgeSelectionListener(EdgeSelectionListener value) { edgeSelectionListener = value; }
+    public void setEdgeSelectionStateListener(EdgeSelectionStateListener value) { edgeSelectionStateListener = value; }
     public void setNodeActionListener(NodeActionListener value) { nodeActionListener = value; }
     public void setGraphChangedListener(GraphChangedListener value) { graphChangedListener = value; }
     public void setMultiSelectionListener(MultiSelectionListener value) { multiSelectionListener = value; }
@@ -216,9 +219,25 @@ public final class GraphCanvasView extends View {
     }
 
     private void clearSelectedEdge() {
+        boolean wasSelected = selectedEdgeFrom != null;
         selectedEdgeFrom = null;
         selectedEdgeOutput = null;
         selectedEdgeTo = null;
+        if (wasSelected && edgeSelectionStateListener != null)
+            edgeSelectionStateListener.onEdgeSelectionStateChanged(false);
+        invalidate();
+    }
+
+    private void setSelectedEdge(GraphDocument.Edge edge) {
+        if (edge == null) {
+            clearSelectedEdge();
+            return;
+        }
+        selectedEdgeFrom = edge.from;
+        selectedEdgeOutput = edge.output;
+        selectedEdgeTo = edge.to;
+        if (edgeSelectionStateListener != null)
+            edgeSelectionStateListener.onEdgeSelectionStateChanged(true);
         invalidate();
     }
 
@@ -1291,9 +1310,7 @@ public final class GraphCanvasView extends View {
                         dragStartPositions.clear();
                         notifyMultiSelectionChanged();
                         pendingEdgeSelection = edge;
-                        selectedEdgeFrom = edge.from;
-                        selectedEdgeOutput = edge.output;
-                        selectedEdgeTo = edge.to;
+                        setSelectedEdge(edge);
                         setSelectedNode(null);
                         draggingNode = false;
                         selectingRegion = false;
