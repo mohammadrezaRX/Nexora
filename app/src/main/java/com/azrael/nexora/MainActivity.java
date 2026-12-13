@@ -456,26 +456,83 @@ public final class MainActivity extends Activity {
             if (groupActionsButton != null) groupActionsButton.setVisibility(View.GONE);
             return;
         }
+
+        List<String> actions = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        actions.add("duplicate"); labels.add("تکثیر گروه");
+        actions.add("delete"); labels.add("حذف گروه");
+        if (selectedIds.size() >= 2) {
+            actions.add("align"); labels.add("تراز کردن بلوک‌ها");
+        }
+        if (selectedIds.size() >= 3) {
+            actions.add("distribute"); labels.add("توزیع فاصلهٔ بلوک‌ها");
+        }
+        actions.add("finish"); labels.add("پایان انتخاب");
+
         showStyledChoiceDialog(selectedIds.size() + " بلوک انتخاب شده",
-                new String[] {"تکثیر گروه", "حذف گروه", "پایان انتخاب"}, which -> {
+                labels.toArray(new String[0]), which -> {
+                    String action = actions.get(which);
                     try {
-                        if (which == 0) {
+                        if ("duplicate".equals(action)) {
                             List<GraphDocument.Node> copies = graph.duplicateNodes(selectedIds);
+                            List<String> copyIds = new ArrayList<>();
+                            for (GraphDocument.Node copy : copies) copyIds.add(copy.id);
                             setGroupSelectionMode(false);
-                            changed(copies.size() + " بلوک به‌صورت یک گروه مستقل تکثیر شد؛ اتصال‌های آن‌ها را جداگانه تنظیم کن.");
-                            if (!copies.isEmpty() && canvas != null) canvas.focusNode(copies.get(0).id);
-                        } else if (which == 1) {
+                            changed(copies.size() + " بلوک با حفظ اتصال‌های داخلی تکثیر شد؛ گروه جدید از مسیر شروع جداست.");
+                            if (canvas != null) {
+                                canvas.setSelectedNodeIds(copyIds);
+                                if (!copies.isEmpty()) canvas.focusNode(copies.get(0).id);
+                            }
+                        } else if ("delete".equals(action)) {
                             int deleted = graph.deleteNodes(selectedIds);
                             setGroupSelectionMode(false);
                             if (deleted > 0) changed(deleted + " بلوک انتخاب‌شده حذف شد.");
                             else toast("در انتخاب، بلوک قابل‌حذفی وجود نداشت.");
+                        } else if ("align".equals(action)) {
+                            showStyledChoiceDialog("تراز گروه",
+                                    new String[] {"لبهٔ چپ", "مرکز افقی", "لبهٔ راست",
+                                            "لبهٔ بالا", "مرکز عمودی", "لبهٔ پایین"},
+                                    alignment -> {
+                                        String[] codes = {"left", "center_x", "right",
+                                                "top", "center_y", "bottom"};
+                                        String[] names = {"لبهٔ چپ", "مرکز افقی", "لبهٔ راست",
+                                                "لبهٔ بالا", "مرکز عمودی", "لبهٔ پایین"};
+                                        applyGroupAlignment(selectedIds, codes[alignment], names[alignment]);
+                                    });
+                        } else if ("distribute".equals(action)) {
+                            showStyledChoiceDialog("توزیع فاصله",
+                                    new String[] {"فاصلهٔ افقی یکسان", "فاصلهٔ عمودی یکسان"},
+                                    axis -> applyGroupDistribution(selectedIds,
+                                            axis == 0 ? "horizontal" : "vertical",
+                                            axis == 0 ? "افقی" : "عمودی"));
                         } else {
                             setGroupSelectionMode(false);
+                            if (canvas != null) canvas.clearSelection();
                         }
                     } catch (Exception error) {
                         toast("عملیات گروهی انجام نشد: " + error.getMessage());
                     }
                 });
+    }
+
+    private void applyGroupAlignment(List<String> selectedIds, String alignment, String title) {
+        try {
+            int count = graph.alignNodes(selectedIds, alignment);
+            changed(count + " بلوک بر اساس " + title + " تراز شدند.");
+            if (canvas != null) canvas.setSelectedNodeIds(selectedIds);
+        } catch (Exception error) {
+            toast("تراز گروه انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private void applyGroupDistribution(List<String> selectedIds, String axis, String title) {
+        try {
+            int count = graph.distributeNodes(selectedIds, axis);
+            changed("فاصلهٔ " + count + " بلوک در جهت " + title + " یکسان شد.");
+            if (canvas != null) canvas.setSelectedNodeIds(selectedIds);
+        } catch (Exception error) {
+            toast("توزیع فاصله انجام نشد: " + error.getMessage());
+        }
     }
 
     private View iconButton(String drawableName, String description, Runnable action) {
