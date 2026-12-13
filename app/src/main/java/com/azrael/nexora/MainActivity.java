@@ -142,6 +142,12 @@ public final class MainActivity extends Activity {
         String[] codes;
     }
 
+    private static final class ButtonValuePicker {
+        Spinner spinner;
+        TextView label;
+        String[] codes;
+    }
+
     private static final class KeypadCellForm {
         LinearLayout view;
         TextView heading;
@@ -1647,8 +1653,9 @@ public final class MainActivity extends Activity {
     private String[][] keypadButtonChoices(String currentId) {
         java.util.LinkedHashMap<String, String> choices = new java.util.LinkedHashMap<>();
         int keypadNumber = 0;
+        java.util.Set<String> unreachable = graph.unreachableNodeIds();
         for (GraphDocument.Node node : graph.nodes) {
-            if (!"message.send_keypad".equals(node.kind)) continue;
+            if (!"message.send_keypad".equals(node.kind) || unreachable.contains(node.id)) continue;
             keypadNumber++;
             org.json.JSONArray rows = node.config.optJSONArray("rows");
             org.json.JSONArray ids = node.config.optJSONArray("button_ids");
@@ -1745,6 +1752,26 @@ public final class MainActivity extends Activity {
         editable.replace(start, end, token);
         target.setSelection(start + token.length());
         target.requestFocus();
+    }
+
+    private ButtonValuePicker addButtonValuePicker(LinearLayout parent, String currentId) {
+        String[][] options = keypadButtonChoices(currentId);
+        ButtonValuePicker picker = new ButtonValuePicker();
+        picker.codes = options[0];
+        picker.label = text("عنوان دکمه", 11, colorMuted(), true);
+        picker.spinner = spinner(options[1]);
+        int selected = indexOf(picker.codes, currentId == null ? "" : currentId);
+        if (selected >= 0) picker.spinner.setSelection(selected);
+        parent.addView(picker.label);
+        parent.addView(picker.spinner, spinnerParams());
+        return picker;
+    }
+
+    private String selectedButtonValue(ButtonValuePicker picker) {
+        int position = picker.spinner.getSelectedItemPosition();
+        if (position < 0 || position >= picker.codes.length || picker.codes[position].isEmpty())
+            throw new IllegalArgumentException("ابتدا یک دکمه در صفحه‌کلید تعریف کن.");
+        return picker.codes[position];
     }
 
     private VariablePicker addVariablePicker(
