@@ -3110,7 +3110,11 @@ public final class MainActivity extends Activity {
                 canvas.post(() -> canvas.ensureContentVisible());
             }
             saveAutosave(snapshot);
-            if (status != null) status.setText(message);
+            if (status != null) {
+                int detached = restored.unreachableNodeIds().size();
+                status.setText(message + (detached > 0
+                        ? " · هشدار: " + detached + " بلوک جدا" : ""));
+            }
             return true;
         } catch (Exception error) {
             toast("بازگردانی تغییر انجام نشد: " + error.getMessage());
