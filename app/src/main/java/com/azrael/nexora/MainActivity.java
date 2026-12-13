@@ -1606,10 +1606,10 @@ public final class MainActivity extends Activity {
     }
 
     private String[][] availableVariableChoices() {
-        java.util.Set<String> reachable = graph.reachableNodeIds();
+        java.util.Set<String> unreachable = graph.unreachableNodeIds();
         List<GraphDocument.Node> executableNodes = new ArrayList<>();
         for (GraphDocument.Node node : graph.nodes) {
-            if (reachable.contains(node.id)) executableNodes.add(node);
+            if (!unreachable.contains(node.id)) executableNodes.add(node);
         }
         return VariableRegistry.choices(executableNodes);
     }
