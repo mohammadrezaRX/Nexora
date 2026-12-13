@@ -2888,12 +2888,6 @@ public final class MainActivity extends Activity {
                 prompt.setEnabled(enabled);
                 prompt.setAlpha(enabled ? 1f : 0.45f);
             });
-            source.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
-                    refreshInputFields.run();
-                }
-                @Override public void onNothingSelected(AdapterView<?> parentView) { }
-            });
             Runnable refreshInputFields = () -> {
                 boolean buttonMode = source.getSelectedItemPosition() == 1;
                 boolean textMode = !buttonMode && type.getSelectedItemPosition() != 1;
