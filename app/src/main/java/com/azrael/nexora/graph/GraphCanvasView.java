@@ -96,6 +96,9 @@ public final class GraphCanvasView extends View {
     private float pointerY;
     private long lastTapTime;
     private String lastTapNodeId;
+    private long lastBlankTapTime;
+    private float lastBlankTapX;
+    private float lastBlankTapY;
     private float lastTapX;
     private float lastTapY;
     private boolean darkMode;
@@ -661,7 +664,30 @@ public final class GraphCanvasView extends View {
                     && node.config.optBoolean("editor_negate", false)
                     && ("true".equals(output) || "false".equals(output)))
                 portColor = "true".equals(output) ? 0xFFFFB36D : 0xFF35C18D;
-            drawPort(canvas, outputX(node, output), node.y + NODE_H, portColor);
+            float portX = outputX(node, output);
+            drawPort(canvas, portX, node.y + NODE_H, portColor);
+            boolean connected = false;
+            for (GraphDocument.Edge edge : graph.edges) {
+                if (node.id.equals(edge.from) && output.equals(edge.output)) {
+                    connected = true;
+                    break;
+                }
+            }
+            if (!connected) {
+                String outputText = outputLabel(output);
+                paint.setTextSize(9f);
+                paint.setFakeBoldText(true);
+                float textWidth = paint.measureText(outputText);
+                float chipWidth = Math.max(34f, textWidth + 12f);
+                RectF chip = new RectF(portX - chipWidth / 2f, node.y + NODE_H + 7f,
+                        portX + chipWidth / 2f, node.y + NODE_H + 24f);
+                paint.setColor(darkMode ? 0xEE15263A : 0xEEF7FAFD);
+                canvas.drawRoundRect(chip, 7f, 7f, paint);
+                paint.setColor(portColor);
+                canvas.drawText(outputText, portX - textWidth / 2f,
+                        node.y + NODE_H + 19f, paint);
+                paint.setFakeBoldText(false);
+            }
         }
     }
 
@@ -1228,6 +1254,16 @@ public final class GraphCanvasView extends View {
         return (float) Math.hypot(px - nearestX, py - nearestY);
     }
 
+    private boolean isDoubleTapOnBlank(float screenX, float screenY) {
+        long now = System.currentTimeMillis();
+        boolean doubleTap = now - lastBlankTapTime < 360
+                && Math.hypot(screenX - lastBlankTapX, screenY - lastBlankTapY) < dp(36);
+        lastBlankTapTime = now;
+        lastBlankTapX = screenX;
+        lastBlankTapY = screenY;
+        return doubleTap;
+    }
+
     private boolean isDoubleTap(GraphDocument.Node node, float x, float y) {
         long now = System.currentTimeMillis();
         boolean doubleTap = node != null && node.id.equals(lastTapNodeId)
@@ -1343,7 +1379,7 @@ public final class GraphCanvasView extends View {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
                         GraphDocument.Node hit = hitNode(x, y);
-                        if (selectionModeEnabled && hit == null) {
+                        if (hit == null && isDoubleTapOnBlank(event.getX(), event.getY())) {
                             selectionAnchorX = x;
                             selectionAnchorY = y;
                             selectionRect = new RectF(x, y, x, y);
@@ -1351,14 +1387,14 @@ public final class GraphCanvasView extends View {
                             draggingNode = false;
                             panning = false;
                             dragStartPositions.clear();
+                            selectedNodeIds.clear();
+                            notifyMultiSelectionChanged();
                             setSelectedNode(null);
                         } else {
                             if (hit == null || !selectedNodeIds.contains(hit.id)) {
                                 selectedNodeIds.clear();
                                 notifyMultiSelectionChanged();
                             }
-                            if (hit != null && selectionModeEnabled)
-                                selectedNodeIds.add(hit.id);
                             setSelectedNode(hit);
                             draggingNode = selected != null;
                             selectingRegion = false;
@@ -1478,7 +1514,6 @@ public final class GraphCanvasView extends View {
                     }
                 } else if (selected != null && !moved) {
                     if (selectionListener != null) selectionListener.onSelected(selected);
-                    if (selectionModeEnabled) notifyMultiSelectionChanged();
                     if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
                         nodeActionListener.onNodeAction(selected);
                 }
