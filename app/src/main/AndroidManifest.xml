@@ -3,8 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
-        android:roundIcon="@drawable/ic_launcher"
+        android:icon="@mipmap/icon"
+        android:roundIcon="@mipmap/icon"
         android:label="Nexora"
         android:theme="@style/AppTheme"
         android:supportsRtl="true"

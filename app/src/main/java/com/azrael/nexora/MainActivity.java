@@ -329,11 +329,11 @@ public final class MainActivity extends Activity {
         header.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
 
         ImageView brand = new ImageView(this);
-        int brandResource = getResources().getIdentifier("ic_launcher", "drawable", getPackageName());
+        int brandResource = getResources().getIdentifier("logo", "drawable", getPackageName());
         if (brandResource != 0) brand.setImageResource(brandResource);
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        brand.setPadding(dp(5), dp(5), dp(5), dp(5));
-        brand.setBackground(roundRect(colorButton(), colorBorder(), 14));
+        brand.setPadding(0, 0, 0, 0);
+        brand.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(dp(42), dp(42));
         brandParams.setMarginEnd(dp(10));
         header.addView(brand, brandParams);
