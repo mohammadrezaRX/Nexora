@@ -286,7 +286,7 @@ public final class MainActivity extends Activity {
         header.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
 
         ImageView brand = new ImageView(this);
-        int brandResource = getResources().getIdentifier("ic_launcher", "drawable", getPackageName());
+        int brandResource = getResources().getIdentifier("logo", "drawable", getPackageName());
         if (brandResource != 0) brand.setImageResource(brandResource);
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(dp(42), dp(42));
