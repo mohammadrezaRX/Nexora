@@ -59,7 +59,6 @@ public final class MainActivity extends Activity {
     private static final int OPEN_TEST_LAB = 4112;
     private static final String PREFS = "nexora_preferences";
     private static final String DARK_MODE = "dark_mode";
-    private static final String SNAP_TO_GRID = "snap_to_grid";
     private static final String OPERATOR_CHAT = "support_operator_chat";
     private static final String OPERATOR_SENDER = "support_operator_sender";
 
@@ -74,12 +73,7 @@ public final class MainActivity extends Activity {
     private Uri supportProjectUri;
     private Button undoButton;
     private Button redoButton;
-    private Button groupSelectionButton;
     private Button groupActionsButton;
-    private Button connectionActionsButton;
-    private String selectedEdgeSourceId;
-    private String selectedEdgeOutputKey;
-    private String selectedEdgeTargetId;
     private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
 
@@ -221,8 +215,6 @@ public final class MainActivity extends Activity {
 
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
-        canvas.setSnapToGridEnabled(getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getBoolean(SNAP_TO_GRID, false));
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             if (node == null) {
@@ -240,26 +232,6 @@ public final class MainActivity extends Activity {
             } catch (RuntimeException error) {
                 status.setText(error.getMessage());
             }
-        });
-        canvas.setEdgeSelectionListener((source, output, target) -> {
-            try {
-                selectedEdgeSourceId = source.id;
-                selectedEdgeOutputKey = output;
-                selectedEdgeTargetId = target.id;
-                graph.setInsertionTarget(source.id, output);
-                status.setText("اتصال «" + branchOutputLabel(output) + "» انتخاب شد؛ از ابزار «اتصال» می‌توانی بلوک درج یا اتصال را قطع کنی.");
-            } catch (RuntimeException error) {
-                status.setText(error.getMessage());
-            }
-        });
-        canvas.setEdgeSelectionStateListener(selected -> {
-            if (!selected) {
-                selectedEdgeSourceId = null;
-                selectedEdgeOutputKey = null;
-                selectedEdgeTargetId = null;
-            }
-            if (connectionActionsButton != null)
-                connectionActionsButton.setVisibility(selected ? View.VISIBLE : View.GONE);
         });
         canvas.setConnectionListener((success, message) -> {
             if (success) changed(message == null ? "اتصال گراف تغییر کرد." : message);
@@ -411,41 +383,6 @@ public final class MainActivity extends Activity {
         fitParams.topMargin = dp(3);
         controls.addView(fit, fitParams);
 
-        groupSelectionButton = compactButton("چند");
-        groupSelectionButton.setTextSize(10);
-        groupSelectionButton.setContentDescription("انتخاب گروهی و جابه‌جایی چند بلوک");
-        groupSelectionButton.setBackground(roundRect(colorButton(), colorBorder(), 11));
-        LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(dp(44), dp(34));
-        groupParams.topMargin = dp(5);
-        controls.addView(groupSelectionButton, groupParams);
-        groupSelectionButton.setOnClickListener(v ->
-                setGroupSelectionMode(!canvas.isSelectionModeEnabled()));
-
-        Button snapButton = compactButton("شبکه");
-        snapButton.setTextSize(9);
-        snapButton.setContentDescription("چسباندن موقعیت بلوک‌ها به شبکه برای چیدمان دقیق");
-        boolean snapEnabled = canvas.isSnapToGridEnabled();
-        snapButton.setBackground(roundRect(
-                snapEnabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
-                snapEnabled ? colorAccent() : colorBorder(), 11));
-        snapButton.setTextColor(snapEnabled ? colorAccent() : colorText());
-        LinearLayout.LayoutParams snapParams = new LinearLayout.LayoutParams(dp(44), dp(34));
-        snapParams.topMargin = dp(4);
-        controls.addView(snapButton, snapParams);
-        snapButton.setOnClickListener(v -> {
-            boolean enabled = !canvas.isSnapToGridEnabled();
-            canvas.setSnapToGridEnabled(enabled);
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putBoolean(SNAP_TO_GRID, enabled).apply();
-            snapButton.setBackground(roundRect(
-                    enabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
-                    enabled ? colorAccent() : colorBorder(), 11));
-            snapButton.setTextColor(enabled ? colorAccent() : colorText());
-            if (status != null) status.setText(enabled
-                    ? "چیدمان شبکه فعال شد؛ بلوک‌ها هنگام رهاکردن روی نزدیک‌ترین خانهٔ شبکه قرار می‌گیرند."
-                    : "چیدمان آزاد فعال شد؛ بلوک‌ها بدون چسباندن به شبکه جابه‌جا می‌شوند.");
-        });
-
         groupActionsButton = compactButton("عملیات");
         groupActionsButton.setTextSize(8.5f);
         groupActionsButton.setContentDescription("تکثیر یا حذف گروه بلوک‌های انتخاب‌شده");
@@ -456,72 +393,7 @@ public final class MainActivity extends Activity {
         groupActionsButton.setVisibility(View.GONE);
         groupActionsButton.setOnClickListener(v -> showSelectedGroupActions());
 
-        connectionActionsButton = compactButton("اتصال");
-        connectionActionsButton.setTextSize(8.5f);
-        connectionActionsButton.setContentDescription("درج بلوک در اتصال انتخاب‌شده یا قطع آن");
-        connectionActionsButton.setBackground(roundRect(colorButton(), colorBorder(), 11));
-        LinearLayout.LayoutParams connectionParams = new LinearLayout.LayoutParams(dp(48), dp(34));
-        connectionParams.topMargin = dp(4);
-        controls.addView(connectionActionsButton, connectionParams);
-        connectionActionsButton.setVisibility(View.GONE);
-        connectionActionsButton.setOnClickListener(v -> showSelectedEdgeActions());
         return controls;
-    }
-
-    private void showSelectedEdgeActions() {
-        if (graph == null || canvas == null || selectedEdgeSourceId == null
-                || selectedEdgeOutputKey == null || selectedEdgeTargetId == null) return;
-        GraphDocument.Node source = graph.findNode(selectedEdgeSourceId);
-        GraphDocument.Node target = graph.findNode(selectedEdgeTargetId);
-        if (source == null || target == null) {
-            canvas.clearSelection();
-            return;
-        }
-        final String sourceId = selectedEdgeSourceId;
-        final String output = selectedEdgeOutputKey;
-        final String targetId = selectedEdgeTargetId;
-        showStyledChoiceDialog("اتصال «" + branchOutputLabel(output) + "»",
-                new String[] {"درج بلوک در این مسیر", "قطع اتصال"}, which -> {
-                    if (which == 0) {
-                        try {
-                            graph.setInsertionTarget(sourceId, output);
-                            status.setText("محل درج انتخاب شد؛ بلوک موردنظر را از کتابخانه انتخاب کن.");
-                            openDrawer();
-                        } catch (Exception error) {
-                            toast("انتخاب محل درج انجام نشد: " + error.getMessage());
-                        }
-                    } else {
-                        new AlertDialog.Builder(this)
-                                .setTitle("قطع اتصال")
-                                .setMessage("اتصال «" + branchOutputLabel(output) + "» از «"
-                                        + label(source.kind) + "» به «" + label(target.kind)
-                                        + "» قطع شود؟ بلوک مقصد و مسیر ادامه به‌صورت پیش‌نویس باقی می‌مانند.")
-                                .setNegativeButton("لغو", null)
-                                .setPositiveButton("قطع اتصال", (dialog, selected) -> {
-                                    try {
-                                        boolean removed = graph.disconnectOutput(sourceId, output);
-                                        if (removed) changed("اتصال قطع شد؛ مسیر جداشده در پروژه باقی ماند.");
-                                        else toast("این خروجی دیگر اتصال فعالی ندارد.");
-                                    } catch (Exception error) {
-                                        toast("قطع اتصال انجام نشد: " + error.getMessage());
-                                    }
-                                }).show();
-                    }
-                });
-    }
-
-    private void setGroupSelectionMode(boolean enabled) {
-        if (canvas != null) canvas.setSelectionModeEnabled(enabled);
-        if (groupSelectionButton != null) {
-            groupSelectionButton.setText(enabled ? "پایان" : "چند");
-            groupSelectionButton.setBackground(roundRect(
-                    enabled ? (darkMode ? 0xFF174252 : 0xFFDDF5FA) : colorButton(),
-                    enabled ? colorAccent() : colorBorder(), 11));
-            groupSelectionButton.setTextColor(enabled ? colorAccent() : colorText());
-        }
-        if (status != null) status.setText(enabled
-                ? "انتخاب گروهی فعال است؛ روی فضای خالی بکش تا چند بلوک را انتخاب کنی، سپس یکی از آن‌ها را بکش تا همه جابه‌جا شوند."
-                : "حالت انتخاب گروهی خاموش شد؛ گروه انتخاب‌شده همچنان قابل جابه‌جایی است.");
     }
 
     private void showSelectedGroupActions() {
@@ -536,12 +408,6 @@ public final class MainActivity extends Activity {
         List<String> labels = new ArrayList<>();
         actions.add("duplicate"); labels.add("تکثیر گروه");
         actions.add("delete"); labels.add("حذف گروه");
-        if (selectedIds.size() >= 2) {
-            actions.add("align"); labels.add("تراز کردن بلوک‌ها");
-        }
-        if (selectedIds.size() >= 3) {
-            actions.add("distribute"); labels.add("توزیع فاصلهٔ بلوک‌ها");
-        }
         actions.add("finish"); labels.add("پایان انتخاب");
 
         showStyledChoiceDialog(selectedIds.size() + " بلوک انتخاب شده",
@@ -552,7 +418,6 @@ public final class MainActivity extends Activity {
                             List<GraphDocument.Node> copies = graph.duplicateNodes(selectedIds);
                             List<String> copyIds = new ArrayList<>();
                             for (GraphDocument.Node copy : copies) copyIds.add(copy.id);
-                            setGroupSelectionMode(false);
                             changed(copies.size() + " بلوک با حفظ اتصال‌های داخلی تکثیر شد؛ گروه جدید از مسیر شروع جداست.");
                             if (canvas != null) {
                                 canvas.setSelectedNodeIds(copyIds);
@@ -567,58 +432,19 @@ public final class MainActivity extends Activity {
                                     .setPositiveButton("حذف گروه", (dialog, selected) -> {
                                         try {
                                             int deleted = graph.deleteNodes(selectedIds);
-                                            setGroupSelectionMode(false);
                                             if (deleted > 0) changed(deleted + " بلوک انتخاب‌شده حذف شد.");
                                             else toast("در انتخاب، بلوک قابل‌حذفی وجود نداشت.");
                                         } catch (Exception error) {
                                             toast("حذف گروه انجام نشد: " + error.getMessage());
                                         }
                                     }).show();
-                        } else if ("align".equals(action)) {
-                            showStyledChoiceDialog("تراز گروه",
-                                    new String[] {"لبهٔ چپ", "مرکز افقی", "لبهٔ راست",
-                                            "لبهٔ بالا", "مرکز عمودی", "لبهٔ پایین"},
-                                    alignment -> {
-                                        String[] codes = {"left", "center_x", "right",
-                                                "top", "center_y", "bottom"};
-                                        String[] names = {"لبهٔ چپ", "مرکز افقی", "لبهٔ راست",
-                                                "لبهٔ بالا", "مرکز عمودی", "لبهٔ پایین"};
-                                        applyGroupAlignment(selectedIds, codes[alignment], names[alignment]);
-                                    });
-                        } else if ("distribute".equals(action)) {
-                            showStyledChoiceDialog("توزیع فاصله",
-                                    new String[] {"فاصلهٔ افقی یکسان", "فاصلهٔ عمودی یکسان"},
-                                    axis -> applyGroupDistribution(selectedIds,
-                                            axis == 0 ? "horizontal" : "vertical",
-                                            axis == 0 ? "افقی" : "عمودی"));
                         } else {
-                            setGroupSelectionMode(false);
                             if (canvas != null) canvas.clearSelection();
                         }
                     } catch (Exception error) {
                         toast("عملیات گروهی انجام نشد: " + error.getMessage());
                     }
                 });
-    }
-
-    private void applyGroupAlignment(List<String> selectedIds, String alignment, String title) {
-        try {
-            int count = graph.alignNodes(selectedIds, alignment);
-            changed(count + " بلوک بر اساس " + title + " تراز شدند.");
-            if (canvas != null) canvas.setSelectedNodeIds(selectedIds);
-        } catch (Exception error) {
-            toast("تراز گروه انجام نشد: " + error.getMessage());
-        }
-    }
-
-    private void applyGroupDistribution(List<String> selectedIds, String axis, String title) {
-        try {
-            int count = graph.distributeNodes(selectedIds, axis);
-            changed("فاصلهٔ " + count + " بلوک در جهت " + title + " یکسان شد.");
-            if (canvas != null) canvas.setSelectedNodeIds(selectedIds);
-        } catch (Exception error) {
-            toast("توزیع فاصله انجام نشد: " + error.getMessage());
-        }
     }
 
     private View iconButton(String drawableName, String description, Runnable action) {
@@ -1318,29 +1144,6 @@ public final class MainActivity extends Activity {
                         toast(error.getMessage());
                     }
                 });
-        // Connections can be disconnected without deleting either endpoint.
-        List<GraphDocument.Edge> relatedEdges = new ArrayList<>();
-        for (GraphDocument.Edge edge : graph.edges) {
-            if (edge.from.equals(node.id) || edge.to.equals(node.id)) relatedEdges.add(edge);
-        }
-        for (GraphDocument.Edge edge : relatedEdges) {
-            GraphDocument.Node from = graph.findNode(edge.from);
-            GraphDocument.Node to = graph.findNode(edge.to);
-            if (from == null || to == null) continue;
-            String connectionTitle = "قطع مسیر «" + branchOutputLabel(edge.output) + "» · "
-                    + label(from.kind) + " ← " + label(to.kind);
-            addNodeMenuOption(rows, "⌁", connectionTitle,
-                    "فقط این اتصال حذف می‌شود و بلوک‌ها باقی می‌مانند.", 0xFFFFB86B,
-                    () -> {
-                        dialog.dismiss();
-                        try {
-                            graph.disconnectOutput(edge.from, edge.output);
-                            changed("اتصال انتخاب‌شده قطع شد.");
-                        } catch (Exception error) {
-                            toast(error.getMessage());
-                        }
-                    });
-        }
         if (hasEditableSettings) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
