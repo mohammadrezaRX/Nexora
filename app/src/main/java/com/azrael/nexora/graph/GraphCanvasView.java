@@ -371,7 +371,6 @@ public final class GraphCanvasView extends View {
         RectF viewport = new RectF(left - NODE_W, top - NODE_H,
                 left + getWidth() / (density * zoom) + NODE_W,
                 top + getHeight() / (density * zoom) + NODE_H);
-        drawGrid(screen);
         drawEdges(screen, viewport);
         for (GraphDocument.Node node : graph.nodes) {
             RectF nodeBounds = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
