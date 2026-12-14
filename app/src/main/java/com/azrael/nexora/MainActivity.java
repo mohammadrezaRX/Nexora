@@ -233,6 +233,15 @@ public final class MainActivity extends Activity {
                 status.setText(error.getMessage());
             }
         });
+        canvas.setEdgeSelectionListener((source, output, target) -> {
+            try {
+                graph.setInsertionTarget(source.id, output);
+                status.setText("مسیر «" + branchOutputLabel(output)
+                        + "» انتخاب شد؛ حالا از بخش «بلوک‌ها» بلوک موردنظر را اضافه کن.");
+            } catch (RuntimeException error) {
+                status.setText(error.getMessage());
+            }
+        });
         canvas.setConnectionListener((success, message) -> {
             if (success) changed(message == null ? "اتصال گراف تغییر کرد." : message);
             else status.setText(message == null ? "اتصال انجام نشد." : message);
