@@ -39,6 +39,10 @@ class CapabilityRegistry:
         found: set[str] = set()
         for node in definition.nodes:
             found.update(self._block_rules.get(node.kind, ()))
+            if node.kind == "trigger.message":
+                admin = node.config.get("admin", {})
+                if isinstance(admin, dict) and admin.get("enabled") is True:
+                    found.add("admin_panel")
             if node.kind == "logic.condition":
                 found.update(self._condition_rules.get(str(node.config.get("condition_type", "variable")), ()))
         return tuple(sorted(found))
@@ -50,6 +54,7 @@ def build_builtin_capability_registry() -> CapabilityRegistry:
     registry = CapabilityRegistry()
     for spec in (
         CapabilitySpec("access_control", "اکانت‌ها و دسترسی‌ها", "مدیریت اکانت‌های روبیکا، نقش‌ها و مجوزهای این ربات."),
+        CapabilitySpec("admin_panel", "پنل مدیریت مخفی", "ورود مالک و مدیریت داخلی ربات از طریق فرمان اختصاصی."),
         CapabilitySpec("data_records", "داده‌های ربات", "مدیریت رکوردهای ساختاریافته‌ای که گراف ذخیره می‌کند."),
         CapabilitySpec("support_tickets", "درخواست‌های پشتیبانی", "مشاهده و مدیریت داده‌های جریان پشتیبانی."),
         CapabilitySpec("files", "فایل‌های ربات", "مدیریت فایل‌هایی که بلوک‌های ربات دریافت یا نگهداری می‌کنند."),
