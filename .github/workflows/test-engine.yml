@@ -6,6 +6,7 @@ on:
       - Engine
       - foundation-primitives-engine
       - access-control-engine
+      - admin-trigger-engine
     paths:
       - "src/**"
       - "tests/**"
