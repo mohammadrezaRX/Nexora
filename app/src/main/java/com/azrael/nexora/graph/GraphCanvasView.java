@@ -1003,7 +1003,7 @@ public final class GraphCanvasView extends View {
             case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
             case "data.store": return "ذخیره‌سازی اطلاعات";
-            case "time.now": return "زمان فعلی";
+            case "time.now": return "تاریخ و زمان فعلی";
             case "time.format": return "قالب‌بندی تاریخ و زمان";
             case "time.diff": return "اختلاف زمانی";
             case "value.generate": return "تولید شناسه یا مقدار";
@@ -1122,8 +1122,11 @@ public final class GraphCanvasView extends View {
             return operationLabel + " · مجموعه " + node.config.optString("collection")
                     + " · " + variableScopeLabel(node.config.optString("scope", "conversation"));
         }
-        if ("time.now".equals(node.kind))
-            return node.config.optString("timezone", "Asia/Tehran") + " → " + node.config.optString("result_variable");
+        if ("time.now".equals(node.kind)) {
+            String calendar = "jalali".equals(node.config.optString("calendar", "gregorian")) ? "شمسی" : "میلادی";
+            return calendar + " · " + node.config.optString("timezone", "Asia/Tehran")
+                    + " → " + node.config.optString("result_variable");
+        }
         if ("time.format".equals(node.kind))
             return node.config.optString("format") + " → " + node.config.optString("result_variable");
         if ("time.diff".equals(node.kind))
