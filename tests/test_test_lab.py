@@ -49,6 +49,23 @@ class PreviewSessionTests(unittest.TestCase):
         self.assertEqual(first.variable_snapshot()["conversation"]["flag"], True)
         self.assertNotIn("flag", second.variable_snapshot()["conversation"])
 
+    def test_preview_structured_store_is_in_memory_and_session_local(self):
+        manager = PreviewSessionManager()
+        first = manager.create(simple_definition())
+        second = manager.create(simple_definition())
+        record = first.data_store.create(
+            first.definition.bot_id, "user", "user-1", "support_requests",
+            {"subject": "Login issue", "status": "open"},
+        )
+        self.assertIsNotNone(first.data_store.get(
+            first.definition.bot_id, "user", "user-1", "support_requests", record["id"]
+        ))
+        self.assertIsNone(second.data_store.get(
+            second.definition.bot_id, "user", "user-1", "support_requests", record["id"]
+        ))
+        self.assertTrue(hasattr(first.data_store, "_records"))
+        self.assertFalse(hasattr(first.data_store, "database_path"))
+
     def test_reset_clears_messages_trace_and_scoped_state(self):
         manager = PreviewSessionManager()
         session = manager.create(simple_definition())
