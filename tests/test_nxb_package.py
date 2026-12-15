@@ -165,6 +165,38 @@ class NxbPackageTests(unittest.TestCase):
         with self.assertRaises(NxbPackageError):
             decode_nxb(make_package(document))
 
+    def test_contract_v7_supports_generic_structured_store_block(self):
+        document = {
+            "format": "NEXORA",
+            "schemaVersion": 1,
+            "engineContractVersion": 7,
+            "entryNodeId": "start",
+            "nodes": [
+                {"id": "start", "kind": "trigger.message", "config": {}},
+                {"id": "save", "kind": "data.store", "config": {
+                    "operation": "create",
+                    "collection": "support_requests",
+                    "scope": "user",
+                    "fields": {"subject": "{{message_text}}", "status": "open"},
+                    "id_variable": "request_id",
+                    "field_variables": {},
+                    "record_id": "",
+                    "id_prefix": "NX-",
+                    "result_variable": "",
+                    "limit": 50,
+                }},
+                {"id": "end", "kind": "flow.end", "config": {}},
+            ],
+            "edges": [
+                {"from": "start", "output": "next", "to": "save"},
+                {"from": "save", "output": "success", "to": "end"},
+            ],
+            "layout": [],
+        }
+        graph = decode_nxb(make_package(document))
+        self.assertEqual(graph.nodes[1].kind, "data.store")
+        self.assertEqual(graph.nodes[1].config["collection"], "support_requests")
+
     def test_valid_package_decodes_to_engine_graph(self):
         graph = decode_nxb(make_package(sample_document()))
         self.assertEqual(graph.entry_node_id, "start")
