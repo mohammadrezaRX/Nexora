@@ -229,8 +229,11 @@ def _validate_node_config(node) -> None:
         if not isinstance(result_name, str) or not result_name.isidentifier() or len(result_name) > 64 or result_name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}:
             raise GraphValidationError(f"Node {node.node_id} has an invalid time result variable.")
         timezone_name = config.get("timezone", "Asia/Tehran")
+        calendar = config.get("calendar", "gregorian")
         if not isinstance(timezone_name, str) or not timezone_name or len(timezone_name) > 64:
             raise GraphValidationError(f"Node {node.node_id} has an invalid timezone.")
+        if calendar not in {"gregorian", "jalali"}:
+            raise GraphValidationError(f"Node {node.node_id} has an unsupported calendar.")
         try:
             from zoneinfo import ZoneInfo
             ZoneInfo(timezone_name)
