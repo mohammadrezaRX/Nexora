@@ -185,7 +185,7 @@ class ManagementBridgeServer:
                                 raise ManagementBridgeError(404, "account_not_found", "Account was not found.")
                             self._respond(200, {"removed": True})
                             return
-                        if method == "POST" and len(parts) == 7 and parts[5] in {"roles", "permissions"}:
+                        if method == "POST" and len(parts) == 6 and parts[5] in {"roles", "permissions"}:
                             data = self._json()
                             field = "role_key" if parts[5] == "roles" else "permission_key"
                             if set(data) != {field, "enabled"} or type(data["enabled"]) is not bool:
