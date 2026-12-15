@@ -10,7 +10,7 @@ import secrets
 import time
 import unicodedata
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import ZoneInfo
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
@@ -1306,7 +1306,7 @@ class BotEngine:
         if not raw:
             raise ValueError("مقدار تاریخ یا زمان خالی است.")
         try:
-            if re.fullmatch(r"-?\\d+(?:\\.\\d+)?", raw):
+            if re.fullmatch(r"-?\d+(?:\.\d+)?", raw):
                 return datetime.fromtimestamp(float(raw), tz=zone)
             normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
             parsed = datetime.fromisoformat(normalized)
