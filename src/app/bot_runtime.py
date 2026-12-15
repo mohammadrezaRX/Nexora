@@ -22,6 +22,7 @@ from src.storage.conversation_state import SQLiteConversationStateStore
 from src.storage.support_tickets import SQLiteSupportTicketStore
 from src.storage.record_store import SQLiteGenericRecordStore
 from src.storage.file_store import SQLiteFileStore
+from src.storage.data_store import SQLiteDataStore
 
 
 logger = logging.getLogger(__name__)
@@ -90,6 +91,7 @@ class ActiveBotRuntime:
         self.support_store = SQLiteSupportTicketStore(database_path)
         self.generic_record_store = SQLiteGenericRecordStore(database_path)
         self.file_store = SQLiteFileStore(database_path)
+        self.data_store = SQLiteDataStore(database_path)
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
@@ -201,6 +203,7 @@ class ActiveBotRuntime:
                 conversation_store=self.conversation_store,
                 support_store=self.support_store,
                 generic_record_store=self.generic_record_store,
+                data_store=self.data_store,
                 file_store=self.file_store,
                 file_downloader=self._download_file,
                 file_sender=self._send_file,

@@ -25,6 +25,9 @@ SYSTEM_VARIABLES = {
     "chat_id": "any",
     "sender_id": "any",
     "message_id": "any",
+    "store_found": "boolean",
+    "store_id": "text",
+    "store_count": "number",
 }
 
 
@@ -135,6 +138,26 @@ class VariableRegistry:
                     str(config.get("variable", "")), value_type, "conversation", node_id,
                     declaration=True,
                 )
+            elif kind in {"time.now", "time.format", "time.diff"}:
+                result_name = str(config.get("result_variable", "")).strip()
+                value_type = "number" if kind == "time.diff" else "text"
+                registry.add(result_name, value_type, "temporary", node_id)
+            elif kind == "value.generate":
+                result_name = str(config.get("result_variable", "")).strip()
+                mode = str(config.get("mode", "uuid"))
+                value_type = "number" if mode in {"random_integer", "random_decimal"} else "text"
+                registry.add(result_name, value_type, "temporary", node_id)
+            elif kind == "data.store":
+                # store_found/store_id/store_count are built-in system variables.
+                id_name = str(config.get("id_variable", "")).strip()
+                if id_name:
+                    registry.add(id_name, "text", "temporary", node_id)
+                result_name = str(config.get("result_variable", "")).strip()
+                if result_name:
+                    registry.add(result_name, "any", "temporary", node_id)
+                for target in (config.get("field_variables") or {}).values():
+                    if isinstance(target, str) and target.strip():
+                        registry.add(target, "any", "temporary", node_id)
             elif kind == "file.receive":
                 registry.add(
                     str(config.get("variable", "")), "file_ref",

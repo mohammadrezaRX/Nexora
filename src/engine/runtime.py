@@ -6,9 +6,12 @@ import asyncio
 import logging
 import math
 import re
+import secrets
 import time
 import unicodedata
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
@@ -77,6 +80,7 @@ class BotEngine:
         conversation_store=None,
         support_store=None,
         generic_record_store=None,
+        data_store=None,
         file_store=None,
         file_downloader=None,
         file_sender=None,
@@ -98,6 +102,7 @@ class BotEngine:
         self.conversation_store = conversation_store
         self.support_store = support_store
         self.generic_record_store = generic_record_store
+        self.data_store = data_store
         self.file_store = file_store
         self.file_downloader = file_downloader
         self.file_sender = file_sender
@@ -579,6 +584,167 @@ class BotEngine:
             record_fields = record.get("fields", {})
             for source_name, target_name in config.get("field_variables", {}).items():
                 context.variables[target_name] = record_fields.get(source_name, "")
+            return "success"
+
+        if node.kind == "time.now":
+            zone_name = str(config.get("timezone", "Asia/Tehran"))
+            try:
+                zone = ZoneInfo(zone_name)
+            except Exception:
+                raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
+            current = datetime.now(zone)
+            calendar = str(config.get("calendar", "gregorian"))
+            value = (
+                self._format_datetime(current, "%Y-%m-%dT%H:%M:%S%z", calendar)
+                if calendar == "jalali" else current.isoformat(timespec="seconds")
+            )
+            context.variables[str(config["result_variable"])] = value
+            return "next"
+
+        if node.kind == "time.format":
+            zone_name = str(config.get("timezone", "Asia/Tehran"))
+            try:
+                zone = ZoneInfo(zone_name)
+            except Exception:
+                raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
+            raw_value = self._render(str(config["value"]), context).strip()
+            pattern = str(config["format"])
+            calendar = str(config.get("calendar", "gregorian"))
+            parsed = self._parse_datetime(raw_value, zone, calendar)
+            try:
+                formatted = self._format_datetime(parsed, pattern, calendar)
+            except (ValueError, OverflowError):
+                raise ValueError("قالب تاریخ یا زمان معتبر نیست.") from None
+            context.variables[str(config["result_variable"])] = formatted
+            return "next"
+
+        if node.kind == "time.diff":
+            zone_name = str(config.get("timezone", "Asia/Tehran"))
+            try:
+                zone = ZoneInfo(zone_name)
+            except Exception:
+                raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
+            calendar = str(config.get("calendar", "gregorian"))
+            start = self._parse_datetime(self._render(str(config["start"]), context), zone, calendar)
+            end = self._parse_datetime(self._render(str(config["end"]), context), zone, calendar)
+            seconds = (end - start).total_seconds()
+            unit = str(config["unit"])
+            divisor = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400}.get(unit)
+            if divisor is None:
+                raise ValueError("واحد اختلاف زمانی معتبر نیست.")
+            value = seconds / divisor
+            if value.is_integer():
+                value = int(value)
+            context.variables[str(config["result_variable"])] = value
+            return "next"
+
+        if node.kind == "value.generate":
+            mode = str(config["mode"])
+            result_name = str(config["result_variable"])
+            if mode == "uuid":
+                prefix = str(config.get("prefix", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{0,20}", prefix):
+                    raise ValueError("پیشوند شناسه معتبر نیست.")
+                generated = prefix + uuid.uuid4().hex.upper()
+            elif mode == "random_integer":
+                minimum, maximum = config.get("minimum"), config.get("maximum")
+                if (isinstance(minimum, bool) or not isinstance(minimum, int)
+                        or isinstance(maximum, bool) or not isinstance(maximum, int)
+                        or maximum < minimum or maximum - minimum > 10**15):
+                    raise ValueError("بازهٔ عدد تصادفی معتبر نیست.")
+                generated = minimum + secrets.randbelow(maximum - minimum + 1)
+            elif mode == "random_decimal":
+                try:
+                    minimum = Decimal(str(config["minimum"]))
+                    maximum = Decimal(str(config["maximum"]))
+                    places = int(config.get("decimal_places", 2))
+                except (InvalidOperation, ValueError, TypeError):
+                    raise ValueError("بازهٔ عدد تصادفی معتبر نیست.") from None
+                if (not minimum.is_finite() or not maximum.is_finite()
+                        or maximum < minimum or not 0 <= places <= 8):
+                    raise ValueError("بازه یا دقت عدد تصادفی معتبر نیست.")
+                scale = Decimal(10) ** places
+                low = int((minimum * scale).to_integral_value(rounding="ROUND_CEILING"))
+                high = int((maximum * scale).to_integral_value(rounding="ROUND_FLOOR"))
+                if high < low or high - low > 10**15:
+                    raise ValueError("بازه با تعداد رقم اعشار انتخاب‌شده سازگار نیست.")
+                generated_decimal = Decimal(low + secrets.randbelow(high - low + 1)) / scale
+                generated = int(generated_decimal) if generated_decimal == generated_decimal.to_integral_value() else float(generated_decimal)
+            else:
+                raise ValueError("نوع تولید مقدار پشتیبانی نمی‌شود.")
+            context.variables[result_name] = generated
+            return "next"
+
+        if node.kind == "data.store":
+            if self.data_store is None:
+                raise RuntimeError("Structured data storage is not configured.")
+            operation = str(config["operation"])
+            collection = str(config["collection"])
+            scope = str(config["scope"])
+            scope_id = (
+                context.chat_id if scope == "conversation"
+                else context.sender_id if scope == "user"
+                else context.bot_id
+            )
+            if scope == "user" and not scope_id:
+                raise ValueError("ذخیره‌سازی در محدودهٔ کاربر به شناسهٔ فرستنده نیاز دارد.")
+            raw_fields = config.get("fields", {})
+            def render_nested(value):
+                if isinstance(value, str):
+                    return self._render(value, context)
+                if isinstance(value, list):
+                    return [render_nested(item) for item in value]
+                if isinstance(value, dict):
+                    return {str(key): render_nested(item) for key, item in value.items()}
+                return value
+            fields = render_nested(raw_fields)
+            record_id = self._render(str(config.get("record_id", "")), context).strip()
+            if operation == "create":
+                record = await asyncio.to_thread(
+                    self.data_store.create, context.bot_id, scope, scope_id, collection, fields,
+                    record_id=record_id or None,
+                    id_prefix=self._render(str(config.get("id_prefix", "")), context),
+                )
+            elif operation == "get":
+                record = await asyncio.to_thread(
+                    self.data_store.get, context.bot_id, scope, scope_id, collection, record_id,
+                )
+            elif operation == "update":
+                record = await asyncio.to_thread(
+                    self.data_store.update, context.bot_id, scope, scope_id, collection, record_id, fields,
+                )
+            elif operation == "delete":
+                deleted = await asyncio.to_thread(
+                    self.data_store.delete, context.bot_id, scope, scope_id, collection, record_id,
+                )
+                record = {"id": record_id, "collection": collection, "fields": {}} if deleted else None
+            elif operation == "list":
+                records = await asyncio.to_thread(
+                    self.data_store.list, context.bot_id, scope, scope_id, collection,
+                    int(config.get("limit", 50)),
+                )
+                record = {"records": records, "collection": collection}
+            else:
+                raise ValueError("Unsupported structured data operation.")
+
+            if record is None:
+                context.variables["store_found"] = False
+                return "not_found"
+            context.variables["store_found"] = True
+            if operation == "list":
+                context.variables["store_count"] = len(record["records"])
+            else:
+                stored_id = str(record.get("id", record_id))
+                context.variables["store_id"] = stored_id
+                id_variable = str(config.get("id_variable", "")).strip()
+                if id_variable:
+                    context.variables[id_variable] = stored_id
+                record_fields = record.get("fields", {})
+                for source_name, target_name in config.get("field_variables", {}).items():
+                    context.variables[str(target_name)] = record_fields.get(str(source_name))
+            result_variable = str(config.get("result_variable", "")).strip()
+            if result_variable:
+                context.variables[result_variable] = record
             return "success"
 
         if node.kind == "logic.condition":
@@ -1136,6 +1302,136 @@ class BotEngine:
         if not number.is_finite():
             raise ValueError("Numeric condition received a non-finite value.")
         return number
+
+    @staticmethod
+    def _gregorian_to_jalali(year: int, month: int, day: int) -> tuple[int, int, int]:
+        """Convert a Gregorian date to the Solar Hijri calendar."""
+        if not 1 <= month <= 12 or not 1 <= day <= 31:
+            raise ValueError("تاریخ میلادی معتبر نیست.")
+        month_days = [31, 29 if (year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)) else 28,
+                      31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        if day > month_days[month - 1]:
+            raise ValueError("روز انتخاب‌شده در این ماه میلادی وجود ندارد.")
+        cumulative = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+        adjusted_year = year + 1 if month > 2 else year
+        days = (
+            355666 + 365 * year + (adjusted_year + 3) // 4
+            - (adjusted_year + 99) // 100 + (adjusted_year + 399) // 400
+            + cumulative[month - 1] + day
+        )
+        jalali_year = -1595 + 33 * (days // 12053)
+        days %= 12053
+        jalali_year += 4 * (days // 1461)
+        days %= 1461
+        if days > 365:
+            jalali_year += (days - 1) // 365
+            days = (days - 1) % 365
+        if days < 186:
+            jalali_month = 1 + days // 31
+            jalali_day = 1 + days % 31
+        else:
+            jalali_month = 7 + (days - 186) // 30
+            jalali_day = 1 + (days - 186) % 30
+        return jalali_year, jalali_month, jalali_day
+
+    @staticmethod
+    def _jalali_to_gregorian(year: int, month: int, day: int) -> tuple[int, int, int]:
+        """Convert a Solar Hijri date to the Gregorian calendar, rejecting invalid dates."""
+        if year < 1 or not 1 <= month <= 12 or not 1 <= day <= (31 if month <= 6 else 30):
+            raise ValueError("تاریخ شمسی معتبر نیست.")
+        adjusted_year = year + 1595
+        days = -355668 + 365 * adjusted_year + (adjusted_year // 33) * 8 + ((adjusted_year % 33 + 3) // 4) + day
+        days += (month - 1) * 31 if month < 7 else (month - 7) * 30 + 186
+        gregorian_year = 400 * (days // 146097)
+        days %= 146097
+        if days > 36524:
+            gregorian_year += 100 * ((days - 1) // 36524)
+            days = (days - 1) % 36524
+        gregorian_year += 4 * (days // 1461)
+        days %= 1461
+        if days > 365:
+            gregorian_year += (days - 1) // 365
+            days = (days - 1) % 365
+        gregorian_day = days + 1
+        leap = gregorian_year % 4 == 0 and (
+            gregorian_year % 100 != 0 or gregorian_year % 400 == 0
+        )
+        month_lengths = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        gregorian_month = 1
+        while gregorian_month <= 12 and gregorian_day > month_lengths[gregorian_month - 1]:
+            gregorian_day -= month_lengths[gregorian_month - 1]
+            gregorian_month += 1
+        if gregorian_month > 12:
+            raise ValueError("تاریخ شمسی خارج از محدودهٔ پشتیبانی است.")
+        converted = (gregorian_year, gregorian_month, gregorian_day)
+        if BotEngine._gregorian_to_jalali(*converted) != (year, month, day):
+            raise ValueError("روز انتخاب‌شده در این ماه شمسی وجود ندارد.")
+        return converted
+
+    @staticmethod
+    def _format_datetime(value: datetime, pattern: str, calendar: str = "gregorian") -> str:
+        if calendar == "gregorian":
+            return value.strftime(pattern)
+        if calendar != "jalali":
+            raise ValueError("نوع تقویم پشتیبانی نمی‌شود.")
+        year, month, day = BotEngine._gregorian_to_jalali(
+            value.year, value.month, value.day
+        )
+        month_names = (
+            "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+            "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+        )
+        jalali_day_of_year = day + (month - 1) * 31 if month <= 7 else 186 + (month - 7) * 30 + day
+        replacements = {
+            "Y": f"{year:04d}", "y": f"{year % 100:02d}",
+            "m": f"{month:02d}", "d": f"{day:02d}",
+            "B": month_names[month - 1], "b": month_names[month - 1],
+            "j": f"{jalali_day_of_year:03d}",
+            "F": f"{year:04d}-{month:02d}-{day:02d}",
+        }
+        token = re.compile(r"%([A-Za-z%])")
+        def replace(match):
+            key = match.group(1)
+            if key == "%":
+                return "%"
+            if key in replacements:
+                return replacements[key]
+            return value.strftime("%" + key)
+        return token.sub(replace, pattern)
+
+    @staticmethod
+    def _parse_datetime(
+        value, zone: ZoneInfo, calendar: str = "gregorian",
+    ) -> datetime:
+        if isinstance(value, bool):
+            raise ValueError("مقدار تاریخ یا زمان معتبر نیست.")
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(float(value), tz=zone)
+        raw = str(value or "").strip()
+        if not raw:
+            raise ValueError("مقدار تاریخ یا زمان خالی است.")
+        if calendar not in {"gregorian", "jalali"}:
+            raise ValueError("نوع تقویم پشتیبانی نمی‌شود.")
+        try:
+            if re.fullmatch(r"-?\d+(?:\.\d+)?", raw):
+                return datetime.fromtimestamp(float(raw), tz=zone)
+            if calendar == "jalali":
+                match = re.fullmatch(
+                    r"(\d{1,4})[-/](\d{1,2})[-/](\d{1,2})(.*)", raw
+                )
+                if match:
+                    gy, gm, gd = BotEngine._jalali_to_gregorian(
+                        int(match.group(1)), int(match.group(2)), int(match.group(3))
+                    )
+                    suffix = match.group(4)
+                    raw = f"{gy:04d}-{gm:02d}-{gd:02d}{suffix}"
+            normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+            parsed = datetime.fromisoformat(normalized)
+        except (ValueError, OverflowError, OSError):
+            raise ValueError("تاریخ باید با قالب معتبر ISO 8601 یا تاریخ شمسی YYYY-MM-DD وارد شود.") from None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=zone)
+        return parsed.astimezone(zone)
 
     @staticmethod
     def _normalize_message_text(value: str) -> str:
