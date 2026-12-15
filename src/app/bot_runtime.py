@@ -203,6 +203,7 @@ class ActiveBotRuntime:
                 conversation_store=self.conversation_store,
                 support_store=self.support_store,
                 generic_record_store=self.generic_record_store,
+                data_store=self.data_store,
                 file_store=self.file_store,
                 file_downloader=self._download_file,
                 file_sender=self._send_file,
