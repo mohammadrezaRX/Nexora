@@ -35,7 +35,7 @@ class AdminCredentialStoreTests(unittest.TestCase):
                 "SELECT code_hash, code_salt FROM bot_admin_credentials WHERE bot_id='bot-a'"
             ).fetchone()
         self.assertNotEqual(bytes(row["code_hash"]), code.encode("ascii"))
-        self.assertEqual(len(bytes(row["code_salt"]), 16)
+        self.assertEqual(len(bytes(row["code_salt"])), 16)
 
     def test_invalid_or_short_codes_are_rejected(self):
         with self.assertRaises(AdminCredentialError):
