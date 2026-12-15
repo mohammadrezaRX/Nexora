@@ -124,6 +124,7 @@ class PreviewSession:
         self.engine = BotEngine(
             sender=_PreviewSender(self),
             conversation_store=self.state,
+            data_store=self.data_store,
         )
 
     def _next_id(self) -> str:
