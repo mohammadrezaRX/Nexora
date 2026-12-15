@@ -2913,6 +2913,16 @@ public final class MainActivity extends Activity {
                     graph.setConditionNegate(node.id, form.negate.isChecked());
                 });
             });
+        } else if ("time.now".equals(node.kind)) {
+            showTimeNowForm(node);
+        } else if ("time.format".equals(node.kind)) {
+            showTimeFormatForm(node);
+        } else if ("time.diff".equals(node.kind)) {
+            showTimeDiffForm(node);
+        } else if ("value.generate".equals(node.kind)) {
+            showValueGenerateForm(node);
+        } else if ("data.store".equals(node.kind)) {
+            showDataStoreForm(node);
         } else if ("data.set_variable".equals(node.kind)) {
             EditText name = addField(fields, "نام متغیر (با حروف لاتین)",
                     node.config.optString("name"));
@@ -4206,6 +4216,11 @@ public final class MainActivity extends Activity {
             case "data.set_conversation": return "ذخیره در حافظه";
             case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
+            case "data.store": return "ذخیره‌سازی اطلاعات";
+            case "time.now": return "زمان فعلی";
+            case "time.format": return "قالب‌بندی تاریخ و زمان";
+            case "time.diff": return "اختلاف زمانی";
+            case "value.generate": return "تولید شناسه یا مقدار";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";
             default: return "پایان مسیر";
