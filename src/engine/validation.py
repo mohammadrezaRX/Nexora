@@ -222,6 +222,121 @@ def _validate_node_config(node) -> None:
         ):
             raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
 
+
+    elif node.kind in {"time.now", "time.format", "time.diff"}:
+        result_name = config.get("result_variable")
+        if not isinstance(result_name, str) or not result_name.isidentifier() or len(result_name) > 64 or result_name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid time result variable.")
+        timezone_name = config.get("timezone", "Asia/Tehran")
+        if not isinstance(timezone_name, str) or not timezone_name or len(timezone_name) > 64:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid timezone.")
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo(timezone_name)
+        except Exception:
+            raise GraphValidationError(f"Node {node.node_id} has an unknown timezone.") from None
+        if node.kind == "time.format":
+            value, pattern = config.get("value"), config.get("format")
+            if not isinstance(value, (str, int, float)) or isinstance(value, bool) or not str(value).strip():
+                raise GraphValidationError(f"Node {node.node_id} has an invalid date/time input.")
+            if not isinstance(pattern, str) or not pattern or len(pattern) > 64:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid date format.")
+        elif node.kind == "time.diff":
+            for key in ("start", "end"):
+                value = config.get(key)
+                if not isinstance(value, (str, int, float)) or isinstance(value, bool) or not str(value).strip():
+                    raise GraphValidationError(f"Node {node.node_id} has an invalid {key} date/time.")
+            if config.get("unit") not in {"seconds", "minutes", "hours", "days"}:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid time-difference unit.")
+
+    elif node.kind == "value.generate":
+        result_name = config.get("result_variable")
+        if not isinstance(result_name, str) or not result_name.isidentifier() or len(result_name) > 64 or result_name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid generated-value variable.")
+        mode = config.get("mode")
+        if mode == "uuid":
+            prefix = config.get("prefix", "")
+            if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,20}", prefix):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid ID prefix.")
+        elif mode == "random_integer":
+            minimum, maximum = config.get("minimum"), config.get("maximum")
+            if (isinstance(minimum, bool) or not isinstance(minimum, int)
+                    or isinstance(maximum, bool) or not isinstance(maximum, int)
+                    or maximum < minimum or maximum - minimum > 10**15):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid integer range.")
+        elif mode == "random_decimal":
+            try:
+                minimum = Decimal(str(config.get("minimum")))
+                maximum = Decimal(str(config.get("maximum")))
+            except (InvalidOperation, ValueError):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid decimal range.") from None
+            places = config.get("decimal_places", 2)
+            if (not minimum.is_finite() or not maximum.is_finite() or maximum < minimum
+                    or isinstance(places, bool) or not isinstance(places, int) or not 0 <= places <= 8):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid decimal range or precision.")
+        else:
+            raise GraphValidationError(f"Node {node.node_id} uses an unsupported value-generation mode.")
+
+    elif node.kind == "data.store":
+        operation = config.get("operation")
+        collection = config.get("collection")
+        scope = config.get("scope")
+        fields = config.get("fields")
+        if operation not in {"create", "get", "update", "delete", "list"}:
+            raise GraphValidationError(f"Node {node.node_id} uses an unsupported data-store operation.")
+        if not isinstance(collection, str) or not collection.isascii() or not collection.isidentifier() or len(collection) > 64:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid collection name.")
+        if scope not in {"conversation", "user", "bot"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data-store scope.")
+        record_id = config.get("record_id", "")
+        if not isinstance(record_id, str) or len(record_id) > 128 or (operation not in {"create", "list"} and not record_id.strip()):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid record ID.")
+        if not isinstance(fields, dict) or len(fields) > 32:
+            raise GraphValidationError(f"Node {node.node_id} must define an object with at most 32 fields.")
+        try:
+            import json
+            encoded = json.dumps(fields, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raise GraphValidationError(f"Node {node.node_id} data fields are not JSON-compatible.") from None
+        if len(encoded.encode("utf-8")) > 16_384:
+            raise GraphValidationError(f"Node {node.node_id} data exceeds 16 KB.")
+        def valid_field_tree(value, depth=0):
+            if depth > 6:
+                return False
+            if value is None or isinstance(value, (str, bool, int)):
+                return True
+            if isinstance(value, float):
+                import math
+                return math.isfinite(value)
+            if isinstance(value, list):
+                return len(value) <= 128 and all(valid_field_tree(item, depth + 1) for item in value)
+            if isinstance(value, dict):
+                return len(value) <= 32 and all(
+                    isinstance(key, str) and key.isascii() and key.isidentifier() and len(key) <= 64
+                    and valid_field_tree(item, depth + 1) for key, item in value.items()
+                )
+            return False
+        if not valid_field_tree(fields):
+            raise GraphValidationError(f"Node {node.node_id} contains an invalid nested field.")
+        id_prefix = config.get("id_prefix", "")
+        if not isinstance(id_prefix, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,20}", id_prefix):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid generated-ID prefix.")
+        for key in ("id_variable", "result_variable"):
+            name = config.get(key, "")
+            if name and (not isinstance(name, str) or not name.isidentifier() or len(name) > 64 or name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid {key}.")
+        field_variables = config.get("field_variables", {})
+        if not isinstance(field_variables, dict) or len(field_variables) > 32:
+            raise GraphValidationError(f"Node {node.node_id} has invalid field mappings.")
+        for source_name, target_name in field_variables.items():
+            if (not isinstance(source_name, str) or not source_name.isascii() or not source_name.isidentifier()
+                    or not isinstance(target_name, str) or not target_name.isascii()
+                    or not target_name.isidentifier() or len(target_name) > 64 or target_name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid field mapping.")
+        limit = config.get("limit", 50)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise GraphValidationError(f"Node {node.node_id} list limit must be between 1 and 100.")
+
     elif node.kind == "logic.condition":
         variable = config.get("variable")
         operator = config.get("operator")
