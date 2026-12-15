@@ -1935,6 +1935,320 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void savePrimitiveConfig(GraphDocument.Node existing, String kind,
+                                     JSONObject config, String addedMessage) throws Exception {
+        if (existing != null) {
+            updateConfig(existing, () -> replaceJson(existing.config, config));
+            return;
+        }
+        if ("data.store".equals(kind)) {
+            graph.addBranchAction(kind, config, new String[] {"success", "not_found"});
+        } else {
+            graph.addAction(kind, config);
+        }
+        GraphValidator.validate(graph);
+        changed(addedMessage);
+    }
+
+    private void showTimeNowForm(GraphDocument.Node existing) {
+        LinearLayout fields = formContainer();
+        EditText result = addField(fields, "نام متغیر خروجی", existing == null
+                ? "current_time" : existing.config.optString("result_variable", "current_time"));
+        EditText timezone = addField(fields, "منطقه زمانی", existing == null
+                ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
+        fields.addView(text("نمونه: Asia/Tehran یا Europe/Berlin. خروجی به شکل ISO 8601 ذخیره می‌شود.",
+                10, colorMuted(), false));
+        showFormDialog(existing == null ? "زمان فعلی" : "ویرایش زمان فعلی", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("result_variable", result.getText().toString().trim());
+            config.put("timezone", timezone.getText().toString().trim());
+            savePrimitiveConfig(existing, "time.now", config, "بلوک زمان فعلی اضافه شد.");
+        });
+    }
+
+    private void showTimeFormatForm(GraphDocument.Node existing) {
+        LinearLayout fields = formContainer();
+        EditText input = addField(fields, "تاریخ، زمان یا متغیر ورودی",
+                existing == null ? "{{current_time}}" : existing.config.optString("value"));
+        addVariableInsertionRow(fields, input);
+        EditText pattern = addField(fields, "قالب خروجی", existing == null
+                ? "%Y-%m-%d %H:%M:%S" : existing.config.optString("format", "%Y-%m-%d %H:%M:%S"));
+        fields.addView(text("نمونه‌ها: %Y سال، %m ماه، %d روز، %H ساعت، %M دقیقه، %S ثانیه.",
+                10, colorMuted(), false));
+        EditText timezone = addField(fields, "منطقه زمانی", existing == null
+                ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
+        EditText result = addField(fields, "نام متغیر خروجی", existing == null
+                ? "formatted_time" : existing.config.optString("result_variable", "formatted_time"));
+        showFormDialog(existing == null ? "قالب‌بندی تاریخ و زمان" : "ویرایش قالب‌بندی زمان", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("value", input.getText().toString().trim());
+            config.put("format", pattern.getText().toString());
+            config.put("timezone", timezone.getText().toString().trim());
+            config.put("result_variable", result.getText().toString().trim());
+            savePrimitiveConfig(existing, "time.format", config, "بلوک قالب‌بندی تاریخ و زمان اضافه شد.");
+        });
+    }
+
+    private void showTimeDiffForm(GraphDocument.Node existing) {
+        LinearLayout fields = formContainer();
+        EditText start = addField(fields, "زمان شروع (ISO 8601، Unix یا متغیر)",
+                existing == null ? "" : existing.config.optString("start"));
+        addVariableInsertionRow(fields, start);
+        EditText end = addField(fields, "زمان پایان (ISO 8601، Unix یا متغیر)",
+                existing == null ? "{{current_time}}" : existing.config.optString("end"));
+        addVariableInsertionRow(fields, end);
+        String[] unitLabels = {"ثانیه", "دقیقه", "ساعت", "روز"};
+        String[] unitCodes = {"seconds", "minutes", "hours", "days"};
+        Spinner unit = spinner(unitLabels);
+        unit.setSelection(Math.max(0, indexOf(unitCodes,
+                existing == null ? "hours" : existing.config.optString("unit", "hours"))));
+        fields.addView(text("واحد نتیجه", 11, colorMuted(), true));
+        fields.addView(unit, spinnerParams());
+        EditText timezone = addField(fields, "منطقه زمانی برای زمان‌های بدون منطقه",
+                existing == null ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
+        EditText result = addField(fields, "نام متغیر خروجی عددی", existing == null
+                ? "time_difference" : existing.config.optString("result_variable", "time_difference"));
+        showFormDialog(existing == null ? "اختلاف زمانی" : "ویرایش اختلاف زمانی", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("start", start.getText().toString().trim());
+            config.put("end", end.getText().toString().trim());
+            config.put("unit", unitCodes[Math.max(0, Math.min(unit.getSelectedItemPosition(), unitCodes.length - 1))]);
+            config.put("timezone", timezone.getText().toString().trim());
+            config.put("result_variable", result.getText().toString().trim());
+            savePrimitiveConfig(existing, "time.diff", config, "بلوک اختلاف زمانی اضافه شد.");
+        });
+    }
+
+    private void showValueGenerateForm(GraphDocument.Node existing) {
+        LinearLayout fields = formContainer();
+        String[] modeLabels = {"شناسه یکتا", "عدد صحیح تصادفی", "عدد اعشاری تصادفی"};
+        String[] modeCodes = {"uuid", "random_integer", "random_decimal"};
+        Spinner mode = spinner(modeLabels);
+        mode.setSelection(Math.max(0, indexOf(modeCodes,
+                existing == null ? "uuid" : existing.config.optString("mode", "uuid"))));
+        fields.addView(text("نوع مقدار", 11, colorMuted(), true));
+        fields.addView(mode, spinnerParams());
+        EditText result = addField(fields, "نام متغیر خروجی", existing == null
+                ? "generated_value" : existing.config.optString("result_variable", "generated_value"));
+        EditText prefix = addField(fields, "پیشوند شناسه (اختیاری)", existing == null
+                ? "" : existing.config.optString("prefix", ""));
+        EditText minimum = addDecimalField(fields, "کمترین مقدار", existing == null
+                ? "1" : String.valueOf(existing.config.opt("minimum")));
+        EditText maximum = addDecimalField(fields, "بیشترین مقدار", existing == null
+                ? "100" : String.valueOf(existing.config.opt("maximum")));
+        EditText decimals = addIntegerField(fields, "تعداد رقم اعشار (۰ تا ۸)", existing == null
+                ? "2" : String.valueOf(existing.config.optInt("decimal_places", 2)));
+        Runnable refresh = () -> {
+            int selected = Math.max(0, Math.min(mode.getSelectedItemPosition(), modeCodes.length - 1));
+            boolean uuidMode = "uuid".equals(modeCodes[selected]);
+            boolean randomMode = !uuidMode;
+            boolean decimalMode = "random_decimal".equals(modeCodes[selected]);
+            setFieldVisibility(prefix, uuidMode ? View.VISIBLE : View.GONE);
+            setFieldVisibility(minimum, randomMode ? View.VISIBLE : View.GONE);
+            setFieldVisibility(maximum, randomMode ? View.VISIBLE : View.GONE);
+            setFieldVisibility(decimals, decimalMode ? View.VISIBLE : View.GONE);
+        };
+        mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                refresh.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        refresh.run();
+        showFormDialog(existing == null ? "تولید شناسه یا مقدار تصادفی" : "ویرایش تولید مقدار", fields, () -> {
+            int selected = Math.max(0, Math.min(mode.getSelectedItemPosition(), modeCodes.length - 1));
+            String selectedMode = modeCodes[selected];
+            JSONObject config = new JSONObject();
+            config.put("mode", selectedMode);
+            config.put("result_variable", result.getText().toString().trim());
+            if ("uuid".equals(selectedMode)) {
+                config.put("prefix", prefix.getText().toString().trim());
+            } else if ("random_integer".equals(selectedMode)) {
+                config.put("minimum", Integer.parseInt(minimum.getText().toString().trim()));
+                config.put("maximum", Integer.parseInt(maximum.getText().toString().trim()));
+            } else {
+                config.put("minimum", Double.parseDouble(minimum.getText().toString().trim()));
+                config.put("maximum", Double.parseDouble(maximum.getText().toString().trim()));
+                config.put("decimal_places", Integer.parseInt(decimals.getText().toString().trim()));
+            }
+            savePrimitiveConfig(existing, "value.generate", config, "بلوک تولید شناسه یا مقدار تصادفی اضافه شد.");
+        });
+    }
+
+    private EditText[] addDataStorePairRow(LinearLayout parent, List<EditText[]> rows,
+                                            String leftHint, String leftValue,
+                                            String rightHint, String rightValue,
+                                            boolean variableValue) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(8), dp(6), dp(8), dp(6));
+        row.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        EditText left = addField(row, leftHint, leftValue);
+        EditText right = addField(row, rightHint, rightValue);
+        if (variableValue) addVariableInsertionRow(row, right);
+        Button remove = button("حذف این ردیف", false);
+        remove.setTextSize(10);
+        row.addView(remove, new LinearLayout.LayoutParams(-1, dp(36)));
+        remove.setOnClickListener(v -> {
+            EditText[] pair = (EditText[]) row.getTag();
+            rows.remove(pair);
+            parent.removeView(row);
+        });
+        EditText[] pair = new EditText[] {left, right};
+        row.setTag(pair);
+        rows.add(pair);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(7);
+        parent.addView(row, params);
+        return pair;
+    }
+
+    private void showDataStoreForm(GraphDocument.Node existing) {
+        LinearLayout fields = formContainer();
+        String[] operationLabels = {"ساخت رکورد", "خواندن رکورد", "ویرایش رکورد", "حذف رکورد", "فهرست رکوردها"};
+        String[] operationCodes = {"create", "get", "update", "delete", "list"};
+        String[] scopeLabels = {"برای هر گفتگو", "برای هر کاربر", "برای کل ربات"};
+        String[] scopeCodes = {"conversation", "user", "bot"};
+        Spinner operation = spinner(operationLabels);
+        operation.setSelection(Math.max(0, indexOf(operationCodes,
+                existing == null ? "create" : existing.config.optString("operation", "create"))));
+        fields.addView(text("عملیات", 11, colorMuted(), true));
+        fields.addView(operation, spinnerParams());
+        Spinner scope = spinner(scopeLabels);
+        scope.setSelection(Math.max(0, indexOf(scopeCodes,
+                existing == null ? "conversation" : existing.config.optString("scope", "conversation"))));
+        fields.addView(text("محدوده مالکیت اطلاعات", 11, colorMuted(), true));
+        fields.addView(scope, spinnerParams());
+        EditText collection = addField(fields, "نام مجموعه؛ مثال: support_requests یا orders",
+                existing == null ? "support_requests" : existing.config.optString("collection"));
+        EditText recordId = addField(fields, "شناسه رکورد (در ساخت اختیاری؛ برای عملیات دیگر لازم است)",
+                existing == null ? "" : existing.config.optString("record_id"));
+        addVariableInsertionRow(fields, recordId);
+        EditText prefix = addField(fields, "پیشوند شناسه خودکار (اختیاری)", existing == null
+                ? "" : existing.config.optString("id_prefix"));
+        EditText idVariable = addField(fields, "متغیری برای دریافت شناسه رکورد", existing == null
+                ? "new_record_id" : existing.config.optString("id_variable", ""));
+        EditText resultVariable = addField(fields, "متغیری برای دریافت کل رکورد (اختیاری)", existing == null
+                ? "" : existing.config.optString("result_variable", ""));
+        fields.addView(text("فیلدهای اطلاعات؛ هر ردیف یک نام و یک مقدار دارد. مقدارها می‌توانند از متغیرها استفاده کنند.",
+                10, colorMuted(), false));
+        LinearLayout dataFieldsContainer = new LinearLayout(this);
+        dataFieldsContainer.setOrientation(LinearLayout.VERTICAL);
+        fields.addView(dataFieldsContainer);
+        List<EditText[]> dataRows = new ArrayList<>();
+        JSONObject savedFields = existing == null ? null : existing.config.optJSONObject("fields");
+        if (savedFields != null && savedFields.length() > 0) {
+            java.util.Iterator<String> keys = savedFields.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", key,
+                        "مقدار فیلد", String.valueOf(savedFields.opt(key)), true);
+            }
+        }
+        if (dataRows.isEmpty())
+            addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "subject",
+                    "مقدار فیلد", "{{message_text}}", true);
+        Button addFieldRow = button("＋ افزودن فیلد", false);
+        fields.addView(addFieldRow, new LinearLayout.LayoutParams(-1, dp(42)));
+        addFieldRow.setOnClickListener(v -> {
+            if (dataRows.size() >= 32) { toast("حداکثر ۳۲ فیلد مجاز است."); return; }
+            addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "",
+                    "مقدار فیلد", "", true);
+        });
+
+        fields.addView(text("برای خواندن فیلدها، نام فیلد ذخیره‌شده را به متغیر دلخواه وصل کن.",
+                10, colorMuted(), false));
+        LinearLayout mappingContainer = new LinearLayout(this);
+        mappingContainer.setOrientation(LinearLayout.VERTICAL);
+        fields.addView(mappingContainer);
+        List<EditText[]> mappingRows = new ArrayList<>();
+        JSONObject savedMappings = existing == null ? null : existing.config.optJSONObject("field_variables");
+        if (savedMappings != null) {
+            java.util.Iterator<String> keys = savedMappings.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد ذخیره‌شده", key,
+                        "نام متغیر مقصد", savedMappings.optString(key), false);
+            }
+        }
+        Button addMappingRow = button("＋ افزودن نگاشت فیلد به متغیر", false);
+        fields.addView(addMappingRow, new LinearLayout.LayoutParams(-1, dp(42)));
+        addMappingRow.setOnClickListener(v -> {
+            if (mappingRows.size() >= 32) { toast("حداکثر ۳۲ نگاشت مجاز است."); return; }
+            addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد ذخیره‌شده", "",
+                    "نام متغیر مقصد", "", false);
+        });
+        EditText limit = addIntegerField(fields, "حداکثر تعداد رکورد در فهرست", existing == null
+                ? "50" : String.valueOf(existing.config.optInt("limit", 50)));
+        fields.addView(text("شناسه به‌صورت خودکار و یکتا ساخته می‌شود؛ هر رکورد می‌تواند چندین فیلد مستقل داشته باشد. داده‌ها بر اساس ربات و محدوده مالکیت جدا می‌شوند.",
+                10, colorMuted(), false));
+
+        Runnable refresh = () -> {
+            int selected = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
+            String code = operationCodes[selected];
+            boolean create = "create".equals(code);
+            boolean list = "list".equals(code);
+            boolean hasId = !create && !list;
+            recordId.setVisibility(hasId ? View.VISIBLE : View.GONE);
+            prefix.setVisibility(create ? View.VISIBLE : View.GONE);
+            idVariable.setVisibility(create ? View.VISIBLE : View.GONE);
+            dataFieldsContainer.setVisibility(create || "update".equals(code) ? View.VISIBLE : View.GONE);
+            addFieldRow.setVisibility(create || "update".equals(code) ? View.VISIBLE : View.GONE);
+            mappingContainer.setVisibility(!list && !"delete".equals(code) ? View.VISIBLE : View.GONE);
+            addMappingRow.setVisibility(!list && !"delete".equals(code) ? View.VISIBLE : View.GONE);
+            limit.setVisibility(list ? View.VISIBLE : View.GONE);
+            setFieldVisibility(limit, list ? View.VISIBLE : View.GONE);
+        };
+        operation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                refresh.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        refresh.run();
+
+        showFormDialog(existing == null ? "ذخیره‌سازی اطلاعات" : "ویرایش ذخیره‌سازی اطلاعات", fields, () -> {
+            int selected = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
+            String operationCode = operationCodes[selected];
+            JSONObject config = new JSONObject();
+            config.put("operation", operationCode);
+            config.put("collection", collection.getText().toString().trim());
+            config.put("scope", scopeCodes[Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+            config.put("record_id", recordId.getText().toString().trim());
+            config.put("id_prefix", prefix.getText().toString().trim());
+            config.put("id_variable", idVariable.getText().toString().trim());
+            config.put("result_variable", resultVariable.getText().toString().trim());
+            config.put("limit", Integer.parseInt(limit.getText().toString().trim()));
+            JSONObject fieldObject = new JSONObject();
+            if ("create".equals(operationCode) || "update".equals(operationCode)) {
+                for (EditText[] row : dataRows) {
+                    String key = row[0].getText().toString().trim();
+                    String value = row[1].getText().toString();
+                    if (key.isEmpty() && value.trim().isEmpty()) continue;
+                    if (key.isEmpty()) throw new IllegalArgumentException("نام هر فیلد را وارد کن.");
+                    fieldObject.put(key, value);
+                }
+            }
+            config.put("fields", fieldObject);
+            JSONObject mappingObject = new JSONObject();
+            for (EditText[] row : mappingRows) {
+                String source = row[0].getText().toString().trim();
+                String target = row[1].getText().toString().trim();
+                if (source.isEmpty() && target.isEmpty()) continue;
+                if (source.isEmpty() || target.isEmpty())
+                    throw new IllegalArgumentException("نام فیلد و نام متغیر مقصد هر دو لازم‌اند.");
+                mappingObject.put(source, target);
+            }
+            config.put("field_variables", mappingObject);
+            savePrimitiveConfig(existing, "data.store", config,
+                    "بلوک ذخیره‌سازی اطلاعات اضافه شد؛ خروجی موفق و پیدا نشد را در صورت نیاز وصل کن.");
+        });
+    }
+
+    private void showDataStoreForm(GraphDocument.Node node) {
+        showDataStoreForm(node);
+    }
+
     private void addDelay() {
         LinearLayout fields = formContainer();
         EditText seconds = addDecimalField(fields, "مدت مکث به ثانیه (صفر تا پنج)", "1");
