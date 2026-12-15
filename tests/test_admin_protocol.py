@@ -26,7 +26,7 @@ class AdminProtocolTests(unittest.TestCase):
 
     def test_command_registry_supports_future_namespaced_actions(self):
         registry = AdminCommandRegistry()
-        handler = object()
+        handler = lambda: None
         registry.register("ADMIN", "TRANSFER", handler)
         command = parse_admin_command(format_admin_command("ADMIN", "TRANSFER", "target_user_123"))
         self.assertIs(registry.resolve(command), handler)
