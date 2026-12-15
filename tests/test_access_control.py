@@ -72,6 +72,7 @@ class AccessControlStoreTests(unittest.TestCase):
         account = self.store.list_accounts("bot-a")[0]
         self.assertEqual(account["roles"], ["support_agent"])
         self.assertEqual(account["permissions"], ["support.close", "support.reply"])
+        self.assertEqual(account["direct_permissions"], ["support.close"])
 
     def test_removed_graph_capability_is_retained_but_marked_inactive(self):
         store = SQLiteCapabilityStore(self.database)

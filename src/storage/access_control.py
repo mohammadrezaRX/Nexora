@@ -107,6 +107,7 @@ class SQLiteAccessControlStore:
                     """SELECT DISTINCT rp.permission_key FROM bot_account_roles ar
                        JOIN bot_role_permissions rp ON rp.bot_id=ar.bot_id AND rp.role_key=ar.role_key
                        WHERE ar.bot_id=? AND ar.platform_user_id=?""", (bot, user))]
+                account["direct_permissions"] = sorted(direct)
                 account["permissions"] = sorted(set(direct) | set(inherited))
         return accounts
 
