@@ -81,6 +81,7 @@ class BotEngine:
         support_store=None,
         generic_record_store=None,
         data_store=None,
+        access_control_store=None,
         file_store=None,
         file_downloader=None,
         file_sender=None,
@@ -103,6 +104,7 @@ class BotEngine:
         self.support_store = support_store
         self.generic_record_store = generic_record_store
         self.data_store = data_store
+        self.access_control_store = access_control_store
         self.file_store = file_store
         self.file_downloader = file_downloader
         self.file_sender = file_sender
@@ -748,6 +750,26 @@ class BotEngine:
             return "success"
 
         if node.kind == "logic.condition":
+            condition_type = str(config.get("condition_type", "variable"))
+            if condition_type == "permission":
+                matched = False
+                if self.access_control_store is not None and context.sender_id:
+                    try:
+                        matched = await asyncio.to_thread(
+                            self.access_control_store.has_permission,
+                            context.bot_id,
+                            context.sender_id,
+                            str(config["permission"]),
+                        )
+                    except Exception as exc:
+                        # Access checks fail closed: storage errors never grant permission.
+                        logger.warning(
+                            "Permission check failed closed for bot %s (%s)",
+                            context.bot_id, type(exc).__name__,
+                        )
+                        matched = False
+                return "true" if matched else "false"
+
             variable_name = str(config["variable"])
             left = self._variable_value(context, variable_name)
             exists = left is not None or (

@@ -342,19 +342,35 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} list limit must be between 1 and 100.")
 
     elif node.kind == "logic.condition":
-        variable = config.get("variable")
-        operator = config.get("operator")
-        if not isinstance(variable, str) or not variable:
+        condition_type = config.get("condition_type", "variable")
+        if condition_type == "permission":
+            permission = config.get("permission")
+            if (
+                not isinstance(permission, str)
+                or len(permission) > 128
+                or re.fullmatch(r"[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*", permission) is None
+            ):
+                raise GraphValidationError(
+                    f"Node {node.node_id} has an invalid permission key."
+                )
+        elif condition_type == "variable":
+            variable = config.get("variable")
+            operator = config.get("operator")
+            if not isinstance(variable, str) or not variable:
+                raise GraphValidationError(
+                    f"Node {node.node_id} must name a variable to compare."
+                )
+            if not isinstance(operator, str) or operator not in CONDITION_OPERATORS:
+                raise GraphValidationError(
+                    f"Node {node.node_id} uses an unsupported condition operator."
+                )
+            if not isinstance(config.get("value"), (str, int, float, bool)):
+                raise GraphValidationError(
+                    f"Node {node.node_id} comparison value must be scalar."
+                )
+        else:
             raise GraphValidationError(
-                f"Node {node.node_id} must name a variable to compare."
-            )
-        if not isinstance(operator, str) or operator not in CONDITION_OPERATORS:
-            raise GraphValidationError(
-                f"Node {node.node_id} uses an unsupported condition operator."
-            )
-        if not isinstance(config.get("value"), (str, int, float, bool)):
-            raise GraphValidationError(
-                f"Node {node.node_id} comparison value must be scalar."
+                f"Node {node.node_id} uses an unsupported condition type."
             )
 
     elif node.kind == "flow.delay":
