@@ -22,6 +22,7 @@ from src.storage.conversation_state import SQLiteConversationStateStore
 from src.storage.support_tickets import SQLiteSupportTicketStore
 from src.storage.record_store import SQLiteGenericRecordStore
 from src.storage.file_store import SQLiteFileStore
+from src.storage.data_store import SQLiteDataStore
 
 
 logger = logging.getLogger(__name__)
