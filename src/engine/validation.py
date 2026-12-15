@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import re
 from decimal import Decimal, InvalidOperation
 
 from src.engine.models import BotDefinition
