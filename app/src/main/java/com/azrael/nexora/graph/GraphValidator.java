@@ -149,7 +149,28 @@ public final class GraphValidator {
                 throw new IllegalStateException("در پروژه بلوک تکراری وجود دارد.");
             if (!KINDS.contains(node.kind))
                 throw new IllegalStateException("یکی از بلوک‌ها با این نسخه سازگار نیست.");
-            if ("trigger.message".equals(node.kind)) triggers++;
+            if ("trigger.message".equals(node.kind)) {
+                triggers++;
+                JSONObject admin = node.config.optJSONObject("admin");
+                if (admin != null) {
+                    if (admin.has("enabled") && !(admin.opt("enabled") instanceof Boolean))
+                        throw new IllegalStateException("وضعیت پنل مدیریت مخفی معتبر نیست.");
+                    org.json.JSONArray features = admin.optJSONArray("features");
+                    if (admin.has("features") && features == null)
+                        throw new IllegalStateException("فهرست امکانات پنل مدیریت معتبر نیست.");
+                    Set<String> allowed = values("accounts", "permissions", "owner_transfer");
+                    Set<String> seen = new HashSet<>();
+                    if (features != null) {
+                        if (features.length() > 8)
+                            throw new IllegalStateException("تعداد امکانات پنل مدیریت بیش از حد مجاز است.");
+                        for (int i = 0; i < features.length(); i++) {
+                            String feature = features.optString(i, "");
+                            if (!allowed.contains(feature) || !seen.add(feature))
+                                throw new IllegalStateException("یکی از امکانات پنل مدیریت نامعتبر یا تکراری است.");
+                        }
+                    }
+                }
+            }
             outputs.put(node.id, new HashSet<>());
             adjacency.put(node.id, new HashSet<>());
 
