@@ -115,7 +115,7 @@ def build_builtin_registry() -> BlockRegistry:
     ))
     registry.register(BlockSpec(
         kind="logic.condition",
-        required_config=frozenset({"variable", "operator", "value"}),
+        required_config=frozenset(),
         outputs=frozenset({"true", "false"}),
         required_outputs=frozenset({"true", "false"}),
     ))

@@ -23,6 +23,9 @@ from src.storage.support_tickets import SQLiteSupportTicketStore
 from src.storage.record_store import SQLiteGenericRecordStore
 from src.storage.file_store import SQLiteFileStore
 from src.storage.data_store import SQLiteDataStore
+from src.storage.access_control import SQLiteAccessControlStore
+from src.storage.capability_store import SQLiteCapabilityStore
+from src.engine.capabilities import detect_capabilities
 
 
 logger = logging.getLogger(__name__)
@@ -92,6 +95,8 @@ class ActiveBotRuntime:
         self.generic_record_store = SQLiteGenericRecordStore(database_path)
         self.file_store = SQLiteFileStore(database_path)
         self.data_store = SQLiteDataStore(database_path)
+        self.access_control_store = SQLiteAccessControlStore(database_path)
+        self.capability_store = SQLiteCapabilityStore(database_path)
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
@@ -197,6 +202,7 @@ class ActiveBotRuntime:
         sender = RubikaTextSender(self.clients)
         for bot_id in loaded:
             definition = next(item[3] for item in definitions if item[0] == bot_id)
+            self.capability_store.sync(bot_id, detect_capabilities(definition))
             self.engines[bot_id] = self.engine_factory(
                 sender,
                 recorder=self.execution_recorder,
@@ -204,6 +210,7 @@ class ActiveBotRuntime:
                 support_store=self.support_store,
                 generic_record_store=self.generic_record_store,
                 data_store=self.data_store,
+                access_control_store=self.access_control_store,
                 file_store=self.file_store,
                 file_downloader=self._download_file,
                 file_sender=self._send_file,

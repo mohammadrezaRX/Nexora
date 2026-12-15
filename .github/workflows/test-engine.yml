@@ -5,6 +5,7 @@ on:
     branches:
       - Engine
       - foundation-primitives-engine
+      - access-control-engine
     paths:
       - "src/**"
       - "tests/**"

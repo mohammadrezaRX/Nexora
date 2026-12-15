@@ -18,6 +18,7 @@ from src.engine.runtime import BotEngine, ExecutionResult
 from src.engine.registry import build_builtin_registry
 from src.engine.validation import validate_definition
 from src.storage.data_store import InMemoryDataStore
+from src.storage.access_control import InMemoryAccessControlStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +118,7 @@ class PreviewSession:
         self.sender_id = "preview_user_" + self.session_id
         self.state = InMemoryPreviewState()
         self.data_store = InMemoryDataStore()
+        self.access_control_store = InMemoryAccessControlStore()
         self.events: list[PreviewEvent] = []
         self.turns: list[PreviewTurn] = []
         self._event_counter = 0
@@ -125,6 +127,7 @@ class PreviewSession:
             sender=_PreviewSender(self),
             conversation_store=self.state,
             data_store=self.data_store,
+            access_control_store=self.access_control_store,
         )
 
     def _next_id(self) -> str:
