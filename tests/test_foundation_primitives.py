@@ -168,7 +168,7 @@ class FoundationPrimitiveRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "result_variable": "current_jalali",
                 }),
                 Node("format", "time.format", {
-                    "value": "2026-12-15T12:30:45+03:30",
+                    "value": "1405-09-24T12:30:45+03:30",
                     "format": "%Y-%m-%d %B %H:%M:%S",
                     "timezone": "Asia/Tehran", "calendar": "jalali",
                     "result_variable": "jalali_date",
