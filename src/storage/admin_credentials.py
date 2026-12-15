@@ -70,7 +70,8 @@ class SQLiteAdminCredentialStore:
             row = connection.execute(
                 """SELECT code_salt, code_hash, hash_n, hash_r, hash_p,
                           failed_attempts, locked_until, is_active
-                   FROM bot_admin_credentials WHERE bot_id=?""",
+                   FROM bot_admin_credentials
+                   WHERE bot_id=? AND (locked_until IS NULL OR locked_until <= CURRENT_TIMESTAMP)""",
                 (bot_id.strip(),),
             ).fetchone()
         if row is None or not row["is_active"] or row["locked_until"] is not None:
