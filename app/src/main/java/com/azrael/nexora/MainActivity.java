@@ -609,7 +609,7 @@ public final class MainActivity extends Activity {
         addDrawerItem(items, "ذخیره‌سازی اطلاعات", "ساخت، خواندن، ویرایش، حذف یا فهرست‌کردن رکوردهای عمومی با شناسه یکتا.",
                 () -> showDataStoreForm(null));
         addDrawerSection(items, "زمان و تاریخ");
-        addDrawerItem(items, "زمان فعلی", "دریافت تاریخ و زمان فعلی در منطقه زمانی انتخاب‌شده.",
+        addDrawerItem(items, "تاریخ و زمان فعلی", "انتخاب تقویم میلادی یا شمسی از فهرست بازشونده.",
                 () -> showTimeNowForm(null));
         addDrawerItem(items, "قالب‌بندی تاریخ و زمان", "استخراج سال، ماه، روز، ساعت یا ساخت متن تاریخ دلخواه.",
                 () -> showTimeFormatForm(null));
@@ -4244,7 +4244,7 @@ public final class MainActivity extends Activity {
             case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
             case "data.store": return "ذخیره‌سازی اطلاعات";
-            case "time.now": return "زمان فعلی";
+            case "time.now": return "تاریخ و زمان فعلی";
             case "time.format": return "قالب‌بندی تاریخ و زمان";
             case "time.diff": return "اختلاف زمانی";
             case "value.generate": return "تولید شناسه یا مقدار";
