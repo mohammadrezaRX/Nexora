@@ -116,6 +116,7 @@ class PreviewSession:
         self.chat_id = "preview_chat_" + self.session_id
         self.sender_id = "preview_user_" + self.session_id
         self.state = InMemoryPreviewState()
+        self.data_store = InMemoryDataStore()
         self.events: list[PreviewEvent] = []
         self.turns: list[PreviewTurn] = []
         self._event_counter = 0
