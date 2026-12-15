@@ -69,6 +69,17 @@ class ManagementBridgeTests(unittest.TestCase):
         _, snapshot = self.request("/v1/bots/bot-a/management")
         self.assertEqual(snapshot["accounts"][0]["permissions"], ["support.reply"])
         self.assertEqual(snapshot["accounts"][0]["roles"], ["support_agent"])
+        self.assertEqual(snapshot["accounts"][0]["direct_permissions"], [])
+        self.request("/v1/bots/bot-a/accounts/48291573/permissions", method="POST",
+                     data={"permission_key": "support.reply", "enabled": True})
+        _, snapshot = self.request("/v1/bots/bot-a/management")
+        self.assertEqual(snapshot["accounts"][0]["direct_permissions"], ["support.reply"])
+        self.request("/v1/bots/bot-a/accounts/48291573/permissions", method="POST",
+                     data={"permission_key": "support.reply", "enabled": False})
+        self.request("/v1/bots/bot-a/roles/support_agent/permissions", method="POST",
+                     data={"permission_key": "support.reply", "enabled": False})
+        _, snapshot = self.request("/v1/bots/bot-a/management")
+        self.assertEqual(snapshot["roles"][0]["permissions"], [])
         self.request("/v1/bots/bot-a/accounts/48291573", method="PATCH",
                      data={"is_active": False})
         _, snapshot = self.request("/v1/bots/bot-a/management")
