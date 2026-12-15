@@ -3,11 +3,18 @@ import unittest
 
 from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
+from src.security.admin_protocol import format_admin_command
 
 
 class FakeSender:
     def __init__(self) -> None:
         self.messages: list[tuple[str, str, str]] = []
+        self.keypads: list[tuple[str, str, list, list]] = []
+
+    async def send_keypad(self, bot_id: str, chat_id: str, text: str, rows: list, button_ids: list | None = None) -> str:
+        self.keypads.append((bot_id, chat_id, rows, button_ids or []))
+        self.messages.append((bot_id, chat_id, text))
+        return f"keypad-{len(self.keypads)}"
 
     async def send_text(self, bot_id: str, chat_id: str, text: str) -> str:
         self.messages.append((bot_id, chat_id, text))
@@ -41,6 +48,68 @@ def condition_graph(operator: str, value: str, variable: str = "message_text") -
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_admin_trigger_requires_owner_id_and_valid_code(self) -> None:
+        class Credentials:
+            def verify_code(self, bot_id, code):
+                return bot_id == "bot-1" and code == "A9bC_0123456789-abcdefghijkLMNOPQ"
+
+        sender = FakeSender()
+        graph = BotDefinition(
+            bot_id="bot-1", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message", {"admin": {"enabled": True, "features": ["accounts"]}}),
+                Node("reply", "message.send_text", {"text": "ordinary flow"}),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "reply"), Edge("reply", "next", "end")),
+        )
+        engine = BotEngine(sender, owner_user_id="owner-1", admin_credential_store=Credentials())
+        command = format_admin_command("ADMIN", "OPEN", "A9bC_0123456789-abcdefghijkLMNOPQ")
+
+        denied = await engine.execute(
+            graph, chat_id="chat-1", message_text=command, sender_id="someone-else",
+        )
+        self.assertEqual(denied.status, "admin_command_ignored")
+        self.assertEqual(sender.messages, [])
+
+        opened = await engine.execute(
+            graph, chat_id="chat-1", message_text=command, sender_id="owner-1",
+        )
+        self.assertEqual(opened.status, "admin_opened")
+        self.assertEqual(sender.keypads[0][2], [["بستن پنل"]])
+        self.assertEqual(sender.keypads[0][3], [["nxadmin:close"]])
+
+    async def test_admin_trigger_rejects_wrong_code_and_owner_can_close_panel(self) -> None:
+        class Credentials:
+            def verify_code(self, bot_id, code):
+                return False
+
+        sender = FakeSender()
+        graph = BotDefinition(
+            bot_id="bot-1", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message", {"admin": {"enabled": True}}),
+                Node("reply", "message.send_text", {"text": "ordinary flow"}),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "reply"), Edge("reply", "next", "end")),
+        )
+        engine = BotEngine(sender, owner_user_id="owner-1", admin_credential_store=Credentials())
+        rejected = await engine.execute(
+            graph, chat_id="chat-1",
+            message_text=format_admin_command("ADMIN", "OPEN", "A9bC_0123456789-abcdefghijkLMNOPQ"),
+            sender_id="owner-1",
+        )
+        self.assertEqual(rejected.status, "admin_rejected")
+        self.assertIn("کد مدیریت معتبر نیست", sender.messages[0][2])
+
+        closed = await engine.execute(
+            graph, chat_id="chat-1", message_text="", sender_id="owner-1",
+            button_id="nxadmin:close",
+        )
+        self.assertEqual(closed.status, "admin_closed")
+        self.assertIn("پنل مدیریت بسته شد", sender.messages[-1][2])
 
     async def test_generic_record_block_upserts_then_reads_fields(self) -> None:
         class Records:
