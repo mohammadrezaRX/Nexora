@@ -606,6 +606,18 @@ public final class MainActivity extends Activity {
         addDrawerSection(items, "اطلاعات و حافظه");
         addDrawerItem(items, "متغیر", "تعریف، محاسبه، نگهداری یا حذف یک مقدار در یک ابزار واحد.",
                 () -> addUnifiedVariable());
+        addDrawerItem(items, "ذخیره‌سازی اطلاعات", "ساخت، خواندن، ویرایش، حذف یا فهرست‌کردن رکوردهای عمومی با شناسه یکتا.",
+                () -> showDataStoreForm(null));
+        addDrawerSection(items, "زمان و تاریخ");
+        addDrawerItem(items, "زمان فعلی", "دریافت تاریخ و زمان فعلی در منطقه زمانی انتخاب‌شده.",
+                () -> showTimeNowForm(null));
+        addDrawerItem(items, "قالب‌بندی تاریخ و زمان", "استخراج سال، ماه، روز، ساعت یا ساخت متن تاریخ دلخواه.",
+                () -> showTimeFormatForm(null));
+        addDrawerItem(items, "اختلاف زمانی", "محاسبه فاصله میان دو زمان بر حسب ثانیه، دقیقه، ساعت یا روز.",
+                () -> showTimeDiffForm(null));
+        addDrawerSection(items, "تولید مقادیر");
+        addDrawerItem(items, "شناسه یکتا و مقدار تصادفی", "تولید شناسه امن یا عدد تصادفی در بازه مشخص.",
+                () -> showValueGenerateForm(null));
         addDrawerSection(items, "فایل‌ها");
         addDrawerItem(items, "مدیریت فایل‌های پروژه", "افزودن، مشاهده و حذف فایل‌های همراه پروژه.",
                 () -> manageProjectFiles());
