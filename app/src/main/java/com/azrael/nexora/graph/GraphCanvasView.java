@@ -952,6 +952,11 @@ public final class GraphCanvasView extends View {
             case "data.set_conversation": return 0xFF72CDA7;
             case "data.delete_conversation": return 0xFFFF829C;
             case "data.record": return 0xFFFFB85C;
+            case "data.store": return 0xFFFFB85C;
+            case "time.now": return 0xFF67D9EC;
+            case "time.format": return 0xFF67D9EC;
+            case "time.diff": return 0xFF67D9EC;
+            case "value.generate": return 0xFFBC91FF;
             case "flow.delay": return 0xFFA9B8CD;
             case "input.capture": return 0xFF67D9EC;
             case "flow.repeat": return 0xFF9B8CFF;
@@ -985,6 +990,11 @@ public final class GraphCanvasView extends View {
             case "data.set_conversation": return "ذخیره در حافظه";
             case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
+            case "data.store": return "ذخیره‌سازی اطلاعات";
+            case "time.now": return "زمان فعلی";
+            case "time.format": return "قالب‌بندی تاریخ و زمان";
+            case "time.diff": return "اختلاف زمانی";
+            case "value.generate": return "تولید شناسه یا مقدار";
             case "flow.delay": return "مکث";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
@@ -1092,6 +1102,26 @@ public final class GraphCanvasView extends View {
             return node.config.optString("key") + " · حذف از حافظه";
         if ("data.record".equals(node.kind))
             return "فقط برای سازگاری با پروژه‌های قدیمی نگه داشته شده است.";
+        if ("data.store".equals(node.kind)) {
+            String operation = node.config.optString("operation");
+            String operationLabel = "create".equals(operation) ? "ساخت" :
+                    ("get".equals(operation) ? "خواندن" : ("update".equals(operation) ? "ویرایش" :
+                    ("delete".equals(operation) ? "حذف" : "فهرست")));
+            return operationLabel + " · مجموعه " + node.config.optString("collection")
+                    + " · " + variableScopeLabel(node.config.optString("scope", "conversation"));
+        }
+        if ("time.now".equals(node.kind))
+            return node.config.optString("timezone", "Asia/Tehran") + " → " + node.config.optString("result_variable");
+        if ("time.format".equals(node.kind))
+            return node.config.optString("format") + " → " + node.config.optString("result_variable");
+        if ("time.diff".equals(node.kind))
+            return node.config.optString("unit") + " · " + node.config.optString("result_variable");
+        if ("value.generate".equals(node.kind)) {
+            String mode = node.config.optString("mode");
+            String modeLabel = "uuid".equals(mode) ? "شناسه یکتا" :
+                    ("random_integer".equals(mode) ? "عدد صحیح تصادفی" : "عدد اعشاری تصادفی");
+            return modeLabel + " → " + node.config.optString("result_variable");
+        }
         if ("flow.delay".equals(node.kind)) return node.config.optString("seconds") + " ثانیه مکث";
         if ("flow.repeat".equals(node.kind))
             return node.config.optInt("iterations", 1) + " بار · بدنه را به ورودی حلقه برگردان";
