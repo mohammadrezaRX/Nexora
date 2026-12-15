@@ -252,9 +252,11 @@ public final class GraphValidator {
                     || "time.diff".equals(node.kind)) {
                 String result = node.config.optString("result_variable");
                 String timezone = node.config.optString("timezone", "Asia/Tehran");
+                String calendar = node.config.optString("calendar", "gregorian");
                 if (!identifier(result) || result.length() > 64 || RESERVED.contains(result)
-                        || timezone.trim().isEmpty() || timezone.length() > 64)
-                    throw new IllegalStateException("تنظیمات بلوک زمان معتبر نیست.");
+                        || timezone.trim().isEmpty() || timezone.length() > 64
+                        || !values("gregorian", "jalali").contains(calendar))
+                    throw new IllegalStateException("تنظیمات تقویم یا منطقه زمانی معتبر نیست.");
                 if ("time.format".equals(node.kind)) {
                     String value = node.config.optString("value");
                     String pattern = node.config.optString("format");
