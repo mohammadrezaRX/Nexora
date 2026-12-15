@@ -60,12 +60,18 @@ class PermissionConditionTests(unittest.IsolatedAsyncioTestCase):
         validate_definition(permission_graph(), build_builtin_registry())
         with self.assertRaises(GraphValidationError):
             validate_definition(permission_graph("Bad Permission"), build_builtin_registry())
+        source_graph = permission_graph()
+        legacy_nodes = tuple(
+            Node(node.node_id, node.kind,
+                 {"variable": "message_text", "operator": "eq", "value": "hi"}
+                 if node.node_id == "check" else node.config)
+            for node in source_graph.nodes
+        )
         old_graph = BotDefinition(
-            bot_id="bot-a", version=1, entry_node_id="start",
-            nodes=(Node("start", "trigger.message"),
-                   Node("check", "logic.condition", {"variable": "message_text", "operator": "eq", "value": "hi"}),
-                   Node("end", "flow.end")),
-            edges=(Edge("start", "next", "check"),))
+            bot_id=source_graph.bot_id, version=source_graph.version,
+            entry_node_id=source_graph.entry_node_id,
+            nodes=legacy_nodes, edges=source_graph.edges,
+        )
         validate_definition(old_graph, build_builtin_registry())
 
 if __name__ == "__main__":
