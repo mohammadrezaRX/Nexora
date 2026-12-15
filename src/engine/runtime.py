@@ -6,9 +6,12 @@ import asyncio
 import logging
 import math
 import re
+import secrets
 import time
 import unicodedata
 import uuid
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
@@ -77,6 +80,7 @@ class BotEngine:
         conversation_store=None,
         support_store=None,
         generic_record_store=None,
+        data_store=None,
         file_store=None,
         file_downloader=None,
         file_sender=None,
@@ -98,6 +102,7 @@ class BotEngine:
         self.conversation_store = conversation_store
         self.support_store = support_store
         self.generic_record_store = generic_record_store
+        self.data_store = data_store
         self.file_store = file_store
         self.file_downloader = file_downloader
         self.file_sender = file_sender
@@ -579,6 +584,160 @@ class BotEngine:
             record_fields = record.get("fields", {})
             for source_name, target_name in config.get("field_variables", {}).items():
                 context.variables[target_name] = record_fields.get(source_name, "")
+            return "success"
+
+        if node.kind == "time.now":
+            zone_name = str(config.get("timezone", "Asia/Tehran"))
+            try:
+                zone = ZoneInfo(zone_name)
+            except Exception:
+                raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
+            value = datetime.now(zone).isoformat(timespec="seconds")
+            context.variables[str(config["result_variable"])] = value
+            return "next"
+
+        if node.kind == "time.format":
+            zone_name = str(config.get("timezone", "Asia/Tehran"))
+            try:
+                zone = ZoneInfo(zone_name)
+            except Exception:
+                raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
+            raw_value = self._render(str(config["value"]), context).strip()
+            pattern = str(config["format"])
+            parsed = self._parse_datetime(raw_value, zone)
+            try:
+                formatted = parsed.strftime(pattern)
+            except (ValueError, OverflowError):
+                raise ValueError("قالب تاریخ یا زمان معتبر نیست.") from None
+            context.variables[str(config["result_variable"])] = formatted
+            return "next"
+
+        if node.kind == "time.diff":
+            zone_name = str(config.get("timezone", "Asia/Tehran"))
+            try:
+                zone = ZoneInfo(zone_name)
+            except Exception:
+                raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
+            start = self._parse_datetime(self._render(str(config["start"]), context), zone)
+            end = self._parse_datetime(self._render(str(config["end"]), context), zone)
+            seconds = (end - start).total_seconds()
+            unit = str(config["unit"])
+            divisor = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400}.get(unit)
+            if divisor is None:
+                raise ValueError("واحد اختلاف زمانی معتبر نیست.")
+            value = seconds / divisor
+            if value.is_integer():
+                value = int(value)
+            context.variables[str(config["result_variable"])] = value
+            return "next"
+
+        if node.kind == "value.generate":
+            mode = str(config["mode"])
+            result_name = str(config["result_variable"])
+            if mode == "uuid":
+                prefix = str(config.get("prefix", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{0,20}", prefix):
+                    raise ValueError("پیشوند شناسه معتبر نیست.")
+                generated = prefix + uuid.uuid4().hex.upper()
+            elif mode == "random_integer":
+                minimum, maximum = config.get("minimum"), config.get("maximum")
+                if (isinstance(minimum, bool) or not isinstance(minimum, int)
+                        or isinstance(maximum, bool) or not isinstance(maximum, int)
+                        or maximum < minimum or maximum - minimum > 10**15):
+                    raise ValueError("بازهٔ عدد تصادفی معتبر نیست.")
+                generated = minimum + secrets.randbelow(maximum - minimum + 1)
+            elif mode == "random_decimal":
+                try:
+                    minimum = Decimal(str(config["minimum"]))
+                    maximum = Decimal(str(config["maximum"]))
+                    places = int(config.get("decimal_places", 2))
+                except (InvalidOperation, ValueError, TypeError):
+                    raise ValueError("بازهٔ عدد تصادفی معتبر نیست.") from None
+                if (not minimum.is_finite() or not maximum.is_finite()
+                        or maximum < minimum or not 0 <= places <= 8):
+                    raise ValueError("بازه یا دقت عدد تصادفی معتبر نیست.")
+                scale = Decimal(10) ** places
+                low = int((minimum * scale).to_integral_value(rounding="ROUND_CEILING"))
+                high = int((maximum * scale).to_integral_value(rounding="ROUND_FLOOR"))
+                if high < low or high - low > 10**15:
+                    raise ValueError("بازه با تعداد رقم اعشار انتخاب‌شده سازگار نیست.")
+                generated_decimal = Decimal(low + secrets.randbelow(high - low + 1)) / scale
+                generated = int(generated_decimal) if generated_decimal == generated_decimal.to_integral_value() else float(generated_decimal)
+            else:
+                raise ValueError("نوع تولید مقدار پشتیبانی نمی‌شود.")
+            context.variables[result_name] = generated
+            return "next"
+
+        if node.kind == "data.store":
+            if self.data_store is None:
+                raise RuntimeError("Structured data storage is not configured.")
+            operation = str(config["operation"])
+            collection = str(config["collection"])
+            scope = str(config["scope"])
+            scope_id = (
+                context.chat_id if scope == "conversation"
+                else context.sender_id if scope == "user"
+                else context.bot_id
+            )
+            if scope == "user" and not scope_id:
+                raise ValueError("ذخیره‌سازی در محدودهٔ کاربر به شناسهٔ فرستنده نیاز دارد.")
+            raw_fields = config.get("fields", {})
+            def render_nested(value):
+                if isinstance(value, str):
+                    return self._render(value, context)
+                if isinstance(value, list):
+                    return [render_nested(item) for item in value]
+                if isinstance(value, dict):
+                    return {str(key): render_nested(item) for key, item in value.items()}
+                return value
+            fields = render_nested(raw_fields)
+            record_id = self._render(str(config.get("record_id", "")), context).strip()
+            if operation == "create":
+                record = await asyncio.to_thread(
+                    self.data_store.create, context.bot_id, scope, scope_id, collection, fields,
+                    record_id=record_id or None,
+                    id_prefix=self._render(str(config.get("id_prefix", "")), context),
+                )
+            elif operation == "get":
+                record = await asyncio.to_thread(
+                    self.data_store.get, context.bot_id, scope, scope_id, collection, record_id,
+                )
+            elif operation == "update":
+                record = await asyncio.to_thread(
+                    self.data_store.update, context.bot_id, scope, scope_id, collection, record_id, fields,
+                )
+            elif operation == "delete":
+                deleted = await asyncio.to_thread(
+                    self.data_store.delete, context.bot_id, scope, scope_id, collection, record_id,
+                )
+                record = {"id": record_id, "collection": collection, "fields": {}} if deleted else None
+            elif operation == "list":
+                records = await asyncio.to_thread(
+                    self.data_store.list, context.bot_id, scope, scope_id, collection,
+                    int(config.get("limit", 50)),
+                )
+                record = {"records": records, "collection": collection}
+            else:
+                raise ValueError("Unsupported structured data operation.")
+
+            if record is None:
+                context.variables["store_found"] = False
+                return "not_found"
+            context.variables["store_found"] = True
+            if operation == "list":
+                context.variables["store_count"] = len(record["records"])
+            else:
+                stored_id = str(record.get("id", record_id))
+                context.variables["store_id"] = stored_id
+                id_variable = str(config.get("id_variable", "")).strip()
+                if id_variable:
+                    context.variables[id_variable] = stored_id
+                record_fields = record.get("fields", {})
+                for source_name, target_name in config.get("field_variables", {}).items():
+                    context.variables[str(target_name)] = record_fields.get(str(source_name))
+            result_variable = str(config.get("result_variable", "")).strip()
+            if result_variable:
+                context.variables[result_variable] = record
             return "success"
 
         if node.kind == "logic.condition":
@@ -1136,6 +1295,26 @@ class BotEngine:
         if not number.is_finite():
             raise ValueError("Numeric condition received a non-finite value.")
         return number
+
+    @staticmethod
+    def _parse_datetime(value, zone: ZoneInfo) -> datetime:
+        if isinstance(value, bool):
+            raise ValueError("مقدار تاریخ یا زمان معتبر نیست.")
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(float(value), tz=zone)
+        raw = str(value or "").strip()
+        if not raw:
+            raise ValueError("مقدار تاریخ یا زمان خالی است.")
+        try:
+            if re.fullmatch(r"-?\\d+(?:\\.\\d+)?", raw):
+                return datetime.fromtimestamp(float(raw), tz=zone)
+            normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+            parsed = datetime.fromisoformat(normalized)
+        except (ValueError, OverflowError, OSError):
+            raise ValueError("تاریخ باید ISO 8601 یا زمان Unix باشد.") from None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=zone)
+        return parsed.astimezone(zone)
 
     @staticmethod
     def _normalize_message_text(value: str) -> str:
