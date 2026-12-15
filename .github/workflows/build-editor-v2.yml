@@ -2,7 +2,7 @@ name: Nexora Editor V2 APK Build
 
 on:
   push:
-    branches: [editor-v2]
+    branches: [editor-v2, foundation-primitives-editor]
   workflow_dispatch:
 
 permissions:

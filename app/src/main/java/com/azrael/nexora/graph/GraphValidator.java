@@ -15,7 +15,8 @@ public final class GraphValidator {
     private static final int MAX_NODES = 500;
     private static final int MAX_MESSAGE_CHARS = 4096;
     private static final Set<String> RESERVED = values(
-            "message_text", "chat_id", "sender_id", "message_id", "button_id"
+            "message_text", "chat_id", "sender_id", "message_id", "button_id",
+            "store_found", "store_id", "store_count"
     );
     private static final Set<String> KINDS = values(
             "trigger.message", "message.send_text", "message.send_keypad", "message.remove_keypad", "data.set_variable",
@@ -25,7 +26,8 @@ public final class GraphValidator {
             "file.receive", "file.project", "file.send", "file.inspect",
             "file.exists", "file.delete", "file.list",
             "support.ticket_create", "support.ticket_lookup",
-            "support.ticket_update", "support.handoff", "flow.end"
+            "support.ticket_update", "support.handoff", "time.now", "time.format", "time.diff",
+            "value.generate", "data.store", "flow.end"
     );
     private static final Set<String> OPERATORS = values(
             "eq", "ne", "contains", "not_contains", "starts_with", "ends_with",
@@ -48,6 +50,36 @@ public final class GraphValidator {
     private static boolean scalar(Object value, boolean allowNull) {
         if (value == null || value == JSONObject.NULL) return allowNull;
         return value instanceof String || value instanceof Number || value instanceof Boolean;
+    }
+
+    private static boolean validJsonValue(Object value, int depth) {
+        if (depth > 6) return false;
+        if (value == null || value == JSONObject.NULL
+                || value instanceof String || value instanceof Boolean || value instanceof Integer
+                || value instanceof Long || value instanceof Short || value instanceof Byte) return true;
+        if (value instanceof Number) {
+            double number = ((Number) value).doubleValue();
+            return !Double.isNaN(number) && !Double.isInfinite(number);
+        }
+        if (value instanceof org.json.JSONArray) {
+            org.json.JSONArray array = (org.json.JSONArray) value;
+            if (array.length() > 128) return false;
+            for (int i = 0; i < array.length(); i++)
+                if (!validJsonValue(array.opt(i), depth + 1)) return false;
+            return true;
+        }
+        if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            if (object.length() > 32) return false;
+            java.util.Iterator<String> keys = object.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (!identifier(key) || key.length() > 64
+                        || !validJsonValue(object.opt(key), depth + 1)) return false;
+            }
+            return true;
+        }
+        return false;
     }
 
 
@@ -216,6 +248,95 @@ public final class GraphValidator {
                 if (!identifier(key) || key.length() > 64 || RESERVED.contains(key)
                         || !values("conversation", "user", "bot").contains(scope))
                     throw new IllegalStateException("نام یا محدوده حافظه برای پاک کردن معتبر نیست.");
+            } else if ("time.now".equals(node.kind) || "time.format".equals(node.kind)
+                    || "time.diff".equals(node.kind)) {
+                String result = node.config.optString("result_variable");
+                String timezone = node.config.optString("timezone", "Asia/Tehran");
+                String calendar = node.config.optString("calendar", "gregorian");
+                if (!identifier(result) || result.length() > 64 || RESERVED.contains(result)
+                        || timezone.trim().isEmpty() || timezone.length() > 64
+                        || !values("gregorian", "jalali").contains(calendar))
+                    throw new IllegalStateException("تنظیمات تقویم یا منطقه زمانی معتبر نیست.");
+                if ("time.format".equals(node.kind)) {
+                    String value = node.config.optString("value");
+                    String pattern = node.config.optString("format");
+                    if (value.trim().isEmpty() || value.length() > 256
+                            || pattern.trim().isEmpty() || pattern.length() > 64)
+                        throw new IllegalStateException("مقدار یا قالب تاریخ معتبر نیست.");
+                } else if ("time.diff".equals(node.kind)) {
+                    String start = node.config.optString("start");
+                    String end = node.config.optString("end");
+                    if (start.trim().isEmpty() || end.trim().isEmpty()
+                            || start.length() > 256 || end.length() > 256
+                            || !values("seconds", "minutes", "hours", "days").contains(node.config.optString("unit")))
+                        throw new IllegalStateException("تنظیمات اختلاف زمانی معتبر نیست.");
+                }
+            } else if ("value.generate".equals(node.kind)) {
+                String result = node.config.optString("result_variable");
+                String mode = node.config.optString("mode");
+                if (!identifier(result) || result.length() > 64 || RESERVED.contains(result))
+                    throw new IllegalStateException("نام متغیر خروجی معتبر نیست.");
+                if ("uuid".equals(mode)) {
+                    String prefix = node.config.optString("prefix", "");
+                    if (!prefix.matches("[A-Za-z0-9_-]{0,20}"))
+                        throw new IllegalStateException("پیشوند شناسه معتبر نیست.");
+                } else if ("random_integer".equals(mode)) {
+                    Object minimum = node.config.opt("minimum");
+                    Object maximum = node.config.opt("maximum");
+                    if (!(minimum instanceof Number) || minimum instanceof Boolean
+                            || !(maximum instanceof Number) || maximum instanceof Boolean
+                            || ((Number) maximum).longValue() < ((Number) minimum).longValue()
+                            || ((Number) maximum).longValue() - ((Number) minimum).longValue() > 1000000000000000L)
+                        throw new IllegalStateException("بازه عدد تصادفی معتبر نیست.");
+                } else if ("random_decimal".equals(mode)) {
+                    double minimum = node.config.optDouble("minimum", Double.NaN);
+                    double maximum = node.config.optDouble("maximum", Double.NaN);
+                    int places = node.config.optInt("decimal_places", 2);
+                    if (Double.isNaN(minimum) || Double.isInfinite(minimum)
+                            || Double.isNaN(maximum) || Double.isInfinite(maximum)
+                            || maximum < minimum || places < 0 || places > 8)
+                        throw new IllegalStateException("بازه یا دقت عدد تصادفی معتبر نیست.");
+                } else {
+                    throw new IllegalStateException("نوع تولید مقدار معتبر نیست.");
+                }
+            } else if ("data.store".equals(node.kind)) {
+                String operation = node.config.optString("operation");
+                String collection = node.config.optString("collection");
+                String scope = node.config.optString("scope");
+                String recordId = node.config.optString("record_id", "");
+                JSONObject dataFields = node.config.optJSONObject("fields");
+                JSONObject mappings = node.config.optJSONObject("field_variables");
+                if (!values("create", "get", "update", "delete", "list").contains(operation)
+                        || !identifier(collection) || collection.length() > 64
+                        || !values("conversation", "user", "bot").contains(scope)
+                        || recordId.length() > 128
+                        || (!"create".equals(operation) && !"list".equals(operation) && recordId.trim().isEmpty())
+                        || dataFields == null || dataFields.length() > 32
+                        || (mappings != null && mappings.length() > 32))
+                    throw new IllegalStateException("تنظیمات ذخیره‌سازی اطلاعات معتبر نیست.");
+                if (!validJsonValue(dataFields, 0) || dataFields.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 16384)
+                    throw new IllegalStateException("فیلدهای اطلاعات باید ساختار معتبر و حداکثر ۱۶ کیلوبایت باشند.");
+                String prefix = node.config.optString("id_prefix", "");
+                if (!prefix.matches("[A-Za-z0-9_-]{0,20}"))
+                    throw new IllegalStateException("پیشوند شناسه معتبر نیست.");
+                for (String key : new String[] {"id_variable", "result_variable"}) {
+                    String name = node.config.optString(key, "");
+                    if (!name.isEmpty() && (!identifier(name) || name.length() > 64 || RESERVED.contains(name)))
+                        throw new IllegalStateException("نام متغیر خروجی ذخیره‌سازی معتبر نیست.");
+                }
+                if (mappings != null) {
+                    java.util.Iterator<String> mapKeys = mappings.keys();
+                    while (mapKeys.hasNext()) {
+                        String source = mapKeys.next();
+                        String target = mappings.optString(source, "");
+                        if (!identifier(source) || source.length() > 64 || !identifier(target)
+                                || target.length() > 64 || RESERVED.contains(target))
+                            throw new IllegalStateException("نگاشت فیلد به متغیر معتبر نیست.");
+                    }
+                }
+                int limit = node.config.optInt("limit", 50);
+                if (limit < 1 || limit > 100)
+                    throw new IllegalStateException("حد فهرست باید بین ۱ تا ۱۰۰ باشد.");
             } else if ("logic.condition".equals(node.kind)) {
                 String variable = node.config.optString("variable");
                 String op = node.config.optString("operator");
@@ -423,6 +544,7 @@ public final class GraphValidator {
             else if ("support.ticket_update".equals(source.kind)) allowed = values("updated", "not_found");
             else if ("support.handoff".equals(source.kind)) allowed = values("sent", "unconfigured");
             else if ("data.record".equals(source.kind)) allowed = values("success", "not_found");
+            else if ("data.store".equals(source.kind)) allowed = values("success", "not_found");
             else allowed = "flow.end".equals(source.kind)
                     ? Collections.emptySet() : Collections.singleton("next");
             if (!allowed.contains(edge.output) || !outputs.get(edge.from).add(edge.output))
