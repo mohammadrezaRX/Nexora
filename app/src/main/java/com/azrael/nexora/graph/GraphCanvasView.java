@@ -803,12 +803,24 @@ public final class GraphCanvasView extends View {
                 canvas.drawLine(x + 9, y + 16, x + 23, y + 16, paint);
                 canvas.drawLine(x + 9, y + 20, x + 19, y + 20, paint);
             }
-        } else if ("data.record".equals(node.kind)) {
+        } else if ("data.record".equals(node.kind) || "data.store".equals(node.kind)) {
             canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
             canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
             canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
             canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
             canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
+        } else if (node.kind.startsWith("time.")) {
+            canvas.drawCircle(x + 15, y + 15, 10, paint);
+            canvas.drawLine(x + 15, y + 8, x + 15, y + 15, paint);
+            canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
+            canvas.drawCircle(x + 15, y + 15, 1.4f, paint);
+        } else if ("value.generate".equals(node.kind)) {
+            canvas.drawRoundRect(new RectF(x + 5, y + 5, x + 25, y + 25), 5, 5, paint);
+            canvas.drawCircle(x + 10, y + 10, 1.6f, paint);
+            canvas.drawCircle(x + 20, y + 10, 1.6f, paint);
+            canvas.drawCircle(x + 15, y + 15, 1.6f, paint);
+            canvas.drawCircle(x + 10, y + 20, 1.6f, paint);
+            canvas.drawCircle(x + 20, y + 20, 1.6f, paint);
         } else if ("flow.end".equals(node.kind)) {
             canvas.drawRoundRect(new RectF(x + 7, y + 7, x + 23, y + 23), 3, 3, paint);
         } else if ("input.capture".equals(node.kind)) {
