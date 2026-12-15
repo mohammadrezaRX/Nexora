@@ -25,6 +25,7 @@ from src.storage.file_store import SQLiteFileStore
 from src.storage.data_store import SQLiteDataStore
 from src.storage.access_control import SQLiteAccessControlStore
 from src.storage.capability_store import SQLiteCapabilityStore
+from src.storage.admin_credentials import SQLiteAdminCredentialStore
 from src.engine.capabilities import detect_capabilities
 
 
@@ -97,6 +98,7 @@ class ActiveBotRuntime:
         self.data_store = SQLiteDataStore(database_path)
         self.access_control_store = SQLiteAccessControlStore(database_path)
         self.capability_store = SQLiteCapabilityStore(database_path)
+        self.admin_credential_store = SQLiteAdminCredentialStore(database_path)
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
@@ -116,7 +118,7 @@ class ActiveBotRuntime:
         with managed_connection(self.database_path) as connection:
             rows = connection.execute(
                 """
-                SELECT b.bot_id, b.platform_bot_id, b.credential_id,
+                SELECT b.bot_id, b.owner_user_id, b.platform_bot_id, b.credential_id,
                        b.active_version, v.entry_node_id
                 FROM bots AS b
                 JOIN bot_versions AS v
@@ -131,7 +133,7 @@ class ActiveBotRuntime:
                 (bot_id, bot_id),
             ).fetchall()
 
-            definitions: list[tuple[str, str, str, BotDefinition]] = []
+            definitions: list[tuple[str, str, str, str, BotDefinition]] = []
             for row in rows:
                 node_rows = connection.execute(
                     """
@@ -177,7 +179,7 @@ class ActiveBotRuntime:
                     validate_definition(definition, build_builtin_registry())
                     definitions.append((
                         row["bot_id"], row["platform_bot_id"],
-                        row["credential_id"], definition,
+                        row["credential_id"], row["owner_user_id"], definition,
                     ))
                 except Exception as exc:
                     logger.warning(
@@ -186,7 +188,7 @@ class ActiveBotRuntime:
                     )
 
         loaded: list[str] = []
-        for bot_id, platform_bot_id, credential_id, definition in definitions:
+        for bot_id, platform_bot_id, credential_id, owner_user_id, definition in definitions:
             try:
                 token = self.vault.load(credential_id)
                 client = self.client_factory(token)
@@ -201,7 +203,8 @@ class ActiveBotRuntime:
 
         sender = RubikaTextSender(self.clients)
         for bot_id in loaded:
-            definition = next(item[3] for item in definitions if item[0] == bot_id)
+            definition = next(item[4] for item in definitions if item[0] == bot_id)
+            owner_user_id = next(item[3] for item in definitions if item[0] == bot_id)
             self.capability_store.sync(bot_id, detect_capabilities(definition))
             self.engines[bot_id] = self.engine_factory(
                 sender,
@@ -211,6 +214,8 @@ class ActiveBotRuntime:
                 generic_record_store=self.generic_record_store,
                 data_store=self.data_store,
                 access_control_store=self.access_control_store,
+                admin_credential_store=self.admin_credential_store,
+                owner_user_id=owner_user_id,
                 file_store=self.file_store,
                 file_downloader=self._download_file,
                 file_sender=self._send_file,
@@ -367,7 +372,7 @@ class ActiveBotRuntime:
                 incoming_file_name=incoming_file_name,
                 incoming_mime_type=incoming_mime_type,
             )
-            if result.status != "succeeded":
+            if result.status not in {"succeeded", "admin_opened", "admin_closed", "admin_rejected", "admin_command_ignored"}:
                 logger.warning(
                     "Bot execution ended with status=%s code=%s node=%s",
                     result.status, result.error_code, result.failed_node_id,
