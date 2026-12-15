@@ -592,7 +592,12 @@ class BotEngine:
                 zone = ZoneInfo(zone_name)
             except Exception:
                 raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
-            value = datetime.now(zone).isoformat(timespec="seconds")
+            current = datetime.now(zone)
+            calendar = str(config.get("calendar", "gregorian"))
+            value = (
+                self._format_datetime(current, "%Y-%m-%dT%H:%M:%S%z", calendar)
+                if calendar == "jalali" else current.isoformat(timespec="seconds")
+            )
             context.variables[str(config["result_variable"])] = value
             return "next"
 
@@ -604,9 +609,10 @@ class BotEngine:
                 raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
             raw_value = self._render(str(config["value"]), context).strip()
             pattern = str(config["format"])
-            parsed = self._parse_datetime(raw_value, zone)
+            calendar = str(config.get("calendar", "gregorian"))
+            parsed = self._parse_datetime(raw_value, zone, calendar)
             try:
-                formatted = parsed.strftime(pattern)
+                formatted = self._format_datetime(parsed, pattern, calendar)
             except (ValueError, OverflowError):
                 raise ValueError("قالب تاریخ یا زمان معتبر نیست.") from None
             context.variables[str(config["result_variable"])] = formatted
@@ -618,8 +624,9 @@ class BotEngine:
                 zone = ZoneInfo(zone_name)
             except Exception:
                 raise ValueError("منطقهٔ زمانی معتبر نیست.") from None
-            start = self._parse_datetime(self._render(str(config["start"]), context), zone)
-            end = self._parse_datetime(self._render(str(config["end"]), context), zone)
+            calendar = str(config.get("calendar", "gregorian"))
+            start = self._parse_datetime(self._render(str(config["start"]), context), zone, calendar)
+            end = self._parse_datetime(self._render(str(config["end"]), context), zone, calendar)
             seconds = (end - start).total_seconds()
             unit = str(config["unit"])
             divisor = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400}.get(unit)
@@ -1297,7 +1304,105 @@ class BotEngine:
         return number
 
     @staticmethod
-    def _parse_datetime(value, zone: ZoneInfo) -> datetime:
+    def _gregorian_to_jalali(year: int, month: int, day: int) -> tuple[int, int, int]:
+        """Convert a Gregorian date to the Solar Hijri calendar."""
+        if not 1 <= month <= 12 or not 1 <= day <= 31:
+            raise ValueError("تاریخ میلادی معتبر نیست.")
+        month_days = [31, 29 if (year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)) else 28,
+                      31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        if day > month_days[month - 1]:
+            raise ValueError("روز انتخاب‌شده در این ماه میلادی وجود ندارد.")
+        cumulative = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+        adjusted_year = year + 1 if month > 2 else year
+        days = (
+            355666 + 365 * year + (adjusted_year + 3) // 4
+            - (adjusted_year + 99) // 100 + (adjusted_year + 399) // 400
+            + cumulative[month - 1] + day
+        )
+        jalali_year = -1595 + 33 * (days // 12053)
+        days %= 12053
+        jalali_year += 4 * (days // 1461)
+        days %= 1461
+        if days > 365:
+            jalali_year += (days - 1) // 365
+            days = (days - 1) % 365
+        if days < 186:
+            jalali_month = 1 + days // 31
+            jalali_day = 1 + days % 31
+        else:
+            jalali_month = 7 + (days - 186) // 30
+            jalali_day = 1 + (days - 186) % 30
+        return jalali_year, jalali_month, jalali_day
+
+    @staticmethod
+    def _jalali_to_gregorian(year: int, month: int, day: int) -> tuple[int, int, int]:
+        """Convert a Solar Hijri date to the Gregorian calendar, rejecting invalid dates."""
+        if year < 1 or not 1 <= month <= 12 or not 1 <= day <= (31 if month <= 6 else 30):
+            raise ValueError("تاریخ شمسی معتبر نیست.")
+        adjusted_year = year + 1595
+        days = -355668 + 365 * adjusted_year + (adjusted_year // 33) * 8 + ((adjusted_year % 33 + 3) // 4) + day
+        days += (month - 1) * 31 if month < 7 else (month - 7) * 30 + 186
+        gregorian_year = 400 * (days // 146097)
+        days %= 146097
+        if days > 36524:
+            gregorian_year += 100 * ((days - 1) // 36524)
+            days = (days - 1) % 36524
+        gregorian_year += 4 * (days // 1461)
+        days %= 1461
+        if days > 365:
+            gregorian_year += (days - 1) // 365
+            days = (days - 1) % 365
+        gregorian_day = days + 1
+        leap = gregorian_year % 4 == 0 and (
+            gregorian_year % 100 != 0 or gregorian_year % 400 == 0
+        )
+        month_lengths = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        gregorian_month = 1
+        while gregorian_month <= 12 and gregorian_day > month_lengths[gregorian_month - 1]:
+            gregorian_day -= month_lengths[gregorian_month - 1]
+            gregorian_month += 1
+        if gregorian_month > 12:
+            raise ValueError("تاریخ شمسی خارج از محدودهٔ پشتیبانی است.")
+        converted = (gregorian_year, gregorian_month, gregorian_day)
+        if BotEngine._gregorian_to_jalali(*converted) != (year, month, day):
+            raise ValueError("روز انتخاب‌شده در این ماه شمسی وجود ندارد.")
+        return converted
+
+    @staticmethod
+    def _format_datetime(value: datetime, pattern: str, calendar: str = "gregorian") -> str:
+        if calendar == "gregorian":
+            return value.strftime(pattern)
+        if calendar != "jalali":
+            raise ValueError("نوع تقویم پشتیبانی نمی‌شود.")
+        year, month, day = BotEngine._gregorian_to_jalali(
+            value.year, value.month, value.day
+        )
+        month_names = (
+            "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+            "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+        )
+        jalali_day_of_year = day + (month - 1) * 31 if month <= 7 else 186 + (month - 7) * 30 + day
+        replacements = {
+            "Y": f"{year:04d}", "y": f"{year % 100:02d}",
+            "m": f"{month:02d}", "d": f"{day:02d}",
+            "B": month_names[month - 1], "b": month_names[month - 1],
+            "j": f"{jalali_day_of_year:03d}",
+            "F": f"{year:04d}-{month:02d}-{day:02d}",
+        }
+        token = re.compile(r"%([A-Za-z%])")
+        def replace(match):
+            key = match.group(1)
+            if key == "%":
+                return "%"
+            if key in replacements:
+                return replacements[key]
+            return value.strftime("%" + key)
+        return token.sub(replace, pattern)
+
+    @staticmethod
+    def _parse_datetime(
+        value, zone: ZoneInfo, calendar: str = "gregorian",
+    ) -> datetime:
         if isinstance(value, bool):
             raise ValueError("مقدار تاریخ یا زمان معتبر نیست.")
         if isinstance(value, (int, float)):
@@ -1305,13 +1410,25 @@ class BotEngine:
         raw = str(value or "").strip()
         if not raw:
             raise ValueError("مقدار تاریخ یا زمان خالی است.")
+        if calendar not in {"gregorian", "jalali"}:
+            raise ValueError("نوع تقویم پشتیبانی نمی‌شود.")
         try:
             if re.fullmatch(r"-?\d+(?:\.\d+)?", raw):
                 return datetime.fromtimestamp(float(raw), tz=zone)
+            if calendar == "jalali":
+                match = re.fullmatch(
+                    r"(\d{1,4})[-/](\d{1,2})[-/](\d{1,2})(.*)", raw
+                )
+                if match:
+                    gy, gm, gd = BotEngine._jalali_to_gregorian(
+                        int(match.group(1)), int(match.group(2)), int(match.group(3))
+                    )
+                    suffix = match.group(4)
+                    raw = f"{gy:04d}-{gm:02d}-{gd:02d}{suffix}"
             normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
             parsed = datetime.fromisoformat(normalized)
         except (ValueError, OverflowError, OSError):
-            raise ValueError("تاریخ باید ISO 8601 یا زمان Unix باشد.") from None
+            raise ValueError("تاریخ باید با قالب معتبر ISO 8601 یا تاریخ شمسی YYYY-MM-DD وارد شود.") from None
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=zone)
         return parsed.astimezone(zone)
