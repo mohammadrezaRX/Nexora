@@ -25,7 +25,8 @@ public final class VariableRegistry {
             "any", "text", "number", "boolean", "file_ref", "file_info", "file_list"
     );
     private static final Set<String> SYSTEM_NAMES = set(
-            "message_text", "button_id", "chat_id", "sender_id", "message_id"
+            "message_text", "button_id", "chat_id", "sender_id", "message_id",
+            "store_found", "store_id", "store_count"
     );
 
     public static final class Definition {
@@ -165,6 +166,44 @@ public final class VariableRegistry {
                     registry.add(config.optString("variable"), type, "conversation",
                             variableLabel("ورودی کاربر", config.optString("variable"), type),
                             node.id, true, strict);
+                    break;
+                }
+                case "time.now":
+                case "time.format":
+                case "time.diff": {
+                    String result = config.optString("result_variable");
+                    String type = "time.diff".equals(node.kind) ? "number" : "text";
+                    registry.add(result, type, "temporary",
+                            variableLabel("خروجی زمان", result, type), node.id, false, strict);
+                    break;
+                }
+                case "value.generate": {
+                    String result = config.optString("result_variable");
+                    String mode = config.optString("mode", "uuid");
+                    String type = mode.startsWith("random_") ? "number" : "text";
+                    registry.add(result, type, "temporary",
+                            variableLabel("مقدار تولیدشده", result, type), node.id, false, strict);
+                    break;
+                }
+                case "data.store": {
+                    String idName = config.optString("id_variable");
+                    if (!idName.isEmpty())
+                        registry.add(idName, "text", "temporary",
+                                variableLabel("شناسه اطلاعات", idName, "text"), node.id, false, strict);
+                    String resultName = config.optString("result_variable");
+                    if (!resultName.isEmpty())
+                        registry.add(resultName, "any", "temporary",
+                                variableLabel("اطلاعات ذخیره‌شده", resultName, "any"), node.id, false, strict);
+                    JSONObject mappings = config.optJSONObject("field_variables");
+                    if (mappings != null) {
+                        java.util.Iterator<String> keys = mappings.keys();
+                        while (keys.hasNext()) {
+                            String target = mappings.optString(keys.next());
+                            if (!target.isEmpty())
+                                registry.add(target, "any", "temporary",
+                                        variableLabel("فیلد ذخیره‌شده", target, "any"), node.id, false, strict);
+                        }
+                    }
                     break;
                 }
                 case "file.receive": {
