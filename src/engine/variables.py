@@ -148,10 +148,7 @@ class VariableRegistry:
                 value_type = "number" if mode in {"random_integer", "random_decimal"} else "text"
                 registry.add(result_name, value_type, "temporary", node_id)
             elif kind == "data.store":
-                registry.add("store_found", "boolean", "temporary", node_id)
-                registry.add("store_id", "text", "temporary", node_id)
-                if str(config.get("operation", "")) == "list":
-                    registry.add("store_count", "number", "temporary", node_id)
+                # store_found/store_id/store_count are built-in system variables.
                 id_name = str(config.get("id_variable", "")).strip()
                 if id_name:
                     registry.add(id_name, "text", "temporary", node_id)
