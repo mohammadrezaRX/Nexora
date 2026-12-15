@@ -144,9 +144,12 @@ public final class BotManagementActivity extends Activity {
             row.addView(toggle, new LinearLayout.LayoutParams(0,-2,1));
             row.addView(assign, new LinearLayout.LayoutParams(0,-2,1));
             row.addView(remove, new LinearLayout.LayoutParams(0,-2,1));
+            Button directPermission = button("اختصاص Permission مستقیم", false);
             card.addView(row);
+            card.addView(directPermission);
             root.addView(card);
             boolean active = account.optBoolean("is_active");
+            directPermission.setOnClickListener(v -> chooseDirectPermission(userId));
             toggle.setOnClickListener(v -> mutate("PATCH", "/accounts/" + encode(userId),
                     json("is_active", !active), this::loadBot));
             assign.setOnClickListener(v -> chooseRole(userId));
@@ -219,12 +222,46 @@ public final class BotManagementActivity extends Activity {
     private void choosePermissionForRole(String roleKey) {
         JSONArray permissions = snapshot.optJSONArray("permissions");
         if (permissions == null || permissions.length() == 0) { toast("ابتدا یک Permission بساز."); return; }
+        JSONArray roles = snapshot.optJSONArray("roles");
+        JSONArray current = new JSONArray();
+        if (roles != null) for (int i=0;i<roles.length();i++) {
+            JSONObject role = roles.optJSONObject(i);
+            if (role != null && roleKey.equals(role.optString("role_key"))) {
+                current = role.optJSONArray("permissions");
+                if (current == null) current = new JSONArray();
+                break;
+            }
+        }
+        String[] keys = new String[permissions.length()];
         String[] labels = new String[permissions.length()];
-        for (int i=0;i<permissions.length();i++) labels[i] = permissions.optJSONObject(i).optString("permission_key");
-        new AlertDialog.Builder(this).setTitle("افزودن Permission به " + roleKey).setItems(labels, (d,which) ->
+        boolean[] assigned = new boolean[permissions.length()];
+        for (int i=0;i<permissions.length();i++) {
+            keys[i] = permissions.optJSONObject(i).optString("permission_key");
+            assigned[i] = contains(current, keys[i]);
+            labels[i] = (assigned[i] ? "− حذف: " : "+ افزودن: ") + keys[i];
+        }
+        new AlertDialog.Builder(this).setTitle("Permissionهای Role: " + roleKey).setItems(labels, (d,which) ->
                 mutate("POST", "/roles/" + encode(roleKey) + "/permissions",
-                        json("permission_key", labels[which], "enabled", true), this::loadBot))
+                        json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
                 .setNegativeButton("لغو", null).show();
+    }
+
+    private void chooseDirectPermission(String userId) {
+        JSONArray permissions = snapshot.optJSONArray("permissions");
+        if (permissions == null || permissions.length() == 0) { toast("ابتدا یک Permission بساز."); return; }
+        String[] keys = new String[permissions.length()];
+        for (int i=0;i<permissions.length();i++)
+            keys[i] = permissions.optJSONObject(i).optString("permission_key");
+        new AlertDialog.Builder(this).setTitle("اعطای Permission مستقیم به " + userId)
+                .setItems(keys, (d,which) -> mutate("POST", "/accounts/" + encode(userId) + "/permissions",
+                        json("permission_key", keys[which], "enabled", true), this::loadBot))
+                .setNegativeButton("لغو", null).show();
+    }
+
+    private boolean contains(JSONArray values, String expected) {
+        if (values == null) return false;
+        for (int i=0;i<values.length();i++) if (expected.equals(values.optString(i))) return true;
+        return false;
     }
 
     private interface ValueAction { void run(String value); }
