@@ -1952,17 +1952,26 @@ public final class MainActivity extends Activity {
 
     private void showTimeNowForm(GraphDocument.Node existing) {
         LinearLayout fields = formContainer();
+        String[] calendarLabels = {"میلادی", "شمسی"};
+        String[] calendarCodes = {"gregorian", "jalali"};
+        Spinner calendar = spinner(calendarLabels);
+        calendar.setSelection(Math.max(0, indexOf(calendarCodes,
+                existing == null ? "gregorian" : existing.config.optString("calendar", "gregorian"))));
+        fields.addView(text("نوع تقویم", 11, colorMuted(), true));
+        fields.addView(calendar, spinnerParams());
         EditText result = addField(fields, "نام متغیر خروجی", existing == null
                 ? "current_time" : existing.config.optString("result_variable", "current_time"));
         EditText timezone = addField(fields, "منطقه زمانی", existing == null
                 ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
-        fields.addView(text("نمونه: Asia/Tehran یا Europe/Berlin. خروجی به شکل ISO 8601 ذخیره می‌شود.",
+        fields.addView(text("هر دو تقویم از یک بلوک استفاده می‌کنند؛ فقط این گزینه را تغییر بده. زمان به منطقهٔ انتخاب‌شده وابسته است.",
                 10, colorMuted(), false));
-        showFormDialog(existing == null ? "زمان فعلی" : "ویرایش زمان فعلی", fields, () -> {
+        showFormDialog(existing == null ? "تاریخ و زمان فعلی" : "ویرایش تاریخ و زمان", fields, () -> {
             JSONObject config = new JSONObject();
             config.put("result_variable", result.getText().toString().trim());
             config.put("timezone", timezone.getText().toString().trim());
-            savePrimitiveConfig(existing, "time.now", config, "بلوک زمان فعلی اضافه شد.");
+            config.put("calendar", calendarCodes[Math.max(0,
+                    Math.min(calendar.getSelectedItemPosition(), calendarCodes.length - 1))]);
+            savePrimitiveConfig(existing, "time.now", config, "بلوک تاریخ و زمان اضافه شد.");
         });
     }
 
@@ -1973,8 +1982,15 @@ public final class MainActivity extends Activity {
         addVariableInsertionRow(fields, input);
         EditText pattern = addField(fields, "قالب خروجی", existing == null
                 ? "%Y-%m-%d %H:%M:%S" : existing.config.optString("format", "%Y-%m-%d %H:%M:%S"));
-        fields.addView(text("نمونه‌ها: %Y سال، %m ماه، %d روز، %H ساعت، %M دقیقه، %S ثانیه.",
+        fields.addView(text("نمونه‌ها: %Y سال، %m ماه، %d روز، %H ساعت، %M دقیقه، %S ثانیه. در تقویم شمسی، نام ماه نیز با %B قابل نمایش است.",
                 10, colorMuted(), false));
+        String[] calendarLabels = {"میلادی", "شمسی"};
+        String[] calendarCodes = {"gregorian", "jalali"};
+        Spinner calendar = spinner(calendarLabels);
+        calendar.setSelection(Math.max(0, indexOf(calendarCodes,
+                existing == null ? "gregorian" : existing.config.optString("calendar", "gregorian"))));
+        fields.addView(text("تقویم خروجی", 11, colorMuted(), true));
+        fields.addView(calendar, spinnerParams());
         EditText timezone = addField(fields, "منطقه زمانی", existing == null
                 ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
         EditText result = addField(fields, "نام متغیر خروجی", existing == null
@@ -1984,6 +2000,8 @@ public final class MainActivity extends Activity {
             config.put("value", input.getText().toString().trim());
             config.put("format", pattern.getText().toString());
             config.put("timezone", timezone.getText().toString().trim());
+            config.put("calendar", calendarCodes[Math.max(0,
+                    Math.min(calendar.getSelectedItemPosition(), calendarCodes.length - 1))]);
             config.put("result_variable", result.getText().toString().trim());
             savePrimitiveConfig(existing, "time.format", config, "بلوک قالب‌بندی تاریخ و زمان اضافه شد.");
         });
@@ -2004,6 +2022,13 @@ public final class MainActivity extends Activity {
                 existing == null ? "hours" : existing.config.optString("unit", "hours"))));
         fields.addView(text("واحد نتیجه", 11, colorMuted(), true));
         fields.addView(unit, spinnerParams());
+        String[] calendarLabels = {"میلادی", "شمسی"};
+        String[] calendarCodes = {"gregorian", "jalali"};
+        Spinner calendar = spinner(calendarLabels);
+        calendar.setSelection(Math.max(0, indexOf(calendarCodes,
+                existing == null ? "gregorian" : existing.config.optString("calendar", "gregorian"))));
+        fields.addView(text("تقویم ورودی زمان‌ها", 11, colorMuted(), true));
+        fields.addView(calendar, spinnerParams());
         EditText timezone = addField(fields, "منطقه زمانی برای زمان‌های بدون منطقه",
                 existing == null ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
         EditText result = addField(fields, "نام متغیر خروجی عددی", existing == null
@@ -2014,6 +2039,8 @@ public final class MainActivity extends Activity {
             config.put("end", end.getText().toString().trim());
             config.put("unit", unitCodes[Math.max(0, Math.min(unit.getSelectedItemPosition(), unitCodes.length - 1))]);
             config.put("timezone", timezone.getText().toString().trim());
+            config.put("calendar", calendarCodes[Math.max(0,
+                    Math.min(calendar.getSelectedItemPosition(), calendarCodes.length - 1))]);
             config.put("result_variable", result.getText().toString().trim());
             savePrimitiveConfig(existing, "time.diff", config, "بلوک اختلاف زمانی اضافه شد.");
         });
