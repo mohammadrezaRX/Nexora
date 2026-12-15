@@ -539,6 +539,7 @@ public final class GraphDocument {
             case "file.exists": expected = new String[] {"exists", "missing"}; break;
             case "file.delete": expected = new String[] {"deleted", "not_found"}; break;
             case "file.list": expected = new String[] {"success", "failed"}; break;
+            case "data.store": expected = new String[] {"success", "not_found"}; break;
             case "support.ticket_lookup": expected = new String[] {"found", "not_found"}; break;
             case "support.ticket_update": expected = new String[] {"updated", "not_found"}; break;
             case "support.handoff": expected = new String[] {"sent", "unconfigured"}; break;
