@@ -17,6 +17,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
 from src.engine.models import BotDefinition, ExecutionStep, Node
+from src.security.admin_protocol import parse_admin_command
 from src.engine.registry import (
     BlockRegistry,
     MAX_DELAY_SECONDS,
@@ -82,6 +83,8 @@ class BotEngine:
         generic_record_store=None,
         data_store=None,
         access_control_store=None,
+        admin_credential_store=None,
+        owner_user_id: str | None = None,
         file_store=None,
         file_downloader=None,
         file_sender=None,
@@ -105,6 +108,8 @@ class BotEngine:
         self.generic_record_store = generic_record_store
         self.data_store = data_store
         self.access_control_store = access_control_store
+        self.admin_credential_store = admin_credential_store
+        self.owner_user_id = str(owner_user_id) if owner_user_id is not None else None
         self.file_store = file_store
         self.file_downloader = file_downloader
         self.file_sender = file_sender
@@ -139,6 +144,49 @@ class BotEngine:
                 error_code="INVALID_GRAPH",
                 failed_node_id=None,
             )
+
+        entry_node = next((node for node in definition.nodes if node.node_id == definition.entry_node_id), None)
+        admin_config = entry_node.config.get("admin", {}) if entry_node is not None else {}
+        admin_enabled = isinstance(admin_config, dict) and admin_config.get("enabled") is True
+        if admin_enabled:
+            command = parse_admin_command(message_text)
+            if command is not None:
+                if command.namespace != "ADMIN" or command.action != "OPEN":
+                    return ExecutionResult(status="admin_command_ignored", steps=0)
+                if not sender_id or not self.owner_user_id or sender_id != self.owner_user_id:
+                    return ExecutionResult(status="admin_command_ignored", steps=0)
+                valid = False
+                if self.admin_credential_store is not None:
+                    try:
+                        valid = await asyncio.to_thread(
+                            self.admin_credential_store.verify_code, definition.bot_id, command.payload
+                        )
+                    except Exception as exc:
+                        logger.warning("Admin trigger verification failed closed for bot %s (%s)",
+                                       definition.bot_id, type(exc).__name__)
+                if not valid:
+                    await self.sender.send_text(
+                        definition.bot_id, chat_id,
+                        "کد مدیریت معتبر نیست یا ورود موقتاً قفل شده است.",
+                    )
+                    return ExecutionResult(status="admin_rejected", steps=0)
+                send_keypad = getattr(self.sender, "send_keypad", None)
+                if callable(send_keypad):
+                    await send_keypad(
+                        definition.bot_id, chat_id,
+                        "پنل مدیریت مخفی باز شد. هویت مالک تأیید شد.",
+                        [["بستن پنل"]], [["nxadmin:close"]],
+                    )
+                else:
+                    await self.sender.send_text(
+                        definition.bot_id, chat_id,
+                        "پنل مدیریت مخفی باز شد. هویت مالک تأیید شد.",
+                    )
+                return ExecutionResult(status="admin_opened", steps=0)
+
+        if button_id == "nxadmin:close" and sender_id and sender_id == self.owner_user_id:
+            await self.sender.send_text(definition.bot_id, chat_id, "پنل مدیریت بسته شد.")
+            return ExecutionResult(status="admin_closed", steps=0)
 
         execution_id = uuid.uuid4().hex
         recording_started = False
