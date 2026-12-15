@@ -121,6 +121,8 @@ public final class MainActivity extends Activity {
         String[] variableCodes;
         String[] variableLabels;
         String selectedVariable;
+        Spinner conditionType;
+        EditText permissionKey;
         Spinner operator;
         String[] operatorCodes;
         EditText value;
@@ -601,7 +603,7 @@ public final class MainActivity extends Activity {
         addDrawerItem(items, "دریافت پاسخ کاربر", "سؤال می‌پرسد، منتظر پاسخ می‌ماند و مقدار را در متغیر ذخیره می‌کند.",
                 () -> addInputCapture());
         addDrawerSection(items, "تصمیم‌گیری");
-        addDrawerItem(items, "بررسی یک شرط", "مثلاً برابر بودن یا شامل شدن یک واژه.",
+        addDrawerItem(items, "بررسی یک شرط", "مقایسه متغیر یا بررسی Permission اکانت فعلی.",
                 () -> addCondition());
         addDrawerSection(items, "اطلاعات و حافظه");
         addDrawerItem(items, "متغیر", "تعریف، محاسبه، نگهداری یا حذف یک مقدار در یک ابزار واحد.",
@@ -827,7 +829,7 @@ public final class MainActivity extends Activity {
                 darkMode ? "فعال کردن حالت روشن" : "فعال کردن حالت شب",
                 "مدیریت پروژه‌ها", "ذخیره پروژه در فایل", "باز کردن پروژه از فایل",
                 "گرفتن خروجی برای موتور ربات", "تنظیم حساب پشتیبان انسانی",
-                "ساخت قالب ربات پشتیبانی"
+                "ساخت قالب ربات پشتیبانی", "مدیریت ربات‌ها"
         };
         showStyledChoiceDialog("تنظیمات", options, which -> {
             if (which == 0) toggleTheme();
@@ -836,7 +838,8 @@ public final class MainActivity extends Activity {
             else if (which == 3) openProject();
             else if (which == 4) exportPackage();
             else if (which == 5) showOperatorSettings();
-            else createSupportBlueprint();
+            else if (which == 6) createSupportBlueprint();
+            else startActivity(new Intent(this, BotManagementActivity.class));
         });
     }
 
@@ -1344,8 +1347,18 @@ public final class MainActivity extends Activity {
         TextView heading = text(title, 14, colorText(), true);
         heading.setPadding(0, dp(2), 0, dp(7));
         section.addView(heading);
+        form.conditionType = spinner(new String[] {"مقایسه متغیر", "بررسی دسترسی"});
+        section.addView(text("نوع شرط", 11, colorMuted(), false));
+        section.addView(form.conditionType, spinnerParams());
+        LinearLayout comparisonSection = new LinearLayout(this);
+        comparisonSection.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout permissionSection = new LinearLayout(this);
+        permissionSection.setOrientation(LinearLayout.VERTICAL);
+        form.permissionKey = addField(permissionSection, "نام Permission",
+                existing == null ? "support.reply" : existing.optString("permission", "support.reply"));
+        permissionSection.addView(text("مثال: support.reply یا account.manage", 10, colorMuted(), false));
 
-        section.addView(text("\u06a9\u062f\u0627\u0645\u0020\u0628\u062e\u0634\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f\u061f", 11, colorMuted(), false));
+        comparisonSection.addView(text("\u06a9\u062f\u0627\u0645\u0020\u0628\u062e\u0634\u0020\u0628\u0631\u0631\u0633\u06cc\u0020\u0634\u0648\u062f\u061f", 11, colorMuted(), false));
         String[][] availableVariables = availableVariableChoices();
         form.variableCodes = availableVariables[0];
         form.variableLabels = availableVariables[1];
@@ -1394,11 +1407,11 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("بستن", null)
                     .show();
         });
-        section.addView(form.variableButton, spinnerParams());
-        section.addView(text("چه چیزی بررسی شود؟", 11, colorMuted(), false));
+        comparisonSection.addView(form.variableButton, spinnerParams());
+        comparisonSection.addView(text("چه چیزی بررسی شود؟", 11, colorMuted(), false));
         form.operatorCodes = existing == null ? BASIC_OPERATOR_CODES : OPERATOR_CODES;
         form.operator = spinner(existing == null ? BASIC_OPERATOR_LABELS : OPERATOR_LABELS);
-        section.addView(form.operator, spinnerParams());
+        comparisonSection.addView(form.operator, spinnerParams());
 
         String currentValue = existing == null ? "\u0633\u0644\u0627\u0645" : existing.optString("value");
         LinearLayout valueSection = new LinearLayout(this);
@@ -1419,7 +1432,7 @@ public final class MainActivity extends Activity {
         int savedButtonIndex = indexOf(form.buttonChoiceCodes, currentValue);
         if (savedButtonIndex >= 0) form.buttonChoice.setSelection(savedButtonIndex);
         valueSection.addView(form.buttonChoice, spinnerParams());
-        section.addView(valueSection);
+        comparisonSection.addView(valueSection);
         form.negate = new CheckBox(this);
         form.negate.setText("\u0646\u062a\u06cc\u062c\u0647\u0020\u0627\u06cc\u0646\u0020\u0634\u0631\u0637\u0020\u0628\u0631\u0639\u06a9\u0633\u0020\u0634\u0648\u062f");
         form.negate.setTextSize(12);
@@ -1427,7 +1440,7 @@ public final class MainActivity extends Activity {
         form.negate.setButtonTintList(ColorStateList.valueOf(colorAccent()));
         form.negate.setChecked(existing != null
                 && existing.optBoolean("editor_negate", false));
-        section.addView(form.negate);
+        comparisonSection.addView(form.negate);
 
         Runnable refreshConditionValue = () -> {
             int selected = Math.max(0, Math.min(form.operator.getSelectedItemPosition(), form.operatorCodes.length - 1));
@@ -1472,6 +1485,24 @@ public final class MainActivity extends Activity {
             int operatorIndex = indexOf(form.operatorCodes, existing.optString("operator", "eq"));
             if (operatorIndex >= 0) form.operator.setSelection(operatorIndex);
         }
+
+        section.addView(comparisonSection);
+        section.addView(permissionSection);
+        form.conditionType.setSelection(existing != null
+                && "permission".equals(existing.optString("condition_type", "variable")) ? 1 : 0);
+        Runnable refreshConditionType = () -> {
+            boolean permissionMode = form.conditionType.getSelectedItemPosition() == 1;
+            comparisonSection.setVisibility(permissionMode ? View.GONE : View.VISIBLE);
+            permissionSection.setVisibility(permissionMode ? View.VISIBLE : View.GONE);
+        };
+        form.conditionType.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view,
+                                                 int position, long id) {
+                refreshConditionType.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
+        });
+        refreshConditionType.run();
 
         LinearLayout.LayoutParams sectionParams =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -1641,28 +1672,41 @@ public final class MainActivity extends Activity {
     }
 
     private JSONObject conditionConfig(ConditionForm form) throws Exception {
-        String variable = form.selectedVariable;
-        if (variable == null || variable.trim().isEmpty())
-            throw new IllegalArgumentException("ابتدا یک متغیر را انتخاب کن.");
-        String operator = form.operatorCodes[Math.max(0, Math.min(form.operator.getSelectedItemPosition(), form.operatorCodes.length - 1))];
-        boolean needsValue = !("is_empty".equals(operator) || "not_empty".equals(operator)
-                || "exists".equals(operator) || "not_exists".equals(operator)
-                || "is_true".equals(operator) || "is_false".equals(operator));
-        String value = "";
-        if (needsValue && "button_id".equals(variable)) {
-            int position = form.buttonChoice.getSelectedItemPosition();
-            if (position < 0 || position >= form.buttonChoiceCodes.length
-                    || form.buttonChoiceCodes[position].isEmpty()) {
-                throw new IllegalArgumentException("ابتدا یک دکمه در صفحه‌کلید تعریف کن.");
-            }
-            value = form.buttonChoiceCodes[position];
-        } else if (needsValue) {
-            value = form.value.getText().toString();
-        }
         JSONObject config = new JSONObject();
-        config.put("variable", variable);
-        config.put("operator", operator);
-        config.put("value", value);
+        boolean permissionMode = form.conditionType.getSelectedItemPosition() == 1;
+        if (permissionMode) {
+            String permission = form.permissionKey.getText().toString().trim();
+            if (!permission.matches("[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*")
+                    || permission.length() > 128) {
+                throw new IllegalArgumentException("نام Permission معتبر نیست؛ نمونه: support.reply");
+            }
+            config.put("condition_type", "permission");
+            config.put("permission", permission);
+        } else {
+            String variable = form.selectedVariable;
+            if (variable == null || variable.trim().isEmpty())
+                throw new IllegalArgumentException("ابتدا یک متغیر را انتخاب کن.");
+            String operator = form.operatorCodes[Math.max(0,
+                    Math.min(form.operator.getSelectedItemPosition(), form.operatorCodes.length - 1))];
+            boolean needsValue = !("is_empty".equals(operator) || "not_empty".equals(operator)
+                    || "exists".equals(operator) || "not_exists".equals(operator)
+                    || "is_true".equals(operator) || "is_false".equals(operator));
+            String value = "";
+            if (needsValue && "button_id".equals(variable)) {
+                int position = form.buttonChoice.getSelectedItemPosition();
+                if (position < 0 || position >= form.buttonChoiceCodes.length
+                        || form.buttonChoiceCodes[position].isEmpty()) {
+                    throw new IllegalArgumentException("ابتدا یک دکمه در صفحه‌کلید تعریف کن.");
+                }
+                value = form.buttonChoiceCodes[position];
+            } else if (needsValue) {
+                value = form.value.getText().toString();
+            }
+            config.put("condition_type", "variable");
+            config.put("variable", variable);
+            config.put("operator", operator);
+            config.put("value", value);
+        }
         config.put("editor_negate", form.negate.isChecked());
         return config;
     }

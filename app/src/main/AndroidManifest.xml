@@ -10,6 +10,10 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true">
         <activity
+            android:name=".BotManagementActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".TestLabActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
