@@ -829,7 +829,7 @@ public final class MainActivity extends Activity {
                 darkMode ? "فعال کردن حالت روشن" : "فعال کردن حالت شب",
                 "مدیریت پروژه‌ها", "ذخیره پروژه در فایل", "باز کردن پروژه از فایل",
                 "گرفتن خروجی برای موتور ربات", "تنظیم حساب پشتیبان انسانی",
-                "ساخت قالب ربات پشتیبانی"
+                "ساخت قالب ربات پشتیبانی", "مدیریت ربات‌ها"
         };
         showStyledChoiceDialog("تنظیمات", options, which -> {
             if (which == 0) toggleTheme();
@@ -838,7 +838,8 @@ public final class MainActivity extends Activity {
             else if (which == 3) openProject();
             else if (which == 4) exportPackage();
             else if (which == 5) showOperatorSettings();
-            else createSupportBlueprint();
+            else if (which == 6) createSupportBlueprint();
+            else startActivity(new Intent(this, BotManagementActivity.class));
         });
     }
 
