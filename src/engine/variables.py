@@ -298,10 +298,11 @@ class VariableRegistry:
             node_id = getattr(node, "node_id", "?")
 
             if kind == "logic.condition":
-                self.validate_condition(
-                    str(config.get("variable", "")),
-                    str(config.get("operator", "")), node_id,
-                )
+                if config.get("condition_type", "variable") != "permission":
+                    self.validate_condition(
+                        str(config.get("variable", "")),
+                        str(config.get("operator", "")), node_id,
+                    )
             elif kind == "flow.while":
                 self.validate_condition(
                     str(config.get("variable", "")),

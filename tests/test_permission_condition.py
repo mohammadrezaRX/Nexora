@@ -2,6 +2,7 @@ import unittest
 from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
 from src.engine.validation import GraphValidationError, validate_definition
+from src.engine.registry import build_builtin_registry
 from src.storage.access_control import InMemoryAccessControlStore
 
 class FakeSender:
@@ -56,16 +57,16 @@ class PermissionConditionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([m[2] for m in sender.messages], ["denied"])
 
     async def test_permission_condition_validation_and_legacy_conditions(self):
-        validate_definition(permission_graph())
+        validate_definition(permission_graph(), build_builtin_registry())
         with self.assertRaises(GraphValidationError):
-            validate_definition(permission_graph("Bad Permission"))
+            validate_definition(permission_graph("Bad Permission"), build_builtin_registry())
         old_graph = BotDefinition(
             bot_id="bot-a", version=1, entry_node_id="start",
             nodes=(Node("start", "trigger.message"),
                    Node("check", "logic.condition", {"variable": "message_text", "operator": "eq", "value": "hi"}),
                    Node("end", "flow.end")),
             edges=(Edge("start", "next", "check"),))
-        validate_definition(old_graph)
+        validate_definition(old_graph, build_builtin_registry())
 
 if __name__ == "__main__":
     unittest.main()
