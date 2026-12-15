@@ -89,6 +89,31 @@ def build_builtin_registry() -> BlockRegistry:
         required_outputs=frozenset({"success", "not_found"}),
     ))
     registry.register(BlockSpec(
+        kind="time.now", required_config=frozenset({"result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="time.format",
+        required_config=frozenset({"value", "format", "result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="time.diff",
+        required_config=frozenset({"start", "end", "unit", "result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="value.generate",
+        required_config=frozenset({"mode", "result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="data.store",
+        required_config=frozenset({"operation", "collection", "scope", "fields"}),
+        outputs=frozenset({"success", "not_found"}),
+        required_outputs=frozenset({"success", "not_found"}),
+    ))
+    registry.register(BlockSpec(
         kind="logic.condition",
         required_config=frozenset({"variable", "operator", "value"}),
         outputs=frozenset({"true", "false"}),
