@@ -60,7 +60,7 @@ public final class BotManagementActivity extends Activity {
         root.addView(connect);
         connect.setOnClickListener(v -> connect());
         addText(root, "این کلید فقط برای سرویس مدیریت محلی است. آن را در اختیار دیگران قرار نده.", 11, false);
-        setContentView(root);
+        setRoot(root);
     }
 
     private void connect() {
@@ -201,7 +201,7 @@ public final class BotManagementActivity extends Activity {
         Button back = button("بازگشت به اتصال", false);
         root.addView(back);
         back.setOnClickListener(v -> buildConnectionScreen());
-        setContentView(root);
+        setRoot(root);
     }
 
     private void chooseRole(String userId) {
@@ -314,12 +314,14 @@ public final class BotManagementActivity extends Activity {
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(18), dp(18), dp(18), dp(20));
         view.setBackgroundColor(0xFF080D17);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(view);
-        LinearLayout wrapper = new LinearLayout(this);
-        wrapper.addView(scroll);
         content = view;
-        return wrapper;
+        return view;
+    }
+    private void setRoot(LinearLayout view) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(view);
+        setContentView(scroll);
     }
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
