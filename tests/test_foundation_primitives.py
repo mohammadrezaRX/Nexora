@@ -197,7 +197,7 @@ class FoundationPrimitiveRuntimeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result.status, "succeeded", result)
         current, converted, delta = sender.messages[0][2].split("/")
-        self.assertRegex(current, r"^14\\d{2}-\\d{2}-\\d{2}T")
+        self.assertRegex(current, r"^14\d{2}-\d{2}-\d{2}T")
         self.assertEqual(converted, "1405-09-24 آذر 12:30:45")
         self.assertEqual(delta, "1")
 
