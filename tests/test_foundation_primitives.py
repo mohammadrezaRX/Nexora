@@ -138,6 +138,70 @@ class FoundationPrimitiveRuntimeTests(unittest.IsolatedAsyncioTestCase):
         record_id = sender.messages[0][2].split(" ")[0].split("=", 1)[1]
         self.assertEqual(len(record_id), 32)
 
+    async def test_solar_hijri_calendar_conversion_and_blocks(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        self.assertEqual(BotEngine._gregorian_to_jalali(2026, 12, 15), (1405, 9, 24))
+        self.assertEqual(BotEngine._gregorian_to_jalali(2025, 3, 20), (1403, 12, 30))
+        self.assertEqual(BotEngine._gregorian_to_jalali(2025, 3, 21), (1404, 1, 1))
+        self.assertEqual(BotEngine._jalali_to_gregorian(1405, 9, 24), (2026, 12, 15))
+        with self.assertRaises(ValueError):
+            BotEngine._jalali_to_gregorian(1404, 12, 30)
+
+        zone = ZoneInfo("Asia/Tehran")
+        parsed = BotEngine._parse_datetime(
+            "1405-09-24T12:30:45+03:30", zone, "jalali"
+        )
+        self.assertEqual(parsed, datetime(2026, 12, 15, 12, 30, 45, tzinfo=zone))
+        formatted = BotEngine._format_datetime(
+            parsed, "%Y-%m-%d %B %H:%M:%S", "jalali"
+        )
+        self.assertEqual(formatted, "1405-09-24 آذر 12:30:45")
+
+        sender = Sender()
+        definition = make_graph(
+            [
+                Node("start", "trigger.message"),
+                Node("now", "time.now", {
+                    "timezone": "Asia/Tehran", "calendar": "jalali",
+                    "result_variable": "current_jalali",
+                }),
+                Node("format", "time.format", {
+                    "value": "2026-12-15T12:30:45+03:30",
+                    "format": "%Y-%m-%d %B %H:%M:%S",
+                    "timezone": "Asia/Tehran", "calendar": "jalali",
+                    "result_variable": "jalali_date",
+                }),
+                Node("diff", "time.diff", {
+                    "start": "1405-09-24T12:00:00+03:30",
+                    "end": "1405-09-25T12:00:00+03:30",
+                    "unit": "days", "timezone": "Asia/Tehran",
+                    "calendar": "jalali", "result_variable": "jalali_delta",
+                }),
+                Node("reply", "message.send_text", {
+                    "text": "{{current_jalali}}/{{jalali_date}}/{{jalali_delta}}",
+                }),
+                Node("end", "flow.end"),
+            ],
+            [
+                Edge("start", "next", "now"),
+                Edge("now", "next", "format"),
+                Edge("format", "next", "diff"),
+                Edge("diff", "next", "reply"),
+                Edge("reply", "next", "end"),
+            ],
+        )
+        result = await BotEngine(sender).execute(
+            definition, chat_id="chat-1", sender_id="user-1", message_text="date",
+        )
+        self.assertEqual(result.status, "succeeded", result)
+        current, converted, delta = sender.messages[0][2].split("/")
+        self.assertRegex(current, r"^14\\d{2}-\\d{2}-\\d{2}T")
+        self.assertEqual(converted, "1405-09-24 آذر 12:30:45")
+        self.assertEqual(delta, "1")
+
+
     async def test_time_and_generation_blocks(self):
         sender = Sender()
         definition = make_graph(
