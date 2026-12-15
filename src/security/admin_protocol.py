@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from typing import Callable
 
 _PROTOCOL = re.compile(
-    r"^\\[\\[\\[NX\\|(?P<version>[1-9][0-9]*)\\|"
-    r"(?P<namespace>[A-Z][A-Z0-9_]*)\\|(?P<action>[A-Z][A-Z0-9_]*)\\|"
-    r"(?P<payload>[A-Za-z0-9_-]{1,256})\\]\\]\\]$"
+    r"^\[\[\[NX\|(?P<version>[1-9][0-9]*)\|"
+    r"(?P<namespace>[A-Z][A-Z0-9_]*)\|(?P<action>[A-Z][A-Z0-9_]*)\|"
+    r"(?P<payload>[A-Za-z0-9_-]{1,256})\]\]\]$"
 )
 MAX_COMMAND_CHARS = 512
 CURRENT_VERSION = 1
