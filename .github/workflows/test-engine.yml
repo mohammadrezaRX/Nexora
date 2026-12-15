@@ -16,6 +16,7 @@ on:
   pull_request:
     branches:
       - Engine
+      - access-control-engine
   workflow_dispatch:
 
 permissions:
