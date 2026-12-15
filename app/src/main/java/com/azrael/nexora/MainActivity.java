@@ -2245,10 +2245,6 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void showDataStoreForm(GraphDocument.Node node) {
-        showDataStoreForm(node);
-    }
-
     private void addDelay() {
         LinearLayout fields = formContainer();
         EditText seconds = addDecimalField(fields, "مدت مکث به ثانیه (صفر تا پنج)", "1");
