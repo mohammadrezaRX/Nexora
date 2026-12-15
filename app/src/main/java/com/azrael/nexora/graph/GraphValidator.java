@@ -542,6 +542,7 @@ public final class GraphValidator {
             else if ("support.ticket_update".equals(source.kind)) allowed = values("updated", "not_found");
             else if ("support.handoff".equals(source.kind)) allowed = values("sent", "unconfigured");
             else if ("data.record".equals(source.kind)) allowed = values("success", "not_found");
+            else if ("data.store".equals(source.kind)) allowed = values("success", "not_found");
             else allowed = "flow.end".equals(source.kind)
                     ? Collections.emptySet() : Collections.singleton("next");
             if (!allowed.contains(edge.output) || !outputs.get(edge.from).add(edge.output))
