@@ -91,6 +91,7 @@ class ActiveBotRuntime:
         self.support_store = SQLiteSupportTicketStore(database_path)
         self.generic_record_store = SQLiteGenericRecordStore(database_path)
         self.file_store = SQLiteFileStore(database_path)
+        self.data_store = SQLiteDataStore(database_path)
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
