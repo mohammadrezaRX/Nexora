@@ -1108,13 +1108,10 @@ public final class MainActivity extends Activity {
 
     private void showNodeMenu(GraphDocument.Node node) {
         if (node == null) return;
-        if ("trigger.message".equals(node.kind)) {
-            toast("این بلوک، نقطه شروع ربات است و قابل حذف نیست.");
-            return;
-        }
+        boolean isStartNode = "trigger.message".equals(node.kind);
         boolean isEndNode = "flow.end".equals(node.kind);
-        boolean hasEditableSettings = !isEndNode && !"message.remove_keypad".equals(node.kind)
-                && !"data.record".equals(node.kind);
+        boolean hasEditableSettings = isStartNode || (!isEndNode
+                && !"message.remove_keypad".equals(node.kind) && !"data.record".equals(node.kind));
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
@@ -1156,26 +1153,30 @@ public final class MainActivity extends Activity {
                 });
             }
         }
-        addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
-                "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
-                colorAccent(), () -> {
-                    dialog.dismiss();
-                    try {
-                        GraphDocument.Node duplicate = graph.duplicateNode(node.id);
-                        changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
-                        if (canvas != null) canvas.focusNode(duplicate.id);
-                    } catch (Exception error) {
-                        toast(error.getMessage());
-                    }
-                });
+        if (!isStartNode) {
+            addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
+                    "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
+                    colorAccent(), () -> {
+                        dialog.dismiss();
+                        try {
+                            GraphDocument.Node duplicate = graph.duplicateNode(node.id);
+                            changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
+                            if (canvas != null) canvas.focusNode(duplicate.id);
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    });
+        }
         if (hasEditableSettings) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
                     () -> { dialog.dismiss(); editNode(node); });
         }
-        addNodeMenuOption(rows, "×", "حذف بلوک",
-                "این بلوک را حذف کن؛ اتصال‌های ورودیِ بدون ادامه باز می‌مانند.", 0xFFFF829C,
-                () -> { dialog.dismiss(); confirmDelete(node); });
+        if (!isStartNode) {
+            addNodeMenuOption(rows, "×", "حذف بلوک",
+                    "این بلوک را حذف کن؛ اتصال‌های ورودیِ بدون ادامه باز می‌مانند.", 0xFFFF829C,
+                    () -> { dialog.dismiss(); confirmDelete(node); });
+        }
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
@@ -2955,8 +2956,69 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void showStartSettingsForm(GraphDocument.Node node) {
+        LinearLayout fields = formContainer();
+        JSONObject saved = node.config.optJSONObject("admin");
+        boolean enabledValue = saved != null && saved.optBoolean("enabled", false);
+        JSONArray savedFeatures = saved == null ? null : saved.optJSONArray("features");
+
+        CheckBox enabled = new CheckBox(this);
+        enabled.setText("فعال‌سازی پنل مدیریت مخفی");
+        enabled.setTextColor(colorText());
+        enabled.setTextSize(13);
+        enabled.setChecked(enabledValue);
+        fields.addView(enabled);
+
+        fields.addView(text(
+                "با فعال‌سازی، هنگام واردسازی NXB از مالک کد مخصوص گرفته می‌شود. فقط شناسهٔ مالک اجازهٔ استفاده از آن را دارد.",
+                11, colorMuted(), false));
+
+        LinearLayout featureGroup = new LinearLayout(this);
+        featureGroup.setOrientation(LinearLayout.VERTICAL);
+        featureGroup.setPadding(dp(10), dp(8), dp(10), dp(4));
+        featureGroup.setBackground(roundRect(colorCard(), colorBorder(), 12));
+
+        CheckBox accounts = new CheckBox(this);
+        accounts.setText("مدیریت شناسه‌های کاربران");
+        accounts.setTextColor(colorText());
+        accounts.setChecked(savedFeatures != null && savedFeatures.toString().contains("\"accounts\""));
+        featureGroup.addView(accounts);
+
+        CheckBox permissions = new CheckBox(this);
+        permissions.setText("اعطا و لغو دسترسی‌ها");
+        permissions.setTextColor(colorText());
+        permissions.setChecked(savedFeatures != null && savedFeatures.toString().contains("\"permissions\""));
+        featureGroup.addView(permissions);
+
+        CheckBox transfer = new CheckBox(this);
+        transfer.setText("انتقال مالکیت ربات");
+        transfer.setTextColor(colorText());
+        transfer.setChecked(savedFeatures != null && savedFeatures.toString().contains("\"owner_transfer\""));
+        featureGroup.addView(transfer);
+
+        fields.addView(featureGroup);
+        featureGroup.setVisibility(enabledValue ? View.VISIBLE : View.GONE);
+        enabled.setOnCheckedChangeListener((button, checked) ->
+                featureGroup.setVisibility(checked ? View.VISIBLE : View.GONE));
+
+        showFormDialog("تنظیمات شروع ربات", fields, () -> updateConfig(node, () -> {
+            JSONObject admin = new JSONObject();
+            admin.put("enabled", enabled.isChecked());
+            JSONArray features = new JSONArray();
+            if (accounts.isChecked()) features.put("accounts");
+            if (permissions.isChecked()) features.put("permissions");
+            if (transfer.isChecked()) features.put("owner_transfer");
+            admin.put("features", features);
+            node.config.put("admin", admin);
+        }));
+    }
+
     private void editNode(GraphDocument.Node node) {
-        if (node == null || "trigger.message".equals(node.kind)) return;
+        if (node == null) return;
+        if ("trigger.message".equals(node.kind)) {
+            showStartSettingsForm(node);
+            return;
+        }
         LinearLayout fields = formContainer();
 
         if ("message.send_text".equals(node.kind)) {

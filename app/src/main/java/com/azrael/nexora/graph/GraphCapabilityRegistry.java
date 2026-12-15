@@ -1,6 +1,7 @@
 package com.azrael.nexora.graph;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -15,6 +16,22 @@ public final class GraphCapabilityRegistry {
             if (node == null || (includedNodeIds != null && !includedNodeIds.contains(node.id)))
                 continue;
             switch (node.kind) {
+                case "trigger.message":
+                    JSONObject admin = node.config.optJSONObject("admin");
+                    if (admin != null && admin.optBoolean("enabled", false)) {
+                        capabilities.add("admin_panel");
+                        JSONArray features = admin.optJSONArray("features");
+                        if (features != null) {
+                            for (int i = 0; i < features.length(); i++) {
+                                String feature = features.optString(i);
+                                if ("accounts".equals(feature) || "permissions".equals(feature))
+                                    capabilities.add("access_control");
+                                if ("owner_transfer".equals(feature))
+                                    capabilities.add("owner_management");
+                            }
+                        }
+                    }
+                    break;
                 case "logic.condition":
                     if ("permission".equals(node.config.optString("condition_type", "variable")))
                         capabilities.add("access_control");
@@ -49,6 +66,8 @@ public final class GraphCapabilityRegistry {
     public static String titleFor(String capability) {
         switch (capability) {
             case "access_control": return "اکانت‌ها و دسترسی‌ها";
+            case "admin_panel": return "پنل مدیریت مخفی";
+            case "owner_management": return "مدیریت مالکیت";
             case "data_records": return "داده‌های ربات";
             case "support_tickets": return "درخواست‌های پشتیبانی";
             case "files": return "فایل‌های ربات";
