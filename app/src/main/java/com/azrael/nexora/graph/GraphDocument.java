@@ -111,6 +111,7 @@ public final class GraphDocument {
             case "support.ticket_update": return new String[] {"updated", "not_found"};
             case "support.handoff": return new String[] {"sent", "unconfigured"};
             case "data.record": return new String[] {"success", "not_found"};
+            case "data.store": return new String[] {"success", "not_found"};
             case "flow.end": return new String[0];
             default: return new String[] {"next"};
         }
@@ -1400,7 +1401,8 @@ public final class GraphDocument {
                 && root.optInt("engineContractVersion", -1) != 3
                 && root.optInt("engineContractVersion", -1) != 4
                 && root.optInt("engineContractVersion", -1) != 5
-                && root.optInt("engineContractVersion", -1) != 6)) {
+                && root.optInt("engineContractVersion", -1) != 6
+                && root.optInt("engineContractVersion", -1) != 7)) {
             throw new IllegalArgumentException("نسخه یا قالب پروژه پشتیبانی نمی‌شود.");
         }
         String entry = root.optString("entryNodeId");
@@ -1500,7 +1502,7 @@ public final class GraphDocument {
         JSONObject root = new JSONObject();
         root.put("format", "NEXORA");
         root.put("schemaVersion", 1);
-        root.put("engineContractVersion", 6);
+        root.put("engineContractVersion", 7);
         root.put("entryNodeId", entryNodeId);
 
         JSONArray nodeArray = new JSONArray();
