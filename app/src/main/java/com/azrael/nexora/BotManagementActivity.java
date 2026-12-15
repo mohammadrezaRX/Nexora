@@ -210,13 +210,28 @@ public final class BotManagementActivity extends Activity {
     private void chooseRole(String userId) {
         JSONArray roles = snapshot.optJSONArray("roles");
         if (roles == null || roles.length() == 0) { toast("ابتدا یک Role بساز."); return; }
+        JSONArray accounts = snapshot.optJSONArray("accounts");
+        JSONArray current = new JSONArray();
+        if (accounts != null) for (int i=0;i<accounts.length();i++) {
+            JSONObject account = accounts.optJSONObject(i);
+            if (account != null && userId.equals(account.optString("platform_user_id"))) {
+                current = account.optJSONArray("roles");
+                if (current == null) current = new JSONArray();
+                break;
+            }
+        }
+        String[] keys = new String[roles.length()];
         String[] labels = new String[roles.length()];
-        for (int i=0;i<roles.length();i++) labels[i] = roles.optJSONObject(i).optString("role_key");
-        new AlertDialog.Builder(this).setTitle("اختصاص Role به " + userId).setItems(labels, (d,which) -> {
-            String key = labels[which];
+        boolean[] assigned = new boolean[roles.length()];
+        for (int i=0;i<roles.length();i++) {
+            keys[i] = roles.optJSONObject(i).optString("role_key");
+            assigned[i] = contains(current, keys[i]);
+            labels[i] = (assigned[i] ? "− لغو Role: " : "+ اختصاص Role: ") + keys[i];
+        }
+        new AlertDialog.Builder(this).setTitle("Roleهای اکانت " + userId).setItems(labels, (d,which) ->
             mutate("POST", "/accounts/" + encode(userId) + "/roles",
-                    json("role_key", key, "enabled", true), this::loadBot);
-        }).setNegativeButton("لغو", null).show();
+                    json("role_key", keys[which], "enabled", !assigned[which]), this::loadBot))
+            .setNegativeButton("لغو", null).show();
     }
 
     private void choosePermissionForRole(String roleKey) {
@@ -249,12 +264,27 @@ public final class BotManagementActivity extends Activity {
     private void chooseDirectPermission(String userId) {
         JSONArray permissions = snapshot.optJSONArray("permissions");
         if (permissions == null || permissions.length() == 0) { toast("ابتدا یک Permission بساز."); return; }
+        JSONArray accounts = snapshot.optJSONArray("accounts");
+        JSONArray current = new JSONArray();
+        if (accounts != null) for (int i=0;i<accounts.length();i++) {
+            JSONObject account = accounts.optJSONObject(i);
+            if (account != null && userId.equals(account.optString("platform_user_id"))) {
+                current = account.optJSONArray("direct_permissions");
+                if (current == null) current = new JSONArray();
+                break;
+            }
+        }
         String[] keys = new String[permissions.length()];
-        for (int i=0;i<permissions.length();i++)
+        String[] labels = new String[permissions.length()];
+        boolean[] assigned = new boolean[permissions.length()];
+        for (int i=0;i<permissions.length();i++) {
             keys[i] = permissions.optJSONObject(i).optString("permission_key");
-        new AlertDialog.Builder(this).setTitle("اعطای Permission مستقیم به " + userId)
-                .setItems(keys, (d,which) -> mutate("POST", "/accounts/" + encode(userId) + "/permissions",
-                        json("permission_key", keys[which], "enabled", true), this::loadBot))
+            assigned[i] = contains(current, keys[i]);
+            labels[i] = (assigned[i] ? "− لغو مستقیم: " : "+ اعطای مستقیم: ") + keys[i];
+        }
+        new AlertDialog.Builder(this).setTitle("Permissionهای مستقیم " + userId)
+                .setItems(labels, (d,which) -> mutate("POST", "/accounts/" + encode(userId) + "/permissions",
+                        json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
                 .setNegativeButton("لغو", null).show();
     }
 
