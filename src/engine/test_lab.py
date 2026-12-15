@@ -17,6 +17,7 @@ from src.engine.models import BotDefinition
 from src.engine.runtime import BotEngine, ExecutionResult
 from src.engine.registry import build_builtin_registry
 from src.engine.validation import validate_definition
+from src.storage.data_store import InMemoryDataStore
 
 
 @dataclass(frozen=True, slots=True)
