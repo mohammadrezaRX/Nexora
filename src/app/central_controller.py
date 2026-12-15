@@ -8,7 +8,8 @@ from typing import Awaitable, Callable
 
 from src.app.message_format import clean_text, error as error_screen, screen, success, warning
 from src.engine.graph_repository import GraphRepositoryError, SQLiteGraphRepository
-from src.engine.nxb_package import NxbPackageError, MAX_PACKAGE_BYTES, HEADER, import_nxb_bytes_to_draft
+from src.engine.nxb_package import NxbPackageError, MAX_PACKAGE_BYTES, HEADER, decode_nxb, import_nxb_bytes_to_draft
+from src.storage.admin_credentials import AdminCredentialError, SQLiteAdminCredentialStore, validate_admin_code
 from src.rubika.client import RubikaClient
 from src.rubika.models import RubikaUpdate
 from src.storage.database import managed_connection, transaction
@@ -131,6 +132,8 @@ class CentralBotController:
         self.client = client
         self.database_path = database_path
         self.graphs = SQLiteGraphRepository(database_path)
+        self.admin_credentials = SQLiteAdminCredentialStore(database_path)
+        self._pending_nxb_uploads: dict[str, dict] = {}
         # Wired by run_central_bot.py so database management also updates live polling.
         self.on_bot_enabled: Callable[[str], Awaitable[None]] | None = None
         self.on_bot_disabled: Callable[[str], Awaitable[None]] | None = None
@@ -229,6 +232,59 @@ class CentralBotController:
             await self._send(update.chat_id, "این عملیات متعلق به کاربر دیگری است.")
             return
 
+        if management and management["step"] == "awaiting_admin_code" and text:
+            pending = self._pending_nxb_uploads.get(update.chat_id)
+            if (pending is None or pending.get("owner_id") != owner_id
+                    or pending.get("bot_id") != management["bot_id"]):
+                self._set_management_step(update.chat_id, owner_id, "awaiting_nxb")
+                await self._send(
+                    update.chat_id,
+                    "فایل موقت واردسازی در دسترس نیست؛ دوباره فایل NXB را ارسال کن.",
+                    keypad=management_input_keypad(),
+                )
+                return
+            try:
+                code = validate_admin_code(text)
+                imported = import_nxb_bytes_to_draft(
+                    pending["data"], self.graphs, management["bot_id"], owner_id,
+                    file_name=pending["file_name"],
+                )
+                self.admin_credentials.set_code(management["bot_id"], code)
+            except AdminCredentialError as exc:
+                await self._send(update.chat_id, str(exc), keypad=management_input_keypad())
+                return
+            except (NxbPackageError, ValueError, RuntimeError) as exc:
+                self._pending_nxb_uploads.pop(update.chat_id, None)
+                self._set_management_step(update.chat_id, owner_id, "awaiting_nxb")
+                await self._send(
+                    update.chat_id, error_screen("واردسازی انجام نشد", str(exc)),
+                    keypad=management_input_keypad(),
+                )
+                return
+            except Exception:
+                logger.exception("NXB admin setup failed")
+                self._pending_nxb_uploads.pop(update.chat_id, None)
+                self._set_management_step(update.chat_id, owner_id, "awaiting_nxb")
+                await self._send(
+                    update.chat_id,
+                    error_screen("ثبت تنظیمات مالک ناموفق بود", "دوباره فایل NXB را ارسال کن."),
+                    keypad=management_input_keypad(),
+                )
+                return
+            self._pending_nxb_uploads.pop(update.chat_id, None)
+            self._set_management_step(update.chat_id, owner_id, "menu")
+            await self._send(
+                update.chat_id,
+                success(
+                    "فایل نکسورا وارد شد",
+                    f"گراف با {len(imported.nodes)} بلوک و {len(imported.edges)} اتصال در پیش‌نویس ذخیره شد. "
+                    "کد مالک به‌صورت هش امن ثبت شد؛ خود کد داخل NXB ذخیره نشده است. "
+                    "هنوز نسخهٔ فعال تغییر نکرده است."
+                ),
+            )
+            await self._show_bot_management(update.chat_id, owner_id, management["bot_id"])
+            return
+
         if management and management["step"] == "awaiting_nxb":
             uploaded = message.get("file") or message.get("document")
             if not isinstance(uploaded, dict):
@@ -245,9 +301,33 @@ class CentralBotController:
                 if file_size is not None and int(file_size) > HEADER.size + MAX_PACKAGE_BYTES:
                     raise NxbPackageError("حجم فایل از سقف ۲ مگابایت بیشتر است.")
                 data = await self.client.download_file(file_id, max_bytes=HEADER.size + MAX_PACKAGE_BYTES)
+                package_graph = decode_nxb(data)
+                start_node = next(
+                    (node for node in package_graph.nodes if node.node_id == package_graph.entry_node_id),
+                    None,
+                )
+                admin_config = start_node.config.get("admin", {}) if start_node is not None else {}
+                if isinstance(admin_config, dict) and admin_config.get("enabled") is True:
+                    if update.chat_id not in self._pending_nxb_uploads and len(self._pending_nxb_uploads) >= 10:
+                        raise NxbPackageError("تعداد واردسازی‌های هم‌زمان بیش از حد مجاز است؛ کمی بعد دوباره تلاش کن.")
+                    self._pending_nxb_uploads[update.chat_id] = {
+                        "data": data,
+                        "file_name": file_name,
+                        "bot_id": management["bot_id"],
+                        "owner_id": owner_id,
+                    }
+                    self._set_management_step(update.chat_id, owner_id, "awaiting_admin_code")
+                    await self._send(
+                        update.chat_id,
+                        "این گراف پنل مدیریت مخفی را فعال کرده است. یک کد مالکِ تصادفی و محرمانه با ۳۲ تا ۱۲۸ نویسه وارد کن. "
+                        "این کد را بعداً در چت خود ربات با قالب فرمان Nexora وارد می‌کنی. کد داخل فایل NXB ذخیره نمی‌شود.",
+                        keypad=management_input_keypad(),
+                    )
+                    return
                 imported = import_nxb_bytes_to_draft(
                     data, self.graphs, management["bot_id"], owner_id, file_name=file_name
                 )
+                self.admin_credentials.set_active(management["bot_id"], False)
             except (NxbPackageError, ValueError, RuntimeError) as exc:
                 await self._send(update.chat_id, error_screen("واردسازی انجام نشد", str(exc)), keypad=management_input_keypad())
                 return
@@ -439,6 +519,7 @@ class CentralBotController:
             )
 
     def _cancel_management(self, chat_id: str) -> None:
+        self._pending_nxb_uploads.pop(chat_id, None)
         with transaction(self.database_path) as connection:
             connection.execute("DELETE FROM bot_management_sessions WHERE chat_id = ?", (chat_id,))
 
