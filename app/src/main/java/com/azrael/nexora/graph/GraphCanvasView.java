@@ -616,7 +616,7 @@ public final class GraphCanvasView extends View {
         paint.setColor(textColor);
         paint.setTextSize(15f);
         paint.setFakeBoldText(true);
-        drawFarsiText(canvas, titleFor(node.kind), node.x + 52, node.y + 14,
+        drawFarsiText(canvas, titleFor(node), node.x + 52, node.y + 14,
                 NODE_W - 68, 15f, textColor, true, 1);
         paint.setFakeBoldText(false);
         paint.setTextSize(11.5f);
@@ -990,6 +990,13 @@ public final class GraphCanvasView extends View {
         }
     }
 
+    private String titleFor(GraphDocument.Node node) {
+        if ("logic.condition".equals(node.kind)
+                && "permission".equals(node.config.optString("condition_type", "variable")))
+            return "بررسی دسترسی";
+        return titleFor(node.kind);
+    }
+
     private String titleFor(String kind) {
         switch (kind) {
             case "trigger.message": return "شروع ربات";
@@ -1080,6 +1087,8 @@ public final class GraphCanvasView extends View {
         }
         if ("message.remove_keypad".equals(node.kind)) return "جمع‌کردن صفحه‌کلید فعال";
         if ("logic.condition".equals(node.kind)) {
+            if ("permission".equals(node.config.optString("condition_type", "variable")))
+                return "مجوز: " + node.config.optString("permission", "");
             String op = node.config.optString("operator");
             String result = variableLabel(node.config.optString("variable")) + " " + operatorLabel(op);
             if (!"is_empty".equals(op) && !"not_empty".equals(op)

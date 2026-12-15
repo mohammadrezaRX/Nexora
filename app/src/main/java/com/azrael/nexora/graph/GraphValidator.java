@@ -338,16 +338,26 @@ public final class GraphValidator {
                 if (limit < 1 || limit > 100)
                     throw new IllegalStateException("حد فهرست باید بین ۱ تا ۱۰۰ باشد.");
             } else if ("logic.condition".equals(node.kind)) {
-                String variable = node.config.optString("variable");
-                String op = node.config.optString("operator");
-                boolean validVariable = identifier(variable)
-                        || (variable.startsWith("user.") && identifier(variable.substring(5)))
-                        || (variable.startsWith("bot.") && identifier(variable.substring(4)));
-                if (!validVariable || !OPERATORS.contains(op)
-                        || (!values("exists", "not_exists", "is_true", "is_false",
-                        "is_empty", "not_empty").contains(op)
-                        && !scalar(node.config.opt("value"), false)))
-                    throw new IllegalStateException("تنظیمات یکی از شرط‌ها معتبر نیست.");
+                String conditionType = node.config.optString("condition_type", "variable");
+                if ("permission".equals(conditionType)) {
+                    String permission = node.config.optString("permission");
+                    if (permission.length() > 128
+                            || !permission.matches("[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*"))
+                        throw new IllegalStateException("نام Permission معتبر نیست.");
+                } else if ("variable".equals(conditionType)) {
+                    String variable = node.config.optString("variable");
+                    String op = node.config.optString("operator");
+                    boolean validVariable = identifier(variable)
+                            || (variable.startsWith("user.") && identifier(variable.substring(5)))
+                            || (variable.startsWith("bot.") && identifier(variable.substring(4)));
+                    if (!validVariable || !OPERATORS.contains(op)
+                            || (!values("exists", "not_exists", "is_true", "is_false",
+                            "is_empty", "not_empty").contains(op)
+                            && !scalar(node.config.opt("value"), false)))
+                        throw new IllegalStateException("تنظیمات یکی از شرط‌ها معتبر نیست.");
+                } else {
+                    throw new IllegalStateException("نوع شرط معتبر نیست.");
+                }
             } else if ("flow.delay".equals(node.kind)) {
                 Object raw = node.config.opt("seconds");
                 if (!(raw instanceof Number))

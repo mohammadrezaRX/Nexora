@@ -1505,6 +1505,7 @@ public final class GraphDocument {
         root.put("schemaVersion", 1);
         root.put("engineContractVersion", 7);
         root.put("entryNodeId", entryNodeId);
+        root.put("capabilities", GraphCapabilityRegistry.detect(nodes, included));
 
         JSONArray nodeArray = new JSONArray();
         JSONArray layoutArray = new JSONArray();
