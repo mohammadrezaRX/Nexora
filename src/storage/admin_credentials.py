@@ -9,6 +9,7 @@ import secrets
 from src.storage.database import managed_connection, transaction
 
 _CODE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+_TRANSFER_TOKEN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 _SCRYPT_N = 1 << 14
 _SCRYPT_R = 8
 _SCRYPT_P = 1
@@ -118,12 +119,12 @@ class SQLiteAdminCredentialStore:
             return None
         if not isinstance(target_user_id, str) or not target_user_id.strip() or len(target_user_id) > 128:
             return None
-        if not isinstance(transfer_token, str) or not transfer_token or len(transfer_token) > 256:
+        if not isinstance(transfer_token, str) or not _TRANSFER_TOKEN.fullmatch(transfer_token):
             return None
         secret = validate_admin_code(new_code)
         salt = secrets.token_bytes(16)
         digest = _derive(secret, salt)
-        token_hash = hashlib.sha256(transfer_token.encode("ascii", errors="ignore")).digest()
+        token_hash = hashlib.sha256(transfer_token.encode("ascii")).digest()
 
         with transaction(self.database_path) as connection:
             rows = connection.execute(
