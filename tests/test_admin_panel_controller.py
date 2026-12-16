@@ -117,6 +117,11 @@ class AdminPanelControllerTests(unittest.IsolatedAsyncioTestCase):
         self.panel.register_command("ADMIN", "PING", ping)
         command = parse_admin_command(format_admin_command("ADMIN", "PING", "module_payload"))
         self.assertTrue(await self.panel.handle_command(
+            "bot-a", "other-user", "other-user", command,
+            self.definition, self.client, self.engine,
+        ))
+        self.assertFalse(self.client.sent)
+        self.assertTrue(await self.panel.handle_command(
             "bot-a", "owner-a", "owner-a", command,
             self.definition, self.client, self.engine,
         ))
