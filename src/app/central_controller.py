@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -9,6 +10,8 @@ from typing import Awaitable, Callable
 from src.app.message_format import clean_text, error as error_screen, screen, success, warning
 from src.engine.graph_repository import GraphRepositoryError, SQLiteGraphRepository
 from src.engine.nxb_package import NxbPackageError, MAX_PACKAGE_BYTES, HEADER, import_nxb_bytes_to_draft
+from src.engine.template_customization import parse_owner_input, schema_from_nodes, schema_hash, TemplateCustomizationError
+from src.storage.template_settings import SQLiteTemplateSettingsStore
 from src.rubika.client import RubikaClient
 from src.rubika.models import RubikaUpdate
 from src.storage.database import managed_connection, transaction
@@ -70,7 +73,7 @@ def bot_list_keypad(rows: list) -> dict:
     return {"rows": buttons, "resize_keyboard": True, "one_time_keyboard": False}
 
 
-def management_keypad(status: str, *, has_nxb_draft: bool = False) -> dict:
+def management_keypad(status: str, *, has_nxb_draft: bool = False, has_template_settings: bool = False) -> dict:
     if status == "active":
         toggle_label = "⏸ غیرفعال کردن"
     elif has_nxb_draft:
@@ -95,6 +98,11 @@ def management_keypad(status: str, *, has_nxb_draft: bool = False) -> dict:
     if status == "disabled":
         buttons.insert(1, {"buttons": [
             {"id": "import_nxb", "type": "Simple", "button_text": "📥 دریافت فایل نکسورا"},
+        ]})
+    if has_template_settings:
+        insert_at = 2 if status == "disabled" else 1
+        buttons.insert(insert_at, {"buttons": [
+            {"id": "configure_template", "type": "Simple", "button_text": "⚙️ شخصی‌سازی ربات"},
         ]})
     if status not in {"active", "disabled"}:
         buttons[0]["buttons"] = [
@@ -131,6 +139,7 @@ class CentralBotController:
         self.client = client
         self.database_path = database_path
         self.graphs = SQLiteGraphRepository(database_path)
+        self.template_settings_store = SQLiteTemplateSettingsStore(database_path)
         # Wired by run_central_bot.py so database management also updates live polling.
         self.on_bot_enabled: Callable[[str], Awaitable[None]] | None = None
         self.on_bot_disabled: Callable[[str], Awaitable[None]] | None = None
@@ -229,6 +238,12 @@ class CentralBotController:
             await self._send(update.chat_id, "این عملیات متعلق به کاربر دیگری است.")
             return
 
+        if management and management["step"] == "template_setup" and text:
+            await self._handle_template_reply(
+                update.chat_id, owner_id, management["bot_id"], text
+            )
+            return
+
         if management and management["step"] == "awaiting_nxb":
             uploaded = message.get("file") or message.get("document")
             if not isinstance(uploaded, dict):
@@ -276,7 +291,7 @@ class CentralBotController:
                 await self._show_main_menu(update.chat_id)
             return
 
-        if button_id in {"edit_bot_name", "toggle_bot_status", "delete_bot", "import_nxb"} and management["step"] not in {"menu", "awaiting_nxb"}:
+        if button_id in {"edit_bot_name", "toggle_bot_status", "delete_bot", "import_nxb", "configure_template"} and management["step"] not in {"menu", "awaiting_nxb"}:
             await self._show_bot_management(update.chat_id, owner_id, management["bot_id"])
             return
         if button_id == "confirm_delete_bot" and management["step"] != "confirm_delete":
@@ -295,6 +310,10 @@ class CentralBotController:
             )
         elif button_id == "toggle_bot_status":
             await self._toggle_bot_status(update.chat_id, owner_id, management["bot_id"])
+        elif button_id == "configure_template":
+            await self._begin_template_setup(
+                update.chat_id, owner_id, management["bot_id"]
+            )
         elif button_id == "import_nxb":
             bot = self._get_managed_bot(management["bot_id"], owner_id)
             if bot is None:
@@ -404,6 +423,9 @@ class CentralBotController:
                 f"\nبلوک‌ها: {pending_nxb['node_count']}  |  اتصال‌ها: {pending_nxb['edge_count']}"
                 "\nبرای جایگزینی نسخهٔ فعال با این گراف، «انتشار و فعال‌سازی» را بزن."
             )
+        template_schema = self._template_schema_for_bot(bot_id, owner_id, pending_nxb=pending_nxb)
+        if template_schema is not None:
+            body += "\n\nاین قالب فرم شخصی‌سازی دارد؛ می‌توانی پیام‌ها و گزینه‌های تعریف‌شده توسط توسعه‌دهنده را بدون ویرایش منطق ربات تغییر بدهی."
         await self._send(
             chat_id,
             screen(
@@ -411,8 +433,169 @@ class CentralBotController:
                 body,
                 icon="🤖",
             ),
-            keypad=management_keypad(bot["status"], has_nxb_draft=pending_nxb is not None),
+            keypad=management_keypad(
+                bot["status"],
+                has_nxb_draft=pending_nxb is not None,
+                has_template_settings=template_schema is not None,
+            ),
         )
+
+    def _template_schema_for_bot(self, bot_id: str, owner_id: str, *, pending_nxb=None):
+        bot = self._get_managed_bot(bot_id, owner_id)
+        if bot is None:
+            return None
+        try:
+            if pending_nxb is not None:
+                definition = self.graphs.get_draft(bot_id, owner_id)
+            elif bot["status"] == "active":
+                definition = self.graphs.get_published(bot_id, owner_id)
+            else:
+                return None
+            return schema_from_nodes(definition.nodes)
+        except Exception as exc:
+            logger.warning(
+                "Could not read template manifest for bot %s (%s)",
+                bot_id, type(exc).__name__,
+            )
+            return None
+
+    async def _begin_template_setup(self, chat_id: str, owner_id: str, bot_id: str) -> None:
+        bot = self._get_managed_bot(bot_id, owner_id)
+        pending = self.graphs.pending_nxb_import(bot_id, owner_id) if bot and bot["status"] == "disabled" else None
+        schema = self._template_schema_for_bot(bot_id, owner_id, pending_nxb=pending)
+        if schema is None:
+            await self._send(chat_id, "این نسخه فرم شخصی‌سازی قابل تنظیمی ندارد.")
+            await self._show_bot_management(chat_id, owner_id, bot_id)
+            return
+        values = self.template_settings_store.load_values(bot_id, schema)
+        digest = schema_hash(schema)
+        with transaction(self.database_path) as connection:
+            connection.execute(
+                """INSERT INTO bot_template_setup_sessions
+                   (chat_id, owner_user_id, bot_id, schema_hash, field_index, values_json)
+                   VALUES (?, ?, ?, ?, 0, ?)
+                   ON CONFLICT(chat_id) DO UPDATE SET
+                     owner_user_id=excluded.owner_user_id, bot_id=excluded.bot_id,
+                     schema_hash=excluded.schema_hash, field_index=0,
+                     values_json=excluded.values_json, updated_at=CURRENT_TIMESTAMP""",
+                (chat_id, owner_id, bot_id, digest,
+                 json.dumps(values, ensure_ascii=False, separators=(",", ":"))),
+            )
+        self._set_management_step(chat_id, owner_id, "template_setup")
+        await self._send_template_prompt(chat_id, owner_id, bot_id, schema, 0, values)
+
+    async def _send_template_prompt(
+        self, chat_id: str, owner_id: str, bot_id: str, schema: dict,
+        field_index: int, values: dict,
+    ) -> None:
+        field = schema["fields"][field_index]
+        count = len(schema["fields"])
+        value = values.get(field["key"], field["default"])
+        type_labels = {
+            "text": "متن کوتاه", "textarea": "متن چندخطی", "number": "عدد",
+            "boolean": "بله یا خیر", "select": "انتخاب یک گزینه",
+            "multiselect": "انتخاب چند گزینه",
+        }
+        lines = [
+            f"شخصی‌سازی: {schema['title']}",
+            f"فیلد {field_index + 1} از {count}: {field['label']}",
+            f"نوع: {type_labels[field['type']]}",
+        ]
+        if field.get("description"):
+            lines.append(field["description"])
+        if field.get("placeholder"):
+            lines.append("راهنما: " + field["placeholder"])
+        if field["type"] in {"select", "multiselect"}:
+            lines.append("گزینه‌ها:")
+            lines.extend(
+                f"• {item['label']} — {item['value']}" for item in field["options"]
+            )
+            if field["type"] == "multiselect":
+                lines.append("برای چند انتخاب، گزینه‌ها را با ویرگول جدا کن.")
+        if field["type"] == "number":
+            if field.get("min") is not None: lines.append(f"حداقل: {field['min']}")
+            if field.get("max") is not None: lines.append(f"حداکثر: {field['max']}")
+        lines.append("مقدار فعلی: " + str(value))
+        if field["required"]:
+            lines.append("این فیلد اجباری است.")
+        lines.append("مقدار جدید را بفرست؛ برای حفظ مقدار فعلی «حفظ» و برای مقدار پیش‌فرض «پیش‌فرض» را بفرست. برای خروج «لغو» را بزن.")
+        await self._send(
+            chat_id, "\n".join(lines), keypad=management_input_keypad()
+        )
+
+    async def _handle_template_reply(
+        self, chat_id: str, owner_id: str, bot_id: str, text: str,
+    ) -> None:
+        with managed_connection(self.database_path) as connection:
+            session = connection.execute(
+                """SELECT owner_user_id, bot_id, schema_hash, field_index, values_json
+                   FROM bot_template_setup_sessions WHERE chat_id=?""",
+                (chat_id,),
+            ).fetchone()
+        if session is None or session["owner_user_id"] != owner_id or session["bot_id"] != bot_id:
+            self._set_management_step(chat_id, owner_id, "menu")
+            await self._send(chat_id, "فرایند شخصی‌سازی پیدا نشد؛ دوباره آن را آغاز کن.")
+            await self._show_bot_management(chat_id, owner_id, bot_id)
+            return
+        bot = self._get_managed_bot(bot_id, owner_id)
+        pending = self.graphs.pending_nxb_import(bot_id, owner_id) if bot and bot["status"] == "disabled" else None
+        schema = self._template_schema_for_bot(bot_id, owner_id, pending_nxb=pending)
+        if schema is None or schema_hash(schema) != session["schema_hash"]:
+            with transaction(self.database_path) as connection:
+                connection.execute("DELETE FROM bot_template_setup_sessions WHERE chat_id=?", (chat_id,))
+            self._set_management_step(chat_id, owner_id, "menu")
+            await self._send(chat_id, "مشخصات فرم این قالب تغییر کرده است. لطفاً شخصی‌سازی را دوباره آغاز کن.")
+            await self._show_bot_management(chat_id, owner_id, bot_id)
+            return
+        try:
+            values = json.loads(session["values_json"])
+            index = int(session["field_index"])
+            field = schema["fields"][index]
+            normalized = text.strip().casefold()
+            if normalized in {"حفظ", "بدون تغییر"}:
+                pass
+            elif normalized in {"پیش‌فرض", "پیش فرض"}:
+                values[field["key"]] = field["default"]
+            elif normalized in {"خالی", "پاک کردن"}:
+                if field["required"]:
+                    raise TemplateCustomizationError("این فیلد اجباری است و نمی‌تواند خالی باشد.")
+                values[field["key"]] = "" if field["type"] in {"text", "textarea"} else field["default"]
+            else:
+                values[field["key"]] = parse_owner_input(field, text)
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            await self._send(
+                chat_id,
+                f"مقدار پذیرفته نشد: {exc}\nلطفاً مقدار این فیلد را دوباره بفرست.",
+                keypad=management_input_keypad(),
+            )
+            return
+
+        next_index = index + 1
+        if next_index >= len(schema["fields"]):
+            try:
+                self.template_settings_store.save_values(bot_id, schema, values)
+            except Exception as exc:
+                await self._send(chat_id, f"ذخیره تنظیمات انجام نشد: {exc}")
+                return
+            with transaction(self.database_path) as connection:
+                connection.execute("DELETE FROM bot_template_setup_sessions WHERE chat_id=?", (chat_id,))
+            self._set_management_step(chat_id, owner_id, "menu")
+            await self._send(
+                chat_id,
+                success("شخصی‌سازی ذخیره شد", "تنظیمات این ربات ذخیره شدند و از اجرای بعدی استفاده می‌شوند."),
+            )
+            await self._show_bot_management(chat_id, owner_id, bot_id)
+            return
+
+        with transaction(self.database_path) as connection:
+            connection.execute(
+                """UPDATE bot_template_setup_sessions
+                   SET field_index=?, values_json=?, updated_at=CURRENT_TIMESTAMP
+                   WHERE chat_id=? AND owner_user_id=? AND bot_id=?""",
+                (next_index, json.dumps(values, ensure_ascii=False, separators=(",", ":")),
+                 chat_id, owner_id, bot_id),
+            )
+        await self._send_template_prompt(chat_id, owner_id, bot_id, schema, next_index, values)
 
     def _get_managed_bot(self, bot_id: str, owner_id: str):
         with managed_connection(self.database_path) as connection:
@@ -441,6 +624,7 @@ class CentralBotController:
     def _cancel_management(self, chat_id: str) -> None:
         with transaction(self.database_path) as connection:
             connection.execute("DELETE FROM bot_management_sessions WHERE chat_id = ?", (chat_id,))
+            connection.execute("DELETE FROM bot_template_setup_sessions WHERE chat_id = ?", (chat_id,))
 
     async def _handle_rename(self, chat_id: str, owner_id: str, new_name: str, bot_id: str) -> None:
         if len(new_name) < 2 or len(new_name) > 40 or any(ord(char) < 32 for char in new_name):
