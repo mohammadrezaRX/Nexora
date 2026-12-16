@@ -27,7 +27,7 @@ public final class GraphValidator {
             "file.exists", "file.delete", "file.list",
             "support.ticket_create", "support.ticket_lookup",
             "support.ticket_update", "support.handoff", "time.now", "time.format", "time.diff",
-            "value.generate", "data.store", "flow.end"
+            "value.generate", "data.store", "template.form_field", "template.output", "flow.end"
     );
     private static final Set<String> OPERATORS = values(
             "eq", "ne", "contains", "not_contains", "starts_with", "ends_with",
@@ -337,6 +337,27 @@ public final class GraphValidator {
                 int limit = node.config.optInt("limit", 50);
                 if (limit < 1 || limit > 100)
                     throw new IllegalStateException("حد فهرست باید بین ۱ تا ۱۰۰ باشد.");
+            } else if ("template.form_field".equals(node.kind)) {
+                String key = node.config.optString("key", "");
+                String label = node.config.optString("label", "");
+                String type = node.config.optString("type", "");
+                Object required = node.config.opt("required");
+                if (!key.matches("[a-z][a-z0-9_]{0,47}") || key.length() > 48
+                        || !identifier(label) && label.trim().isEmpty()
+                        || label.length() > 80
+                        || !values("text", "textarea", "number", "boolean", "select", "multiselect").contains(type)
+                        || (required != null && !(required instanceof Boolean)))
+                    throw new IllegalStateException("تنظیمات فیلد فرم شخصی‌سازی معتبر نیست.");
+                if ("select".equals(type) || "multiselect".equals(type)) {
+                    org.json.JSONArray options = node.config.optJSONArray("options");
+                    if (options == null || options.length() < 2 || options.length() > 20)
+                        throw new IllegalStateException("گزینه‌های فیلد باید بین ۲ تا ۲۰ مورد باشند.");
+                }
+            } else if ("template.output".equals(node.kind)) {
+                String key = node.config.optString("key", "");
+                String value = node.config.optString("value", "");
+                if (!key.matches("[a-z][a-z0-9_]{0,47}") || value.length() > 4096)
+                    throw new IllegalStateException("تنظیمات خروجی شخصی‌سازی معتبر نیست.");
             } else if ("logic.condition".equals(node.kind)) {
                 String conditionType = node.config.optString("condition_type", "variable");
                 if ("permission".equals(conditionType)) {
@@ -527,7 +548,16 @@ public final class GraphValidator {
                 throw new IllegalStateException("یکی از بلوک‌ها به فایل پروژه‌ای ناموجود اشاره می‌کند.");
         }
 
-        if (validateVariables)
+        boolean customizationWorkflow = false;
+        for (GraphDocument.Node node : nodes.values()) {
+            if ("template.form_field".equals(node.kind) || "template.output".equals(node.kind)) {
+                customizationWorkflow = true;
+                break;
+            }
+        }
+        // Form.* references belong to the isolated nested workflow namespace.
+        // Its complete symbol validation is performed by BotEngine when packaging.
+        if (validateVariables && !customizationWorkflow)
             VariableRegistry.validate(new ArrayList<>(nodes.values()));
 
         if (triggers != 1 || !nodes.containsKey(graph.entryNodeId)
