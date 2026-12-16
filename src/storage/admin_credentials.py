@@ -74,8 +74,16 @@ class SQLiteAdminCredentialStore:
                    WHERE bot_id=? AND (locked_until IS NULL OR locked_until <= CURRENT_TIMESTAMP)""",
                 (bot_id.strip(),),
             ).fetchone()
-        if row is None or not row["is_active"] or row["locked_until"] is not None:
+        if row is None or not row["is_active"]:
             return False
+        # A previous lock may have expired. Clear it before evaluating the new attempt.
+        if row["locked_until"] is not None:
+            with transaction(self.database_path) as connection:
+                connection.execute(
+                    """UPDATE bot_admin_credentials SET failed_attempts=0, locked_until=NULL
+                       WHERE bot_id=? AND locked_until <= CURRENT_TIMESTAMP""",
+                    (bot_id.strip(),),
+                )
         try:
             candidate = hashlib.scrypt(
                 code.encode("ascii"), salt=bytes(row["code_salt"]),
