@@ -7,7 +7,9 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from src.engine.models import BotDefinition
-from src.engine.template_customization import TemplateCustomizationError, validate_schema
+from src.engine.template_customization import (
+    TemplateCustomizationError, validate_schema, validate_customization_graph,
+)
 from src.engine.variables import VariableRegistry, VariableSchemaError
 from src.engine.registry import (
     BlockRegistry,
@@ -30,7 +32,10 @@ def _validate_node_config(node) -> None:
 
     if node.kind == "template.customization":
         try:
-            validate_schema(config.get("schema"))
+            if "graph" in config:
+                validate_customization_graph(config.get("graph"))
+            else:
+                validate_schema(config.get("schema"))
         except TemplateCustomizationError as exc:
             raise GraphValidationError(str(exc)) from None
 
