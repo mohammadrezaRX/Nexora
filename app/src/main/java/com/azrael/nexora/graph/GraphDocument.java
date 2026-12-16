@@ -112,6 +112,7 @@ public final class GraphDocument {
             case "support.handoff": return new String[] {"sent", "unconfigured"};
             case "data.record": return new String[] {"success", "not_found"};
             case "data.store": return new String[] {"success", "not_found"};
+            case "template.customization":
             case "flow.end": return new String[0];
             default: return new String[] {"next"};
         }
@@ -165,6 +166,22 @@ public final class GraphDocument {
         Node node = new Node(id, kind, config, x, y);
         nodes.add(node);
         return node;
+    }
+
+    /** Adds the developer-only declarative owner settings box outside the runtime flow. */
+    public Node addTemplateCustomizationNode(JSONObject schema) {
+        for (Node node : nodes) {
+            if ("template.customization".equals(node.kind))
+                throw new IllegalStateException("هر قالب فقط یک فرم شخصی‌سازی می‌تواند داشته باشد.");
+        }
+        JSONObject config = new JSONObject();
+        try { config.put("schema", new JSONObject(schema.toString())); }
+        catch (Exception error) { throw new IllegalArgumentException("تعریف فرم شخصی‌سازی معتبر نیست."); }
+        float[] position = nextFreePosition();
+        Node declaration = addNode(id("template"), "template.customization",
+                config, position[0] + 260f, position[1]);
+        GraphValidator.validate(this);
+        return declaration;
     }
 
     private static JSONObject copyConfig(JSONObject source) {
@@ -1403,7 +1420,8 @@ public final class GraphDocument {
                 && root.optInt("engineContractVersion", -1) != 4
                 && root.optInt("engineContractVersion", -1) != 5
                 && root.optInt("engineContractVersion", -1) != 6
-                && root.optInt("engineContractVersion", -1) != 7)) {
+                && root.optInt("engineContractVersion", -1) != 7
+                && root.optInt("engineContractVersion", -1) != 8)) {
             throw new IllegalArgumentException("نسخه یا قالب پروژه پشتیبانی نمی‌شود.");
         }
         String entry = root.optString("entryNodeId");
@@ -1503,9 +1521,17 @@ public final class GraphDocument {
         JSONObject root = new JSONObject();
         root.put("format", "NEXORA");
         root.put("schemaVersion", 1);
-        root.put("engineContractVersion", 7);
+        root.put("engineContractVersion", 8);
         root.put("entryNodeId", entryNodeId);
         root.put("capabilities", GraphCapabilityRegistry.detect(nodes, included));
+        if (executableOnly) {
+            for (Node node : nodes) {
+                if (!"template.customization".equals(node.kind)) continue;
+                root.put("templateCustomization", new JSONObject(
+                        node.config.getJSONObject("schema").toString()));
+                break;
+            }
+        }
 
         JSONArray nodeArray = new JSONArray();
         JSONArray layoutArray = new JSONArray();
