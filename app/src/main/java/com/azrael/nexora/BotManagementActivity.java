@@ -105,6 +105,8 @@ public final class BotManagementActivity extends Activity {
         JSONObject bot = snapshot.optJSONObject("bot");
         addText(root, bot == null ? "مدیریت ربات" : bot.optString("display_name"), 22, true);
         addText(root, "شناسه: " + botId + "   ·   وضعیت: " + (bot == null ? "" : bot.optString("status")), 11, false);
+        String ownerId = bot == null ? "" : bot.optString("owner_user_id", "");
+        addText(root, "مالک فعلی: " + (ownerId.isEmpty() ? "نامشخص" : ownerId), 11, false);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button switchBot = button("تعویض ربات", false);
@@ -114,6 +116,11 @@ public final class BotManagementActivity extends Activity {
         root.addView(actions);
         switchBot.setOnClickListener(v -> buildConnectionScreen());
         refresh.setOnClickListener(v -> loadBot());
+        Button transferOwner = button("انتقال مالکیت ربات", false);
+        root.addView(transferOwner);
+        transferOwner.setOnClickListener(v -> prompt(
+                "شناسه کاربری مالک جدید", "شناسه روبیکا / Nexora کاربر مقصد",
+                this::confirmOwnershipTransfer));
 
         JSONArray capabilities = snapshot.optJSONArray("capabilities");
         addText(root, "بخش‌های فعال", 16, true);
@@ -205,6 +212,38 @@ public final class BotManagementActivity extends Activity {
         root.addView(back);
         back.setOnClickListener(v -> buildConnectionScreen());
         setRoot(root);
+    }
+
+    private void confirmOwnershipTransfer(String newOwnerId) {
+        JSONObject bot = snapshot == null ? null : snapshot.optJSONObject("bot");
+        String currentOwnerId = bot == null ? "" : bot.optString("owner_user_id", "");
+        if (currentOwnerId.isEmpty()) {
+            toast("شناسه مالک فعلی از Engine دریافت نشد.");
+            return;
+        }
+        if (currentOwnerId.equals(newOwnerId)) {
+            toast("مالک جدید با مالک فعلی یکسان است.");
+            return;
+        }
+        prompt("تأیید نهایی انتقال", "برای تأیید، شناسه دقیق ربات را وارد کن: " + botId, confirmation -> {
+            if (!botId.equals(confirmation)) {
+                toast("شناسه ربات مطابقت ندارد؛ انتقال انجام نشد.");
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("انتقال مالکیت ربات")
+                    .setMessage("مالکیت «" + (bot == null ? botId : bot.optString("display_name", botId))
+                            + "» از «" + currentOwnerId + "» به «" + newOwnerId
+                            + "» منتقل شود؟ این عملیات فقط با اقدام مدیریتی بعدی قابل بازگشت است.")
+                    .setNegativeButton("انصراف", null)
+                    .setPositiveButton("تأیید و انتقال", (dialog, which) ->
+                            mutate("POST", "/ownership", json(
+                                    "current_owner_user_id", currentOwnerId,
+                                    "new_owner_user_id", newOwnerId,
+                                    "confirmation_bot_id", botId
+                            ), this::loadBot))
+                    .show();
+        });
     }
 
     private void chooseRole(String userId) {
