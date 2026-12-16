@@ -7,6 +7,7 @@ on:
       - foundation-primitives-engine
       - access-control-engine
       - management-ownership
+      - template-customization-workflow
     paths:
       - "src/**"
       - "tests/**"
