@@ -4139,13 +4139,41 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private JSONObject migrateLegacyCustomization(GraphDocument.Node container) throws Exception {
+        JSONObject legacy = container.config.optJSONObject("schema");
+        GraphDocument nested = new GraphDocument();
+        if (legacy != null) {
+            org.json.JSONArray fields = legacy.optJSONArray("fields");
+            if (fields != null) {
+                for (int i = 0; i < fields.length(); i++) {
+                    JSONObject field = fields.optJSONObject(i);
+                    if (field == null) continue;
+                    nested.addAction("template.form_field", new JSONObject(field.toString()));
+
+                    String key = field.optString("key", "").trim();
+                    if (!key.matches("[a-z][a-z0-9_]{0,47}")) continue;
+                    JSONObject output = new JSONObject();
+                    output.put("key", key);
+                    output.put("value", "{{form." + key + "}}");
+                    nested.addAction("template.output", output);
+                }
+            }
+        }
+        JSONObject document = nested.toProjectJson();
+        document.put("customizationTitle",
+                legacy == null ? "تنظیمات ربات" : legacy.optString("title", "تنظیمات ربات"));
+        document.put("customizationDescription",
+                legacy == null ? "" : legacy.optString("description", ""));
+        return document;
+    }
+
     private void openTemplateCustomization(GraphDocument.Node container) {
         if (container == null || !"template.customization".equals(container.kind)) return;
         try {
             JSONObject inner = container.config.optJSONObject("graph");
             if (inner == null) {
-                // Upgrade the original flat manifest into the new independent graph editor.
-                inner = TemplateCustomizationActivity.createDefaultGraphJson();
+                // Upgrade the original flat form manifest without losing existing owner fields.
+                inner = migrateLegacyCustomization(container);
             }
             templateContainerToEdit = container.id;
             Intent intent = new Intent(this, TemplateCustomizationActivity.class);
