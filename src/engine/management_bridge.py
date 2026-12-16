@@ -17,7 +17,7 @@ from urllib.parse import unquote, urlsplit
 
 from src.storage.access_control import AccessControlError, SQLiteAccessControlStore
 from src.storage.capability_store import SQLiteCapabilityStore
-from src.storage.database import initialize_database, managed_connection
+from src.storage.database import initialize_database, managed_connection, transaction
 
 MAX_JSON_BYTES = 16 * 1024
 
@@ -120,7 +120,7 @@ class ManagementBridgeServer:
                 bot_id = unquote(bot_id)
                 with managed_connection(bridge.database_path) as connection:
                     row = connection.execute(
-                        "SELECT bot_id, display_name, platform_bot_id, status, active_version "
+                        "SELECT bot_id, owner_user_id, display_name, platform_bot_id, status, active_version "
                         "FROM bots WHERE bot_id=? AND status!='deleted'", (bot_id,)
                     ).fetchone()
                 if row is None:
@@ -149,7 +149,7 @@ class ManagementBridgeServer:
                     if method == "GET" and path == "/v1/bots":
                         with managed_connection(bridge.database_path) as connection:
                             rows = connection.execute(
-                                "SELECT bot_id, display_name, platform_bot_id, status, active_version "
+                                "SELECT bot_id, owner_user_id, display_name, platform_bot_id, status, active_version "
                                 "FROM bots WHERE status!='deleted' ORDER BY created_at DESC"
                             ).fetchall()
                         self._respond(200, {"bots": [dict(row) for row in rows]})
@@ -161,6 +161,61 @@ class ManagementBridgeServer:
                     self._bot(bot_id)
                     if method == "GET" and len(parts) == 4 and parts[3] == "management":
                         self._respond(200, self._snapshot(bot_id))
+                        return
+                    if method == "POST" and len(parts) == 4 and parts[3] == "ownership":
+                        data = self._json()
+                        required = {"current_owner_user_id", "new_owner_user_id", "confirmation_bot_id"}
+                        if set(data) != required:
+                            raise ManagementBridgeError(
+                                400, "invalid_fields",
+                                "current_owner_user_id, new_owner_user_id and confirmation_bot_id are required."
+                            )
+                        values = (data["current_owner_user_id"], data["new_owner_user_id"],
+                                  data["confirmation_bot_id"])
+                        if any(not isinstance(value, str) or not value.strip() or len(value.strip()) > 128
+                               for value in values):
+                            raise ManagementBridgeError(400, "invalid_fields",
+                                                        "Ownership identifiers must be non-empty text up to 128 characters.")
+                        expected_owner, new_owner, confirmation = (value.strip() for value in values)
+                        if confirmation != bot_id:
+                            raise ManagementBridgeError(400, "confirmation_mismatch",
+                                                        "The bot ID confirmation does not match.")
+                        if expected_owner == new_owner:
+                            raise ManagementBridgeError(400, "same_owner",
+                                                        "The new owner must be different from the current owner.")
+                        with transaction(bridge.database_path) as connection:
+                            current = connection.execute(
+                                "SELECT owner_user_id FROM bots WHERE bot_id=? AND status!='deleted'",
+                                (bot_id,)
+                            ).fetchone()
+                            if current is None:
+                                raise ManagementBridgeError(404, "bot_not_found", "Bot was not found.")
+                            if current["owner_user_id"] != expected_owner:
+                                raise ManagementBridgeError(409, "ownership_changed",
+                                                            "The bot owner changed. Refresh and try again.")
+                            recipient = connection.execute(
+                                "SELECT account_status FROM users WHERE user_id=?", (new_owner,)
+                            ).fetchone()
+                            if recipient is None or recipient["account_status"] != "active":
+                                raise ManagementBridgeError(404, "new_owner_unavailable",
+                                                            "The new owner does not exist or is not active.")
+                            cursor = connection.execute(
+                                "UPDATE bots SET owner_user_id=?, updated_at=CURRENT_TIMESTAMP "
+                                "WHERE bot_id=? AND owner_user_id=? AND status!='deleted'",
+                                (new_owner, bot_id, expected_owner)
+                            )
+                            if cursor.rowcount != 1:
+                                raise ManagementBridgeError(409, "ownership_changed",
+                                                            "The bot owner changed. Refresh and try again.")
+                            connection.execute(
+                                "INSERT INTO bot_ownership_transfers "
+                                "(bot_id, previous_owner_user_id, new_owner_user_id) VALUES (?, ?, ?)",
+                                (bot_id, expected_owner, new_owner)
+                            )
+                        self._respond(200, {
+                            "transferred": True, "bot_id": bot_id,
+                            "previous_owner_user_id": expected_owner, "owner_user_id": new_owner
+                        })
                         return
                     if method == "POST" and len(parts) == 4 and parts[3] == "accounts":
                         data = self._json()
