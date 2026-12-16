@@ -1032,7 +1032,10 @@ public final class GraphDocument {
         Set<String> reachable = reachableNodeIds();
         Set<String> unreachable = new HashSet<>();
         for (Node node : nodes) {
-            if (!reachable.contains(node.id)) unreachable.add(node.id);
+            // Developer customization containers are declarations stored in NXB,
+            // not executable nodes in the main message flow.
+            if (!reachable.contains(node.id) && !"template.customization".equals(node.kind))
+                unreachable.add(node.id);
         }
         return unreachable;
     }
