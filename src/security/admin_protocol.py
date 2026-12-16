@@ -63,6 +63,12 @@ class AdminCommandRegistry:
         self._handlers: dict[tuple[int, str, str], Callable] = {}
 
     def register(self, namespace: str, action: str, handler: Callable, *, version: int = CURRENT_VERSION) -> None:
+        if not isinstance(namespace, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", namespace):
+            raise ValueError("Invalid command namespace.")
+        if not isinstance(action, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", action):
+            raise ValueError("Invalid command action.")
+        if type(version) is not int or version < 1:
+            raise ValueError("Invalid command version.")
         key = (version, namespace, action)
         if key in self._handlers:
             raise ValueError(f"Admin command already registered: {key}")
