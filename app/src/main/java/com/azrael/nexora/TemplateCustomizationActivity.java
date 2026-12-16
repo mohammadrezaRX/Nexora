@@ -163,6 +163,7 @@ public final class TemplateCustomizationActivity extends Activity {
         metaParams.topMargin = dp(8);
         root.addView(meta, metaParams);
 
+        status = text("این گراف شروع مستقل دارد. ورودی‌های فرم، شرط‌ها و خروجی‌های نهایی را اینجا بساز.", 11, colorMuted(), false);
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
@@ -201,7 +202,6 @@ public final class TemplateCustomizationActivity extends Activity {
         canvasParams.bottomMargin = dp(8);
         root.addView(canvas, canvasParams);
 
-        status = text("این گراف شروع مستقل دارد. ورودی‌های فرم، شرط‌ها و خروجی‌های نهایی را اینجا بساز.", 11, colorMuted(), false);
         status.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         status.setMaxLines(2);
         status.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -528,7 +528,7 @@ public final class TemplateCustomizationActivity extends Activity {
             } else if ("data.set_variable".equals(node.kind)) {
                 String key = node.config.optString("name");
                 if (!key.isEmpty()) values.put(key, "متغیر محلی: " + key);
-
+            }
         }
         return new String[][] {
                 values.keySet().toArray(new String[0]),
@@ -680,13 +680,8 @@ public final class TemplateCustomizationActivity extends Activity {
         input.setBackground(roundRect(colorButton(), colorBorder(), 10));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(44));
         params.bottomMargin = dp(6);
-        returnFieldAddPlaceholder(input, params);
+        input.setLayoutParams(params);
         return input;
-    }
-
-    private void returnFieldAddPlaceholder(EditText input, LinearLayout.LayoutParams params) {
-        // Kept separate so fields created in dialogs can use the same compact spacing.
-        if (input.getParent() == null) { /* parent is assigned by the caller */ }
     }
 
     private EditText addField(LinearLayout parent, String hint, String value) {
