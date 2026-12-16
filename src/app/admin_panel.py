@@ -5,7 +5,7 @@ import asyncio
 import secrets
 from typing import Any
 
-from src.security.admin_protocol import AdminCommand, format_admin_command
+from src.security.admin_protocol import AdminCommand, AdminCommandRegistry, format_admin_command
 from src.storage.access_control import AccessControlError, SQLiteAccessControlStore
 from src.storage.admin_credentials import SQLiteAdminCredentialStore
 from src.storage.admin_panel import AdminPanelStore
@@ -32,6 +32,13 @@ class AdminPanelController:
         self.access = access_store
         self.sessions = panel_store
         self.credentials = credential_store
+        self.commands = AdminCommandRegistry()
+        self.commands.register("ADMIN", "OPEN", self._handle_admin_open)
+        self.commands.register("OWNER", "ACCEPT", self._handle_owner_accept)
+
+    def register_command(self, namespace: str, action: str, handler, *, version: int = 1) -> None:
+        """Register a future versioned text command without changing the parser."""
+        self.commands.register(namespace, action, handler, version=version)
 
     def current_owner(self, bot_id: str) -> str | None:
         with managed_connection(self.database_path) as connection:
@@ -98,34 +105,50 @@ class AdminPanelController:
 
     async def handle_command(self, bot_id: str, chat_id: str, sender_id: str,
                              command: AdminCommand, definition, client, engine) -> bool:
-        """Handle ADMIN OPEN and OWNER ACCEPT envelopes; return whether consumed."""
-        if (command.namespace, command.action) not in {("ADMIN", "OPEN"), ("OWNER", "ACCEPT")}:
+        """Dispatch a parsed, versioned command to its registered feature module."""
+        handler = self.commands.resolve(command)
+        if handler is None:
             return False
+        return bool(await handler(
+            bot_id, chat_id, sender_id, command, definition, client, engine,
+        ))
+
+    async def _handle_admin_open(self, bot_id: str, chat_id: str, sender_id: str,
+                                 command: AdminCommand, definition, client, engine) -> bool:
         if not self._private_chat(chat_id, sender_id):
             return True
         owner_id = self.current_owner(bot_id)
         if owner_id is None:
             return True
         features = _admin_features(definition)
-        if command.namespace == "ADMIN":
-            if "admin_panel" not in self._enabled_capabilities(definition):
-                if sender_id == owner_id:
-                    await self._send(client, chat_id, "پنل مدیریت مخفی برای این ربات فعال نیست.")
-                return True
-            if sender_id != owner_id:
-                return True
-            valid = await asyncio.to_thread(self.credentials.verify_code, bot_id, command.payload)
-            if not valid:
-                await self._send(client, chat_id, "کد مدیریت معتبر نیست یا ورود موقتاً قفل شده است.")
-                return True
-            engine.owner_user_id = owner_id
-            await self._main_menu(client, bot_id, chat_id, owner_id, features,
-                                  "احراز هویت مالک موفق بود. بخش موردنظر را انتخاب کن.")
+        if "admin_panel" not in self._enabled_capabilities(definition):
+            if sender_id == owner_id:
+                await self._send(client, chat_id, "پنل مدیریت مخفی برای این ربات فعال نیست.")
             return True
+        if sender_id != owner_id:
+            return True
+        valid = await asyncio.to_thread(self.credentials.verify_code, bot_id, command.payload)
+        if not valid:
+            await self._send(client, chat_id, "کد مدیریت معتبر نیست یا ورود موقتاً قفل شده است.")
+            return True
+        engine.owner_user_id = owner_id
+        await self._main_menu(
+            client, bot_id, chat_id, owner_id, features,
+            "احراز هویت مالک موفق بود. بخش موردنظر را انتخاب کن.",
+        )
+        return True
 
-        # Transfer acceptance requires a separately pending request addressed to this sender.
+    async def _handle_owner_accept(self, bot_id: str, chat_id: str, sender_id: str,
+                                   command: AdminCommand, definition, client, engine) -> bool:
+        if not self._private_chat(chat_id, sender_id):
+            return True
+        owner_id = self.current_owner(bot_id)
+        if owner_id is None:
+            return True
+        features = _admin_features(definition)
         if "owner_transfer" not in features or sender_id == owner_id:
             return True
+
         new_code = secrets.token_urlsafe(32)
         previous_owner = await asyncio.to_thread(
             self.credentials.accept_owner_transfer,
