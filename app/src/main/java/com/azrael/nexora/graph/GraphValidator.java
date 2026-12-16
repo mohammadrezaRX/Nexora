@@ -343,7 +343,7 @@ public final class GraphValidator {
                 String type = node.config.optString("type", "");
                 Object required = node.config.opt("required");
                 if (!key.matches("[a-z][a-z0-9_]{0,47}") || key.length() > 48
-                        || !identifier(label) && label.trim().isEmpty()
+                        || label.trim().isEmpty()
                         || label.length() > 80
                         || !values("text", "textarea", "number", "boolean", "select", "multiselect").contains(type)
                         || (required != null && !(required instanceof Boolean)))
@@ -370,7 +370,9 @@ public final class GraphValidator {
                     String op = node.config.optString("operator");
                     boolean validVariable = identifier(variable)
                             || (variable.startsWith("user.") && identifier(variable.substring(5)))
-                            || (variable.startsWith("bot.") && identifier(variable.substring(4)));
+                            || (variable.startsWith("bot.") && identifier(variable.substring(4)))
+                            || (variable.startsWith("template.") && identifier(variable.substring(9)))
+                            || (variable.startsWith("form.") && identifier(variable.substring(5)));
                     if (!validVariable || !OPERATORS.contains(op)
                             || (!values("exists", "not_exists", "is_true", "is_false",
                             "is_empty", "not_empty").contains(op)
@@ -557,8 +559,16 @@ public final class GraphValidator {
         }
         // Form.* references belong to the isolated nested workflow namespace.
         // Its complete symbol validation is performed by BotEngine when packaging.
-        if (validateVariables && !customizationWorkflow)
-            VariableRegistry.validate(new ArrayList<>(nodes.values()));
+        if (validateVariables && !customizationWorkflow) {
+            List<GraphDocument.Node> symbolNodes = new ArrayList<>(nodes.values());
+            // The customization container is intentionally disconnected from the
+            // executable graph, but its declared outputs are visible to main-flow text.
+            for (GraphDocument.Node candidate : graph.nodes) {
+                if ("template.customization".equals(candidate.kind))
+                    symbolNodes.add(candidate);
+            }
+            VariableRegistry.validate(symbolNodes);
+        }
 
         if (triggers != 1 || !nodes.containsKey(graph.entryNodeId)
                 || !"trigger.message".equals(nodes.get(graph.entryNodeId).kind))
