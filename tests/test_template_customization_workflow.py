@@ -27,7 +27,7 @@ def customization_graph():
             {"id": "name", "kind": "template.form_field", "config": {
                 "key": "name", "label": "نام مخاطب", "type": "text",
                 "required": True, "description": "", "placeholder": "نام را بنویس",
-                "default": "", "min_length": 1, "max_length": 80,
+                "default": "", "min_length": 0, "max_length": 80,
             }},
             {"id": "tone", "kind": "template.form_field", "config": {
                 "key": "tone", "label": "لحن پیام", "type": "select",
