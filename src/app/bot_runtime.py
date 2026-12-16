@@ -229,6 +229,15 @@ class ActiveBotRuntime:
             definition = next(item[4] for item in definitions if item[0] == bot_id)
             owner_user_id = next(item[3] for item in definitions if item[0] == bot_id)
             self.capability_store.sync(bot_id, detect_capabilities(definition))
+            start_node = next(
+                (node for node in definition.nodes if node.node_id == definition.entry_node_id),
+                None,
+            )
+            admin_config = start_node.config.get("admin", {}) if start_node is not None else {}
+            if not isinstance(admin_config, dict) or admin_config.get("enabled") is not True:
+                # A published graph with the hidden panel disabled cannot keep an
+                # old owner trigger credential usable.
+                self.admin_credential_store.set_active(bot_id, False)
             # Every permission condition in the published graph declares a permission
             # that owners can grant from the in-chat management panel. Existing records
             # are retained when a condition is later removed from the graph.
