@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -128,6 +129,8 @@ def management_input_keypad() -> dict:
 
 
 class CentralBotController:
+    ADMIN_CODE_SETUP_TTL_SECONDS = 10 * 60
+
     def __init__(self, client: RubikaClient, database_path: Path) -> None:
         self.client = client
         self.database_path = database_path
@@ -144,6 +147,11 @@ class CentralBotController:
             return
 
         message = update.new_message
+        now = time.monotonic()
+        for pending_chat, pending in list(self._pending_nxb_uploads.items()):
+            created_at = pending.get("created_at")
+            if not isinstance(created_at, (int, float)) or now - created_at > self.ADMIN_CODE_SETUP_TTL_SECONDS:
+                self._pending_nxb_uploads.pop(pending_chat, None)
         text = str(message.get("text") or "").strip()
         aux_data = message.get("aux_data") or {}
         button_id = aux_data.get("button_id") if isinstance(aux_data, dict) else None
@@ -239,7 +247,7 @@ class CentralBotController:
                 self._set_management_step(update.chat_id, owner_id, "awaiting_nxb")
                 await self._send(
                     update.chat_id,
-                    "فایل موقت واردسازی در دسترس نیست؛ دوباره فایل NXB را ارسال کن.",
+                    "مهلت واردکردن کد مالک تمام شده است؛ فایل NXB را دوباره ارسال کن.",
                     keypad=management_input_keypad(),
                 )
                 return
@@ -315,6 +323,7 @@ class CentralBotController:
                         "file_name": file_name,
                         "bot_id": management["bot_id"],
                         "owner_id": owner_id,
+                        "created_at": time.monotonic(),
                     }
                     self._set_management_step(update.chat_id, owner_id, "awaiting_admin_code")
                     await self._send(
