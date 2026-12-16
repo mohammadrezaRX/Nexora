@@ -176,7 +176,7 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         ))
         self.assertEqual(
             self.runtime.admin_panel_store.get_session("bot-a", "owner-a", "owner-a")["step"],
-            "permissions",
+            "roles",
         )
         await self.send("staff-1", text="hello")
         self.assertEqual(self.client.sent[-1][1], "allowed")
