@@ -229,6 +229,20 @@ class ActiveBotRuntime:
             definition = next(item[4] for item in definitions if item[0] == bot_id)
             owner_user_id = next(item[3] for item in definitions if item[0] == bot_id)
             self.capability_store.sync(bot_id, detect_capabilities(definition))
+            # Every permission condition in the published graph declares a permission
+            # that owners can grant from the in-chat management panel. Existing records
+            # are retained when a condition is later removed from the graph.
+            for node in definition.nodes:
+                if node.kind != "logic.condition":
+                    continue
+                if node.config.get("condition_type", "variable") != "permission":
+                    continue
+                permission_key = node.config.get("permission")
+                if isinstance(permission_key, str) and permission_key:
+                    self.access_control_store.define_permission(
+                        bot_id, permission_key, title=permission_key,
+                        description="دسترسی استفاده‌شده در شرط‌های گراف ربات.",
+                    )
             self.engines[bot_id] = self.engine_factory(
                 sender,
                 recorder=self.execution_recorder,
