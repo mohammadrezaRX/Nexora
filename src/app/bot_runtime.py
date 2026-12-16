@@ -25,6 +25,7 @@ from src.storage.file_store import SQLiteFileStore
 from src.storage.data_store import SQLiteDataStore
 from src.storage.access_control import SQLiteAccessControlStore
 from src.storage.capability_store import SQLiteCapabilityStore
+from src.storage.template_settings import SQLiteTemplateSettingsStore
 from src.engine.capabilities import detect_capabilities
 
 
@@ -96,6 +97,7 @@ class ActiveBotRuntime:
         self.file_store = SQLiteFileStore(database_path)
         self.data_store = SQLiteDataStore(database_path)
         self.access_control_store = SQLiteAccessControlStore(database_path)
+        self.template_settings_store = SQLiteTemplateSettingsStore(database_path)
         self.capability_store = SQLiteCapabilityStore(database_path)
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
@@ -211,6 +213,7 @@ class ActiveBotRuntime:
                 generic_record_store=self.generic_record_store,
                 data_store=self.data_store,
                 access_control_store=self.access_control_store,
+                template_settings_store=self.template_settings_store,
                 file_store=self.file_store,
                 file_downloader=self._download_file,
                 file_sender=self._send_file,
