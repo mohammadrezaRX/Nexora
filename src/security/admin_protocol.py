@@ -61,20 +61,30 @@ class AdminCommandRegistry:
 
     def __init__(self) -> None:
         self._handlers: dict[tuple[int, str, str], Callable] = {}
+        self._authorization: dict[tuple[int, str, str], str] = {}
 
-    def register(self, namespace: str, action: str, handler: Callable, *, version: int = CURRENT_VERSION) -> None:
+    def register(
+        self, namespace: str, action: str, handler: Callable, *,
+        version: int = CURRENT_VERSION, authorization: str = "owner",
+    ) -> None:
         if not isinstance(namespace, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", namespace):
             raise ValueError("Invalid command namespace.")
         if not isinstance(action, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", action):
             raise ValueError("Invalid command action.")
         if type(version) is not int or version < 1:
             raise ValueError("Invalid command version.")
+        if authorization not in {"owner", "target"}:
+            raise ValueError("Invalid command authorization policy.")
         key = (version, namespace, action)
         if key in self._handlers:
             raise ValueError(f"Admin command already registered: {key}")
         if not callable(handler):
             raise TypeError("Admin command handler must be callable.")
         self._handlers[key] = handler
+        self._authorization[key] = authorization
 
     def resolve(self, command: AdminCommand):
         return self._handlers.get((command.version, command.namespace, command.action))
+
+    def authorization_for(self, command: AdminCommand) -> str | None:
+        return self._authorization.get((command.version, command.namespace, command.action))
