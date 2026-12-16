@@ -12,6 +12,16 @@ from src.storage.admin_panel import AdminPanelStore
 from src.storage.database import managed_connection
 
 
+def _graph_permission_keys(definition) -> list[str]:
+    return sorted({
+        str(node.config.get("permission"))
+        for node in definition.nodes
+        if node.kind == "logic.condition"
+        and node.config.get("condition_type", "variable") == "permission"
+        and isinstance(node.config.get("permission"), str)
+    })
+
+
 def _admin_features(definition) -> set[str]:
     node = next((item for item in definition.nodes if item.node_id == definition.entry_node_id), None)
     if node is None:
@@ -344,22 +354,30 @@ class AdminPanelController:
             return await self._apply_assign_role_choice(bot_id, chat_id, owner_id, button_id, payload, action, client)
 
         if text.strip() and step != "menu":
-            return await self._handle_text_step(bot_id, chat_id, owner_id, text.strip(), step, payload, features, client)
+            return await self._handle_text_step(bot_id, chat_id, owner_id, text.strip(), step, payload, features, definition, client)
         return is_panel_button
 
     async def _show_permissions_picker(self, client, bot_id: str, chat_id: str,
                                        owner_id: str, action: str, user_id: str,
-                                       features: set[str]) -> None:
-        permissions = await asyncio.to_thread(self.access.list_permissions, bot_id)
-        keys = [item["permission_key"] for item in permissions]
+                                       definition) -> None:
+        if action == "grant":
+            keys = _graph_permission_keys(definition)
+        else:
+            keys = await asyncio.to_thread(
+                self.access.list_direct_permissions, bot_id, user_id,
+            )
         if not keys:
             self.sessions.set_session(
                 bot_id, chat_id, owner_id, step="permissions",
-                payload={"features": sorted(features)},
+                payload={"features": sorted(_admin_features(definition))},
+            )
+            message = (
+                "هیچ دسترسی فعالی در شرط‌های گراف برای اعطا وجود ندارد."
+                if action == "grant" else
+                "این حساب هیچ دسترسی مستقیمی ندارد. دسترسی‌های ارث‌رسیده از نقش‌ها را از بخش «مدیریت نقش‌ها» لغو کن."
             )
             await self._send(
-                client, chat_id,
-                "هنوز هیچ شرط دسترسی در گراف ربات تعریف نشده است. ابتدا یک شرط از نوع «دسترسی کاربر» به گراف اضافه و ربات را دوباره منتشر کن.",
+                client, chat_id, message,
                 [["↩ بازگشت به دسترسی‌ها"], ["بازگشت به پنل"]],
                 [["nxadmin:permissions"], ["nxadmin:back"]],
             )
@@ -487,7 +505,7 @@ class AdminPanelController:
 
     async def _handle_text_step(self, bot_id: str, chat_id: str, owner_id: str,
                                 value: str, step: str, payload: dict,
-                                features: set[str], client) -> bool:
+                                features: set[str], definition, client) -> bool:
         try:
             if step == "await_account_add":
                 user_id = self._valid_user_id(value)
@@ -524,7 +542,7 @@ class AdminPanelController:
                 await self._show_permissions_picker(
                     client, bot_id, chat_id, owner_id,
                     "grant" if step == "await_grant_account" else "revoke", user_id,
-                    features,
+                    definition,
                 )
             elif step == "await_role_create":
                 key = value.strip()
