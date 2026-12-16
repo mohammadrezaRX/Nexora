@@ -288,9 +288,19 @@ class AdminPanelController:
             return True
         if button_id == "nxadmin:permission:list" and "permissions" in features:
             permissions = await asyncio.to_thread(self.access.list_permissions, bot_id)
-            body = ("دسترسی‌های تعریف‌شده در شرط‌های گراف:\n" +
-                    "\n".join(f"• {item['permission_key']}" for item in permissions[:60])
-                    if permissions else "در گراف فعلی شرط دسترسی تعریف نشده است.")
+            active_keys = set(_graph_permission_keys(definition))
+            active = sorted(item["permission_key"] for item in permissions
+                            if item["permission_key"] in active_keys)
+            historical = sorted(item["permission_key"] for item in permissions
+                                if item["permission_key"] not in active_keys)
+            lines = ["دسترسی‌های فعال در شرط‌های گراف:"]
+            lines.extend(f"• {key}" for key in active[:60])
+            if not active:
+                lines.append("در گراف منتشرشده شرط دسترسی فعالی وجود ندارد.")
+            if historical:
+                lines.append("\nکلیدهای قدیمی نگهداری‌شده (قابل اعطای مجدد نیستند):")
+                lines.extend(f"• {key}" for key in historical[:30])
+            body = "\n".join(lines)
             await self._send(client, chat_id, body,
                              [["↩ بازگشت به دسترسی‌ها"], ["بازگشت به پنل"]],
                              [["nxadmin:permissions"], ["nxadmin:back"]])
@@ -334,19 +344,19 @@ class AdminPanelController:
             return True
 
         if button_id and button_id.startswith("nxadmin:grantperm:") and step == "await_grant_permission":
-            return await self._apply_permission_choice(bot_id, chat_id, owner_id, button_id, payload, "grant", client)
+            return await self._apply_permission_choice(bot_id, chat_id, owner_id, button_id, payload, "grant", definition, client)
         if button_id and button_id.startswith("nxadmin:revokeperm:") and step == "await_revoke_permission":
-            return await self._apply_permission_choice(bot_id, chat_id, owner_id, button_id, payload, "revoke", client)
+            return await self._apply_permission_choice(bot_id, chat_id, owner_id, button_id, payload, "revoke", definition, client)
         if button_id and button_id.startswith("nxadmin:roleperm:") and step in {
             "await_role_grant_permission", "await_role_revoke_permission"
         }:
             action = "grant" if step == "await_role_grant_permission" else "revoke"
-            return await self._apply_role_permission_choice(bot_id, chat_id, owner_id, button_id, payload, action, client)
+            return await self._apply_role_permission_choice(bot_id, chat_id, owner_id, button_id, payload, action, definition, client)
         if button_id and button_id.startswith("nxadmin:rolepick:") and step in {
             "await_role_grant_select", "await_role_revoke_select"
         }:
             action = "grant" if step == "await_role_grant_select" else "revoke"
-            return await self._apply_role_pick(bot_id, chat_id, owner_id, button_id, payload, action, client)
+            return await self._apply_role_pick(bot_id, chat_id, owner_id, button_id, payload, action, definition, client)
         if button_id and button_id.startswith("nxadmin:assignrole:") and step in {
             "await_role_assign_role", "await_role_unassign_role"
         }:
@@ -418,20 +428,26 @@ class AdminPanelController:
         )
 
     async def _apply_permission_choice(self, bot_id, chat_id, owner_id, button_id,
-                                       payload, action, client) -> bool:
+                                       payload, action, definition, client) -> bool:
         try:
             index = int(button_id.rsplit(":", 1)[1])
             options = payload.get("permission_options", [])
             permission = options[index]
             user_id = payload["user_id"]
-            if permission not in {item["permission_key"] for item in self.access.list_permissions(bot_id)}:
-                raise ValueError("این دسترسی دیگر در گراف فعال نیست.")
             if action == "grant":
-                self.access.grant_permission(bot_id, user_id, permission)
+                if permission not in set(_graph_permission_keys(definition)):
+                    raise ValueError("این دسترسی دیگر در شرط‌های گراف فعال نیست.")
+                changed = self.access.grant_permission(bot_id, user_id, permission)
+                result = "اعطا شد." if changed else "این دسترسی از قبل به‌صورت مستقیم ثبت شده بود."
             else:
-                self.access.revoke_permission(bot_id, user_id, permission)
+                changed = self.access.revoke_permission(bot_id, user_id, permission)
+                result = (
+                    "دسترسی مستقیم لغو شد."
+                    if changed else
+                    "برای این حساب اعطای مستقیم وجود نداشت؛ دسترسی ارث‌رسیده از نقش را از بخش نقش‌ها لغو کن."
+                )
             await self._send(client, chat_id,
-                             f"دسترسی {permission} برای شناسهٔ {user_id} به‌روزرسانی شد.",
+                             f"{permission} برای شناسهٔ {user_id}: {result}",
                              [["↩ بازگشت به دسترسی‌ها"]], [["nxadmin:permissions"]])
         except (ValueError, KeyError, IndexError, AccessControlError) as exc:
             await self._send(client, chat_id, f"عملیات انجام نشد: {exc}",
@@ -439,7 +455,7 @@ class AdminPanelController:
         return True
 
     async def _apply_role_pick(self, bot_id, chat_id, owner_id, button_id,
-                               payload, action, client) -> bool:
+                               payload, action, definition, client) -> bool:
         try:
             index = int(button_id.rsplit(":", 1)[1])
             role_key = payload.get("role_options", [])[index]
@@ -447,38 +463,51 @@ class AdminPanelController:
             if role is None:
                 raise ValueError("نقش دیگر وجود ندارد.")
             if action == "grant":
-                self.sessions.set_session(bot_id, chat_id, owner_id, step="await_role_grant_permission",
-                                          payload={"role_key": role_key,
-                                                   "permission_options": [p["permission_key"] for p in self.access.list_permissions(bot_id)[:18]]})
-                await self._send(client, chat_id, f"دسترسی موردنظر برای نقش {role_key} را انتخاب کن.",
-                                 [[p] for p in [x["permission_key"] for x in self.access.list_permissions(bot_id)[:18]]],
-                                 [[f"nxadmin:roleperm:{i}"] for i, _ in enumerate(self.access.list_permissions(bot_id)[:18])])
+                perms = _graph_permission_keys(definition)[:18]
+                step = "await_role_grant_permission"
+                if not perms:
+                    raise ValueError("در گراف منتشرشده هیچ شرط دسترسی فعالی برای اعطا وجود ندارد.")
             else:
-                self.sessions.set_session(bot_id, chat_id, owner_id, step="await_role_revoke_permission",
-                                          payload={"role_key": role_key,
-                                                   "permission_options": [p["permission_key"] for p in self.access.list_permissions(bot_id)[:18]]})
-                perms = [p["permission_key"] for p in self.access.list_permissions(bot_id)[:18]]
-                await self._send(client, chat_id, f"دسترسی‌ای را که می‌خواهی از نقش {role_key} گرفته شود انتخاب کن.",
-                                 [[p] for p in perms], [[f"nxadmin:roleperm:{i}"] for i in range(len(perms))])
+                perms = list(role.get("permissions", []))[:18]
+                step = "await_role_revoke_permission"
+                if not perms:
+                    raise ValueError("این نقش دسترسی‌ای ندارد که لغو شود.")
+            self.sessions.set_session(
+                bot_id, chat_id, owner_id, step=step,
+                payload={"role_key": role_key, "permission_options": perms},
+            )
+            verb = "برای نقش" if action == "grant" else "از نقش"
+            await self._send(
+                client, chat_id, f"دسترسی موردنظر را {verb} {role_key} انتخاب کن.",
+                [[permission] for permission in perms],
+                [[f"nxadmin:roleperm:{i}"] for i in range(len(perms))],
+            )
         except (ValueError, IndexError, KeyError) as exc:
             await self._send(client, chat_id, f"عملیات انجام نشد: {exc}",
                              [["↩ بازگشت"]], [["nxadmin:roles"]])
         return True
 
     async def _apply_role_permission_choice(self, bot_id, chat_id, owner_id,
-                                             button_id, payload, action, client) -> bool:
+                                             button_id, payload, action, definition, client) -> bool:
         try:
             index = int(button_id.rsplit(":", 1)[1])
             permission = payload.get("permission_options", [])[index]
             role_key = payload["role_key"]
-            if permission not in {item["permission_key"] for item in self.access.list_permissions(bot_id)}:
-                raise ValueError("این دسترسی دیگر تعریف نشده است.")
+            role = self.access.get_role(bot_id, role_key)
+            if role is None:
+                raise ValueError("این نقش دیگر وجود ندارد.")
             if action == "grant":
-                self.access.grant_permission_to_role(bot_id, role_key, permission)
+                if permission not in set(_graph_permission_keys(definition)):
+                    raise ValueError("این دسترسی دیگر در شرط‌های گراف فعال نیست.")
+                changed = self.access.grant_permission_to_role(bot_id, role_key, permission)
+                result = "اعطا شد." if changed else "این دسترسی از قبل به نقش اختصاص یافته بود."
             else:
-                self.access.revoke_permission_from_role(bot_id, role_key, permission)
+                if permission not in set(role.get("permissions", [])):
+                    raise ValueError("این دسترسی دیگر به این نقش اختصاص ندارد.")
+                changed = self.access.revoke_permission_from_role(bot_id, role_key, permission)
+                result = "لغو شد." if changed else "تغییری انجام نشد."
             await self._send(client, chat_id,
-                             f"دسترسی {permission} برای نقش {role_key} به‌روزرسانی شد.",
+                             f"{permission} برای نقش {role_key}: {result}",
                              [["↩ بازگشت به نقش‌ها"]], [["nxadmin:roles"]])
         except (ValueError, IndexError, KeyError, AccessControlError) as exc:
             await self._send(client, chat_id, f"عملیات انجام نشد: {exc}",
