@@ -236,6 +236,17 @@ class AdminPanelController:
                 "قابلیت‌های پنل تغییر کرده‌اند؛ منو به‌روزرسانی شد.",
             )
             return True
+        if button_id == "nxadmin:transfer:cancel" and "owner_transfer" in features:
+            cancelled = await asyncio.to_thread(
+                self.sessions.cancel_transfer_request, bot_id, owner_id,
+            )
+            message = (
+                "درخواست انتقال مالکیت لغو شد؛ فرمان قبلی دیگر قابل استفاده نیست."
+                if cancelled else
+                "درخواست انتقال فعالی برای لغو وجود ندارد."
+            )
+            await self._main_menu(client, bot_id, chat_id, owner_id, features, message)
+            return True
         if button_id == "nxadmin:close":
             self.sessions.clear_session(bot_id, chat_id)
             await self._send(client, chat_id, "پنل مدیریت بسته شد.")
@@ -646,7 +657,8 @@ class AdminPanelController:
                     "این فرمان را فقط به همان شخص بده تا در گفت‌وگوی خصوصی با ربات ارسال کند:\n"
                     + command
                     + "\nتا تأیید حساب مقصد انجام نشود، مالکیت تغییر نمی‌کند.",
-                    [["↩ بازگشت به پنل"]], [["nxadmin:back"]],
+                    [["لغو درخواست انتقال"], ["↩ بازگشت به پنل"]],
+                    [["nxadmin:transfer:cancel"], ["nxadmin:back"]],
                 )
             else:
                 return False
