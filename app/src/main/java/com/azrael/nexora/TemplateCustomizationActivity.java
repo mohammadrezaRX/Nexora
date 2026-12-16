@@ -49,6 +49,8 @@ public final class TemplateCustomizationActivity extends Activity {
     private EditText descriptionField;
     private boolean darkMode = true;
 
+    private interface ConfigSaver { void save() throws Exception; }
+
     private static final String[] FIELD_TYPE_LABELS = {
             "متن کوتاه", "متن چندخطی", "عدد", "بله / خیر", "انتخاب یک گزینه", "انتخاب چند گزینه"
     };
@@ -410,8 +412,10 @@ public final class TemplateCustomizationActivity extends Activity {
     private void showConditionForm(GraphDocument.Node existing) {
         LinearLayout fields = formContainer();
         String[][] variables = variableChoices();
-        if (variables[0].length == 0)
-            throwToast("ابتدا یک فیلد فرم یا متغیر محلی اضافه کن.");
+        if (variables[0].length == 0) {
+            toast("ابتدا یک فیلد فرم یا متغیر محلی اضافه کن.");
+            return;
+        }
         Spinner variable = spinner(variables[1]);
         String currentVariable = existing == null ? variables[0][0]
                 : existing.config.optString("variable", variables[0][0]);
@@ -524,10 +528,7 @@ public final class TemplateCustomizationActivity extends Activity {
             } else if ("data.set_variable".equals(node.kind)) {
                 String key = node.config.optString("name");
                 if (!key.isEmpty()) values.put(key, "متغیر محلی: " + key);
-            } else if ("template.output".equals(node.kind)) {
-                String key = node.config.optString("key");
-                if (!key.isEmpty()) values.put("template." + key, "خروجی محاسبه‌شده: " + key);
-            }
+
         }
         return new String[][] {
                 values.keySet().toArray(new String[0]),
@@ -629,7 +630,7 @@ public final class TemplateCustomizationActivity extends Activity {
         }
     }
 
-    private void showDialog(String title, View body, Runnable saver) {
+    private void showDialog(String title, View body, ConfigSaver saver) {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(body)
@@ -639,7 +640,7 @@ public final class TemplateCustomizationActivity extends Activity {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     try {
-                        saver.run();
+                        saver.save();
                         dialog.dismiss();
                     } catch (Exception error) {
                         toast(error.getMessage());
