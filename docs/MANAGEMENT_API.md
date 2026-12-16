@@ -34,7 +34,8 @@ Every request requires `Authorization: Bearer <token>`.
 |---|---|---|
 | GET | `/v1/health` | Service health |
 | GET | `/v1/bots` | List non-deleted bots |
-| GET | `/v1/bots/{bot_id}/management` | Bot, capability, account, permission and role snapshot |
+| GET | `/v1/bots/{bot_id}/management` | Bot (including current owner ID), capability, account, permission and role snapshot |
+| POST | `/v1/bots/{bot_id}/ownership` | Transfer bot ownership to another active Nexora user |
 | POST | `/v1/bots/{bot_id}/accounts` | Add/reactivate a Rubika sender ID |
 | PATCH | `/v1/bots/{bot_id}/accounts/{user_id}` | Activate/deactivate an account |
 | DELETE | `/v1/bots/{bot_id}/accounts/{user_id}` | Remove an account |
@@ -46,8 +47,22 @@ Every request requires `Authorization: Bearer <token>`.
 | DELETE | `/v1/bots/{bot_id}/roles/{role_key}` | Delete a role |
 | POST | `/v1/bots/{bot_id}/roles/{role_key}/permissions` | Grant/revoke a role permission using `enabled` |
 
+### Ownership transfer
+
+Send exactly this JSON body to `POST /v1/bots/{bot_id}/ownership`:
+
+```json
+{
+  "current_owner_user_id": "current-user-id",
+  "new_owner_user_id": "new-user-id",
+  "confirmation_bot_id": "the-exact-bot-id"
+}
+```
+
+The current owner value is checked against the database inside the same transaction as the update (optimistic concurrency protection). The confirmation ID must exactly match the URL bot ID. The recipient must be an existing active user and must have fewer than 10 non-deleted bots. A successful transfer updates `bots.owner_user_id` atomically and records the previous/new owner IDs and timestamp in `bot_ownership_transfers`. The old owner immediately loses the bot from their owner-scoped bot list; the new owner sees it in theirs. Existing bot graph, credentials, runtime status, and per-bot account/role/permission configuration are preserved.
+
 All database operations are scoped by the requested bot ID. Unknown or deleted bots are rejected. Permission enforcement still happens in BotEngine; the management API only configures the persistent records.
 
 ## Android app
 
-Open Settings → Bot Management, enter the service URL and administrator token, then select a bot. The app can add/remove/disable accounts, define permissions, create roles, assign roles to accounts, and add permissions to roles. The app stores the connection settings in its private preferences; Android backup is disabled for this app.
+Open Settings → Bot Management, enter the service URL and administrator token, then select a bot. The app can add/remove/disable accounts, grant/revoke direct permissions, assign/unassign roles, grant/revoke role permissions, define permissions, and create/delete roles. Ownership transfer requires entering the recipient's user ID, typing the exact bot ID as confirmation, and accepting a final confirmation dialog. The app stores the connection settings in its private preferences; Android backup is disabled for this app.
