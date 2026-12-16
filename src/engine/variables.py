@@ -160,7 +160,7 @@ class VariableRegistry:
                         if item["kind"] == "template.output":
                             registry.add(
                                 item["config"]["key"], "text", "template", node_id,
-                                declaration=True,
+                                declaration=False,
                             )
                 else:
                     # Compatibility for schema-only NXB v8 packages.
