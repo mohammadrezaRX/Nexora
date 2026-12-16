@@ -314,6 +314,56 @@ class CentralControllerTests(unittest.IsolatedAsyncioTestCase):
             ).fetchone()
         self.assertNotEqual(bytes(stored["code_hash"]), code.encode("ascii"))
 
+    async def test_nxb_admin_code_setup_expires_and_requires_reupload(self):
+        import hashlib, json, time
+        from src.engine.nxb_package import HEADER
+        await self._insert_bot()
+        document = {
+            "format": "NEXORA", "schemaVersion": 1, "engineContractVersion": 2,
+            "entryNodeId": "start",
+            "nodes": [
+                {"id": "start", "kind": "trigger.message", "config": {
+                    "admin": {"enabled": True, "features": ["accounts"]}
+                }},
+                {"id": "end", "kind": "flow.end", "config": {}},
+            ],
+            "edges": [{"from": "start", "output": "next", "to": "end"}],
+        }
+        payload = json.dumps(document, separators=(",", ":")).encode()
+        self.client.downloaded_file = (
+            HEADER.pack(b"NXB1", 1, len(payload), hashlib.sha256(payload).digest()) + payload
+        )
+        await self.send("ربات آزمایشی", button_id="manage_bot:bot-a")
+        await self.send("دریافت فایل نکسورا", button_id="import_nxb")
+        update = RubikaUpdate.from_api({
+            "type": "NewMessage", "chat_id": "chat-1",
+            "new_message": {
+                "message_id": "admin-file-expired", "sender_id": "user-1",
+                "file": {
+                    "file_id": "f-admin-expired", "file_name": "expired.nxb",
+                    "size": str(len(self.client.downloaded_file)),
+                },
+            },
+        })
+        await self.controller("central-bot", update)
+        self.controller._pending_nxb_uploads["chat-1"]["created_at"] = (
+            time.monotonic() - self.controller.ADMIN_CODE_SETUP_TTL_SECONDS - 1
+        )
+        await self.send("A9bC_0123456789-abcdefghijkLMNOPQ")
+        self.assertIn("مهلت واردکردن کد مالک تمام شده است", self.client.sent[-1]["text"])
+        self.assertNotIn("bot-a", [
+            row["bot_id"] for row in self.controller.admin_credentials.list_active_bots()
+        ] if hasattr(self.controller.admin_credentials, "list_active_bots") else [])
+        with managed_connection(self.db) as con:
+            row = con.execute(
+                "SELECT 1 FROM bot_admin_credentials WHERE bot_id='bot-a'"
+            ).fetchone()
+            session = con.execute(
+                "SELECT step FROM bot_management_sessions WHERE chat_id='chat-1'"
+            ).fetchone()
+        self.assertIsNone(row)
+        self.assertEqual(session["step"], "awaiting_nxb")
+
     async def test_legacy_draft_is_not_mistaken_for_an_nxb_import(self):
         await self._insert_bot()
         with transaction(self.db) as con:
