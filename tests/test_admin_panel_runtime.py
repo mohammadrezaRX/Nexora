@@ -181,6 +181,47 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.send("staff-1", text="hello")
         self.assertEqual(self.client.sent[-1][1], "allowed")
 
+        # Role unassignment removes inherited permission; reassignment restores it.
+        await self.send("owner-a", button_id="nxadmin:role:unassign")
+        await self.send("owner-a", text="staff-1")
+        await self.send("owner-a", button_id="nxadmin:assignrole:0")
+        self.assertFalse(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+        await self.send("owner-a", button_id="nxadmin:role:assign")
+        await self.send("owner-a", text="staff-1")
+        await self.send("owner-a", button_id="nxadmin:assignrole:0")
+        self.assertTrue(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+
+        # Revoking a permission from the role removes it for every assigned account.
+        await self.send("owner-a", button_id="nxadmin:role:revoke")
+        await self.send("owner-a", button_id="nxadmin:rolepick:0")
+        await self.send("owner-a", button_id="nxadmin:roleperm:0")
+        self.assertFalse(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+        await self.send("owner-a", button_id="nxadmin:role:grant")
+        await self.send("owner-a", button_id="nxadmin:rolepick:0")
+        await self.send("owner-a", button_id="nxadmin:roleperm:0")
+        self.assertTrue(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+
+        # Account deactivation blocks both direct and inherited permission checks.
+        await self.send("owner-a", button_id="nxadmin:accounts")
+        await self.send("owner-a", button_id="nxadmin:account:toggle")
+        await self.send("owner-a", text="staff-1")
+        self.assertFalse(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+        await self.send("owner-a", button_id="nxadmin:account:toggle")
+        await self.send("owner-a", text="staff-1")
+        self.assertTrue(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+
         # Removing the account revokes direct and inherited access through cascades.
         await self.send("owner-a", button_id="nxadmin:accounts")
         await self.send("owner-a", button_id="nxadmin:account:remove")
