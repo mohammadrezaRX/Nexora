@@ -126,16 +126,15 @@ class AdminPanelController:
         # Transfer acceptance requires a separately pending request addressed to this sender.
         if "owner_transfer" not in features or sender_id == owner_id:
             return True
+        new_code = secrets.token_urlsafe(32)
         previous_owner = await asyncio.to_thread(
-            self.sessions.accept_transfer, bot_id, sender_id, command.payload
+            self.credentials.accept_owner_transfer,
+            bot_id, sender_id, command.payload, new_code,
         )
         if previous_owner is None:
             await self._send(client, chat_id, "درخواست انتقال معتبر، فعال یا متعلق به این شناسه نیست.")
             return True
 
-        new_code = secrets.token_urlsafe(32)
-        await asyncio.to_thread(self.credentials.set_code, bot_id, new_code)
-        self.sessions.clear_bot_sessions(bot_id)
         engine.owner_user_id = sender_id
         await self._main_menu(
             client, bot_id, chat_id, sender_id, features,
