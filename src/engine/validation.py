@@ -7,6 +7,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from src.engine.models import BotDefinition
+from src.engine.template_customization import TemplateCustomizationError, validate_schema
 from src.engine.variables import VariableRegistry, VariableSchemaError
 from src.engine.registry import (
     BlockRegistry,
@@ -27,7 +28,13 @@ MAX_GRAPH_NODES = 500
 def _validate_node_config(node) -> None:
     config = node.config
 
-    if node.kind == "message.send_keypad":
+    if node.kind == "template.customization":
+        try:
+            validate_schema(config.get("schema"))
+        except TemplateCustomizationError as exc:
+            raise GraphValidationError(str(exc)) from None
+
+    elif node.kind == "message.send_keypad":
         text = config.get("text")
         rows = config.get("rows")
         button_ids = config.get("button_ids")
@@ -628,6 +635,9 @@ def validate_definition(
             raise GraphValidationError(f"Edge target does not exist: {edge.target_node_id}")
 
         source = nodes[edge.source_node_id]
+        target = nodes[edge.target_node_id]
+        if source.kind == "template.customization" or target.kind == "template.customization":
+            raise GraphValidationError("Customization declaration blocks cannot be connected to the runtime graph.")
         spec = registry.get(source.kind)
         if edge.output_key not in spec.outputs:
             raise GraphValidationError(
@@ -654,7 +664,10 @@ def validate_definition(
             reachable.add(current)
             pending.extend(adjacency[current])
 
-        unreachable = set(nodes).difference(reachable)
+        unreachable = {
+            node_id for node_id in set(nodes).difference(reachable)
+            if nodes[node_id].kind != "template.customization"
+        }
         if unreachable:
             names = ", ".join(sorted(unreachable))
             raise GraphValidationError(f"Unreachable nodes: {names}")
