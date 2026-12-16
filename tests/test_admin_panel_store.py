@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from src.storage.admin_panel import AdminPanelStore
+from src.storage.admin_credentials import SQLiteAdminCredentialStore
 from src.storage.database import initialize_database, managed_connection, transaction
 
 
@@ -18,6 +19,7 @@ class AdminPanelStoreTests(unittest.TestCase):
                 "VALUES ('bot-a', 'owner-a', 'Bot A', 'platform-a', 'active')"
             )
         self.store = AdminPanelStore(self.database)
+        self.credentials = SQLiteAdminCredentialStore(self.database)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -40,28 +42,48 @@ class AdminPanelStoreTests(unittest.TestCase):
             count = connection.execute("SELECT COUNT(*) FROM bot_admin_sessions").fetchone()[0]
         self.assertEqual(count, 0)
 
-    def test_owner_transfer_requires_target_identity_and_one_time_token(self):
+    def test_owner_transfer_requires_target_identity_and_rotates_code(self):
+        old_code = "A9bC_0123456789-abcdefghijkLMNOPQ"
+        new_code = "N3wC0de_0123456789-abcdefghijkLMNOPQR"
+        self.credentials.set_code("bot-a", old_code)
         token = self.store.create_transfer_request("bot-a", "owner-a", "owner-b")
-        self.assertIsNone(self.store.accept_transfer("bot-a", "wrong-user", token))
+
+        self.assertIsNone(self.credentials.accept_owner_transfer(
+            "bot-a", "wrong-user", token, new_code
+        ))
         with managed_connection(self.database) as connection:
             current = connection.execute(
                 "SELECT owner_user_id FROM bots WHERE bot_id='bot-a'"
             ).fetchone()["owner_user_id"]
         self.assertEqual(current, "owner-a")
+        self.assertTrue(self.credentials.verify_code("bot-a", old_code))
 
-        self.assertEqual(self.store.accept_transfer("bot-a", "owner-b", token), "owner-a")
-        self.assertIsNone(self.store.accept_transfer("bot-a", "owner-b", token))
+        self.assertEqual(
+            self.credentials.accept_owner_transfer("bot-a", "owner-b", token, new_code),
+            "owner-a",
+        )
+        self.assertIsNone(self.credentials.accept_owner_transfer(
+            "bot-a", "owner-b", token, new_code
+        ))
         with managed_connection(self.database) as connection:
             current = connection.execute(
                 "SELECT owner_user_id FROM bots WHERE bot_id='bot-a'"
             ).fetchone()["owner_user_id"]
         self.assertEqual(current, "owner-b")
+        self.assertFalse(self.credentials.verify_code("bot-a", old_code))
+        self.assertTrue(self.credentials.verify_code("bot-a", new_code))
 
     def test_only_latest_transfer_request_can_be_accepted(self):
         first = self.store.create_transfer_request("bot-a", "owner-a", "owner-b")
         second = self.store.create_transfer_request("bot-a", "owner-a", "owner-c")
-        self.assertIsNone(self.store.accept_transfer("bot-a", "owner-b", first))
-        self.assertEqual(self.store.accept_transfer("bot-a", "owner-c", second), "owner-a")
+        code = "N3wC0de_0123456789-abcdefghijkLMNOPQR"
+        self.assertIsNone(self.credentials.accept_owner_transfer(
+            "bot-a", "owner-b", first, code
+        ))
+        self.assertEqual(
+            self.credentials.accept_owner_transfer("bot-a", "owner-c", second, code),
+            "owner-a",
+        )
 
 
 if __name__ == "__main__":
