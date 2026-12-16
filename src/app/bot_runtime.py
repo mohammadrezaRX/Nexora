@@ -13,6 +13,9 @@ from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
 from src.engine.validation import validate_definition
 from src.app.message_format import clean_text
+from src.app.admin_panel import AdminPanelController
+from src.security.admin_protocol import parse_admin_command
+from src.storage.admin_panel import AdminPanelStore
 from src.rubika.client import RubikaClient
 from src.rubika.models import RubikaUpdate
 from src.security.credential_vault import CredentialVaultError
@@ -25,6 +28,7 @@ from src.storage.file_store import SQLiteFileStore
 from src.storage.data_store import SQLiteDataStore
 from src.storage.access_control import SQLiteAccessControlStore
 from src.storage.capability_store import SQLiteCapabilityStore
+from src.storage.admin_credentials import SQLiteAdminCredentialStore
 from src.engine.capabilities import detect_capabilities
 
 
@@ -97,6 +101,12 @@ class ActiveBotRuntime:
         self.data_store = SQLiteDataStore(database_path)
         self.access_control_store = SQLiteAccessControlStore(database_path)
         self.capability_store = SQLiteCapabilityStore(database_path)
+        self.admin_credential_store = SQLiteAdminCredentialStore(database_path)
+        self.admin_panel_store = AdminPanelStore(database_path)
+        self.admin_panel = AdminPanelController(
+            database_path, self.access_control_store,
+            self.admin_panel_store, self.admin_credential_store,
+        )
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
@@ -116,7 +126,7 @@ class ActiveBotRuntime:
         with managed_connection(self.database_path) as connection:
             rows = connection.execute(
                 """
-                SELECT b.bot_id, b.platform_bot_id, b.credential_id,
+                SELECT b.bot_id, b.owner_user_id, b.platform_bot_id, b.credential_id,
                        b.active_version, v.entry_node_id
                 FROM bots AS b
                 JOIN bot_versions AS v
@@ -131,7 +141,7 @@ class ActiveBotRuntime:
                 (bot_id, bot_id),
             ).fetchall()
 
-            definitions: list[tuple[str, str, str, BotDefinition]] = []
+            definitions: list[tuple[str, str, str, str, BotDefinition]] = []
             for row in rows:
                 node_rows = connection.execute(
                     """
@@ -175,9 +185,24 @@ class ActiveBotRuntime:
                     )
                     from src.engine.registry import build_builtin_registry
                     validate_definition(definition, build_builtin_registry())
+                    for graph_node in definition.nodes:
+                        if graph_node.kind == "logic.condition" and graph_node.config.get("condition_type") == "permission":
+                            permission_key = str(graph_node.config.get("permission", "")).strip()
+                            if permission_key:
+                                try:
+                                    self.access_control_store.define_permission(
+                                        row["bot_id"], permission_key,
+                                        title=permission_key,
+                                        description="Permission referenced by a graph condition.",
+                                    )
+                                except Exception as permission_exc:
+                                    logger.warning(
+                                        "Could not sync permission for bot %s (%s)",
+                                        row["bot_id"], type(permission_exc).__name__,
+                                    )
                     definitions.append((
                         row["bot_id"], row["platform_bot_id"],
-                        row["credential_id"], definition,
+                        row["credential_id"], row["owner_user_id"], definition,
                     ))
                 except Exception as exc:
                     logger.warning(
@@ -186,7 +211,7 @@ class ActiveBotRuntime:
                     )
 
         loaded: list[str] = []
-        for bot_id, platform_bot_id, credential_id, definition in definitions:
+        for bot_id, platform_bot_id, credential_id, owner_user_id, definition in definitions:
             try:
                 token = self.vault.load(credential_id)
                 client = self.client_factory(token)
@@ -201,8 +226,32 @@ class ActiveBotRuntime:
 
         sender = RubikaTextSender(self.clients)
         for bot_id in loaded:
-            definition = next(item[3] for item in definitions if item[0] == bot_id)
+            definition = next(item[4] for item in definitions if item[0] == bot_id)
+            owner_user_id = next(item[3] for item in definitions if item[0] == bot_id)
             self.capability_store.sync(bot_id, detect_capabilities(definition))
+            start_node = next(
+                (node for node in definition.nodes if node.node_id == definition.entry_node_id),
+                None,
+            )
+            admin_config = start_node.config.get("admin", {}) if start_node is not None else {}
+            if not isinstance(admin_config, dict) or admin_config.get("enabled") is not True:
+                # A published graph with the hidden panel disabled cannot keep an
+                # old owner trigger credential usable.
+                self.admin_credential_store.set_active(bot_id, False)
+            # Every permission condition in the published graph declares a permission
+            # that owners can grant from the in-chat management panel. Existing records
+            # are retained when a condition is later removed from the graph.
+            for node in definition.nodes:
+                if node.kind != "logic.condition":
+                    continue
+                if node.config.get("condition_type", "variable") != "permission":
+                    continue
+                permission_key = node.config.get("permission")
+                if isinstance(permission_key, str) and permission_key:
+                    self.access_control_store.define_permission(
+                        bot_id, permission_key, title=permission_key,
+                        description="دسترسی استفاده‌شده در شرط‌های گراف ربات.",
+                    )
             self.engines[bot_id] = self.engine_factory(
                 sender,
                 recorder=self.execution_recorder,
@@ -211,6 +260,8 @@ class ActiveBotRuntime:
                 generic_record_store=self.generic_record_store,
                 data_store=self.data_store,
                 access_control_store=self.access_control_store,
+                admin_credential_store=self.admin_credential_store,
+                owner_user_id=owner_user_id,
                 file_store=self.file_store,
                 file_downloader=self._download_file,
                 file_sender=self._send_file,
@@ -355,6 +406,27 @@ class ActiveBotRuntime:
                     for item in edge_rows
                 ),
             )
+            sender_id = str(message.get("sender_id") or "")
+            current_owner = self.admin_panel.current_owner(bot_id)
+            if current_owner is not None:
+                engine.owner_user_id = current_owner
+
+            command = parse_admin_command(text)
+            if command is not None:
+                handled = await self.admin_panel.handle_command(
+                    bot_id, str(update.chat_id), sender_id, command,
+                    definition, client, engine,
+                )
+                if handled:
+                    return
+
+            handled = await self.admin_panel.handle_update(
+                bot_id, str(update.chat_id), sender_id, text, button_id,
+                definition, client,
+            )
+            if handled:
+                return
+
             result = await engine.execute(
                 definition,
                 chat_id=update.chat_id,
@@ -367,7 +439,7 @@ class ActiveBotRuntime:
                 incoming_file_name=incoming_file_name,
                 incoming_mime_type=incoming_mime_type,
             )
-            if result.status != "succeeded":
+            if result.status not in {"succeeded", "admin_opened", "admin_closed", "admin_rejected", "admin_command_ignored"}:
                 logger.warning(
                     "Bot execution ended with status=%s code=%s node=%s",
                     result.status, result.error_code, result.failed_node_id,

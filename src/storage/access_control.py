@@ -111,6 +111,16 @@ class SQLiteAccessControlStore:
                 account["permissions"] = sorted(set(direct) | set(inherited))
         return accounts
 
+    def list_account_roles(self, bot_id: str, platform_user_id: str | int) -> list[str]:
+        bot, user = _bot_id(bot_id), _platform_user_id(platform_user_id)
+        with managed_connection(self.database_path) as connection:
+            rows = connection.execute(
+                """SELECT role_key FROM bot_account_roles
+                   WHERE bot_id=? AND platform_user_id=? ORDER BY role_key""",
+                (bot, user),
+            ).fetchall()
+        return [row["role_key"] for row in rows]
+
     def set_account_active(self, bot_id: str, platform_user_id: str | int, is_active: bool) -> bool:
         if type(is_active) is not bool:
             raise AccessControlError("Account active state must be boolean.")
@@ -256,6 +266,16 @@ class SQLiteAccessControlStore:
                 "DELETE FROM bot_account_permissions WHERE bot_id=? AND platform_user_id=? AND permission_key=?",
                 (bot, user, permission))
         return cursor.rowcount == 1
+
+    def list_direct_permissions(self, bot_id: str, platform_user_id: str | int) -> list[str]:
+        bot, user = _bot_id(bot_id), _platform_user_id(platform_user_id)
+        with managed_connection(self.database_path) as connection:
+            rows = connection.execute(
+                """SELECT permission_key FROM bot_account_permissions
+                   WHERE bot_id=? AND platform_user_id=? ORDER BY permission_key""",
+                (bot, user),
+            ).fetchall()
+        return [row["permission_key"] for row in rows]
 
     def has_permission(self, bot_id: str, platform_user_id: str | int | None, permission_key: str) -> bool:
         if platform_user_id is None:

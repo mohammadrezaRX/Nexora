@@ -27,7 +27,20 @@ MAX_GRAPH_NODES = 500
 def _validate_node_config(node) -> None:
     config = node.config
 
-    if node.kind == "message.send_keypad":
+    if node.kind == "trigger.message":
+        admin = config.get("admin", {})
+        if not isinstance(admin, dict):
+            raise GraphValidationError(f"Node {node.node_id} has invalid admin settings.")
+        if type(admin.get("enabled", False)) is not bool:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid admin trigger state.")
+        features = admin.get("features", [])
+        allowed_features = {"accounts", "permissions", "owner_transfer"}
+        if (not isinstance(features, list) or len(features) > 8
+                or any(not isinstance(item, str) or item not in allowed_features for item in features)
+                or len(features) != len(set(features))):
+            raise GraphValidationError(f"Node {node.node_id} has invalid admin panel features.")
+
+    elif node.kind == "message.send_keypad":
         text = config.get("text")
         rows = config.get("rows")
         button_ids = config.get("button_ids")

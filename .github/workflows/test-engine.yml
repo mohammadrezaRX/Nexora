@@ -6,6 +6,7 @@ on:
       - Engine
       - foundation-primitives-engine
       - access-control-engine
+      - admin-trigger-engine
     paths:
       - "src/**"
       - "tests/**"
@@ -15,6 +16,7 @@ on:
   pull_request:
     branches:
       - Engine
+      - access-control-engine
   workflow_dispatch:
 
 permissions:

@@ -48,6 +48,13 @@ class PermissionConditionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "succeeded")
         self.assertEqual([m[2] for m in sender.messages], ["denied"])
 
+    async def test_owner_has_permission_independently_of_account_grants(self):
+        sender = FakeSender()
+        result = await BotEngine(sender, owner_user_id="owner-a").execute(
+            permission_graph(), chat_id="chat-1", message_text="hello", sender_id="owner-a")
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual([m[2] for m in sender.messages], ["allowed"])
+
     async def test_missing_store_or_sender_denies_access(self):
         for sender_id in (None, "staff-1"):
             sender = FakeSender()
