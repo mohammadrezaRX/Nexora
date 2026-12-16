@@ -196,8 +196,15 @@ class AdminPanelController:
         owner_id = self.current_owner(bot_id)
         if owner_id is None or sender_id != owner_id:
             return False
-        session = self.sessions.get_session(bot_id, chat_id, owner_id)
         is_panel_button = bool(button_id and button_id.startswith("nxadmin:"))
+        if "admin_panel" not in self._enabled_capabilities(definition):
+            self.sessions.clear_session(bot_id, chat_id)
+            if is_panel_button:
+                await self._send(client, chat_id, "پنل مدیریت مخفی در تنظیمات فعلی ربات غیرفعال است.")
+                return True
+            return False
+
+        session = self.sessions.get_session(bot_id, chat_id, owner_id)
         if session is None:
             if is_panel_button:
                 await self._send(client, chat_id, "نشست پنل منقضی شده است؛ دوباره با کد مالک وارد شو.")
@@ -207,6 +214,28 @@ class AdminPanelController:
         step = session["step"]
         payload = session["payload"]
         features = _admin_features(definition)
+        required_feature = None
+        if step == "accounts" or step.startswith("await_account_"):
+            required_feature = "accounts"
+        elif (step in {"permissions", "roles"}
+              or step.startswith("await_grant_")
+              or step.startswith("await_revoke_")
+              or step.startswith("await_role_")):
+            required_feature = "permissions"
+        elif step == "await_transfer_target":
+            required_feature = "owner_transfer"
+        if required_feature is not None and required_feature not in features:
+            await self._main_menu(
+                client, bot_id, chat_id, owner_id, features,
+                "این بخش در تنظیمات فعلی شروع ربات غیرفعال است؛ منو به‌روزرسانی شد.",
+            )
+            return True
+        if step == "menu" and sorted(payload.get("features", [])) != sorted(features):
+            await self._main_menu(
+                client, bot_id, chat_id, owner_id, features,
+                "قابلیت‌های پنل تغییر کرده‌اند؛ منو به‌روزرسانی شد.",
+            )
+            return True
         if button_id == "nxadmin:close":
             self.sessions.clear_session(bot_id, chat_id)
             await self._send(client, chat_id, "پنل مدیریت بسته شد.")
