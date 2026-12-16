@@ -325,12 +325,21 @@ class AdminPanelController:
         return is_panel_button
 
     async def _show_permissions_picker(self, client, bot_id: str, chat_id: str,
-                                       owner_id: str, action: str, user_id: str) -> None:
+                                       owner_id: str, action: str, user_id: str,
+                                       features: set[str]) -> None:
         permissions = await asyncio.to_thread(self.access.list_permissions, bot_id)
         keys = [item["permission_key"] for item in permissions]
         if not keys:
-            await self._main_menu(client, bot_id, chat_id, owner_id, {"permissions"},
-                                  "هیچ دسترسی‌ای در شرط‌های گراف تعریف نشده است.")
+            self.sessions.set_session(
+                bot_id, chat_id, owner_id, step="permissions",
+                payload={"features": sorted(features)},
+            )
+            await self._send(
+                client, chat_id,
+                "هنوز هیچ شرط دسترسی در گراف ربات تعریف نشده است. ابتدا یک شرط از نوع «دسترسی کاربر» به گراف اضافه و ربات را دوباره منتشر کن.",
+                [["↩ بازگشت به دسترسی‌ها"], ["بازگشت به پنل"]],
+                [["nxadmin:permissions"], ["nxadmin:back"]],
+            )
             return
         shown = keys[:18]
         self.sessions.set_session(
@@ -492,6 +501,7 @@ class AdminPanelController:
                 await self._show_permissions_picker(
                     client, bot_id, chat_id, owner_id,
                     "grant" if step == "await_grant_account" else "revoke", user_id,
+                    features,
                 )
             elif step == "await_role_create":
                 key = value.strip()
