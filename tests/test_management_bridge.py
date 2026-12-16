@@ -121,6 +121,27 @@ class ManagementBridgeTests(unittest.TestCase):
         status, _ = self.request_error("/v1/bots/bot-a/ownership", data=same)
         self.assertEqual(status, 400)
 
+    def test_ownership_transfer_respects_recipient_bot_limit(self):
+        with transaction(self.database) as connection:
+            connection.execute("INSERT INTO users (user_id) VALUES ('full-owner')")
+            for index in range(10):
+                connection.execute(
+                    "INSERT INTO bots (bot_id, owner_user_id, display_name, platform_bot_id, status) "
+                    "VALUES (?, 'full-owner', ?, ?, 'disabled')",
+                    (f"owned-{index}", f"Owned {index}", f"platform-{index}"),
+                )
+        status, _ = self.request_error(
+            "/v1/bots/bot-a/ownership",
+            data={
+                "current_owner_user_id": "owner",
+                "new_owner_user_id": "full-owner",
+                "confirmation_bot_id": "bot-a",
+            },
+        )
+        self.assertEqual(status, 409)
+        _, snapshot = self.request("/v1/bots/bot-a/management")
+        self.assertEqual(snapshot["bot"]["owner_user_id"], "owner")
+
     def test_account_permission_and_role_lifecycle(self):
         self.request("/v1/bots/bot-a/permissions", method="POST",
                      data={"permission_key": "support.reply", "title": "پاسخ به تیکت"})
