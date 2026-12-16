@@ -12,13 +12,13 @@ from typing import Iterable
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 TEMPLATE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}\}")
 NUMERIC_TEMPLATE = re.compile(
-    r"\{\{\s*((?:(?:user|bot)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*\}\}"
+    r"\{\{\s*((?:(?:user|bot|template)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*\}\}"
 )
 
 VARIABLE_TYPES = frozenset({
     "any", "text", "number", "boolean", "file_ref", "file_info", "file_list",
 })
-VARIABLE_SCOPES = frozenset({"system", "temporary", "conversation", "user", "bot"})
+VARIABLE_SCOPES = frozenset({"system", "temporary", "conversation", "user", "bot", "template"})
 SYSTEM_VARIABLES = {
     "message_text": "any",
     "button_id": "any",
@@ -58,6 +58,8 @@ class VariableRegistry:
             return value if value.startswith("user.") else "user." + value
         if scope == "bot":
             return value if value.startswith("bot.") else "bot." + value
+        if scope == "template":
+            return value if value.startswith("template.") else "template." + value
         return value
 
     def add(
@@ -72,7 +74,8 @@ class VariableRegistry:
             raise VariableSchemaError(f"{source_node_id}: محدوده متغیر ناشناخته است: {scope}")
 
         key = self._key(name, scope)
-        base = key[5:] if key.startswith("user.") else key[4:] if key.startswith("bot.") else key
+        base = (key[5:] if key.startswith("user.") else key[4:] if key.startswith("bot.")
+                else key[9:] if key.startswith("template.") else key)
         if not IDENTIFIER.fullmatch(base):
             raise VariableSchemaError(f"{source_node_id}: نام متغیر معتبر نیست: {name}")
         if key in SYSTEM_VARIABLES and not built_in:
@@ -147,6 +150,18 @@ class VariableRegistry:
                 mode = str(config.get("mode", "uuid"))
                 value_type = "number" if mode in {"random_integer", "random_decimal"} else "text"
                 registry.add(result_name, value_type, "temporary", node_id)
+            elif kind == "template.customization":
+                from src.engine.template_customization import validate_schema
+                schema = validate_schema(config.get("schema"))
+                for item in schema["fields"]:
+                    kind_to_type = {
+                        "text": "text", "textarea": "text", "number": "number",
+                        "boolean": "boolean", "select": "text", "multiselect": "any",
+                    }
+                    registry.add(
+                        item["key"], kind_to_type[item["type"]], "template", node_id,
+                        declaration=True,
+                    )
             elif kind == "data.store":
                 # store_found/store_id/store_count are built-in system variables.
                 id_name = str(config.get("id_variable", "")).strip()
