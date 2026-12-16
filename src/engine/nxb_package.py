@@ -23,14 +23,16 @@ from typing import BinaryIO
 from src.engine.graph_repository import SQLiteGraphRepository
 from src.engine.models import BotDefinition, Edge, Node, ProjectAsset
 from src.engine.validation import validate_definition
-from src.engine.template_customization import TemplateCustomizationError, validate_schema
+from src.engine.template_customization import (
+    TemplateCustomizationError, validate_schema, validate_customization_graph,
+)
 from src.storage.file_store import SQLiteFileStore
 
 
 MAGIC = b"NXB1"
 PACKAGE_SCHEMA_VERSION = 1
-ENGINE_CONTRACT_VERSION = 8
-SUPPORTED_ENGINE_CONTRACT_VERSIONS = frozenset({2, 3, 4, 5, 6, 7, 8})
+ENGINE_CONTRACT_VERSION = 9
+SUPPORTED_ENGINE_CONTRACT_VERSIONS = frozenset({2, 3, 4, 5, 6, 7, 8, 9})
 HEADER = struct.Struct(">4sHI32s")
 MAX_PACKAGE_BYTES = 2 * 1024 * 1024
 MAX_EDGES = 1000
@@ -87,13 +89,17 @@ def decode_nxb(data: bytes) -> BotDefinition:
     if not isinstance(entry_id, str) or not entry_id:
         raise NxbPackageError("NXB entry node ID is invalid.")
     raw_customization = document.get("templateCustomization")
-    customization_schema = None
+    customization_payload = None
     if raw_customization is not None:
         try:
-            customization_schema = validate_schema(raw_customization)
+            if isinstance(raw_customization, dict) and raw_customization.get("format") == "NEXORA":
+                customization_payload = {"graph": validate_customization_graph(raw_customization)}
+            else:
+                # Read older schema-only customization manifests from NXB v8.
+                customization_payload = {"schema": validate_schema(raw_customization)}
         except TemplateCustomizationError as exc:
             raise NxbPackageError(f"Customization manifest is invalid: {exc}") from None
-    if not raw_nodes or len(raw_nodes) + (1 if customization_schema is not None else 0) > 500 or len(raw_edges) > MAX_EDGES:
+    if not raw_nodes or len(raw_nodes) + (1 if customization_payload is not None else 0) > 500 or len(raw_edges) > MAX_EDGES:
         raise NxbPackageError("NXB graph exceeds its structural limits.")
     if any(isinstance(item, dict) and item.get("kind") == "template.customization" for item in raw_nodes):
         raise NxbPackageError("Customization declarations must use the NXB manifest, not runtime node entries.")
@@ -112,11 +118,11 @@ def decode_nxb(data: bytes) -> BotDefinition:
             raise NxbPackageError("NXB node type or config is invalid.")
         nodes.append(Node(node_id=node_id, kind=kind, config=config))
 
-    if customization_schema is not None:
+    if customization_payload is not None:
         nodes.append(Node(
             node_id="__template_customization__",
             kind="template.customization",
-            config={"schema": customization_schema},
+            config=customization_payload,
         ))
 
     for item in raw_edges:
