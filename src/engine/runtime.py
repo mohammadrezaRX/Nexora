@@ -24,11 +24,13 @@ from src.engine.registry import (
     build_builtin_registry,
 )
 from src.engine.validation import validate_definition
-from src.engine.template_customization import default_values, schema_from_nodes
+from src.engine.template_customization import (
+    default_values, schema_from_nodes, customization_graph_from_nodes,
+)
 
 
 logger = logging.getLogger(__name__)
-_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
+_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template|form)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
 
 
 class TextSender(Protocol):
@@ -52,6 +54,7 @@ class ExecutionContext:
     user_variables: dict[str, Any] = field(default_factory=dict)
     bot_variables: dict[str, Any] = field(default_factory=dict)
     template_variables: dict[str, Any] = field(default_factory=dict)
+    form_variables: dict[str, Any] = field(default_factory=dict)
     loop_counters: dict[str, int] = field(default_factory=dict)
     incoming_file_id: str | None = None
     incoming_file_name: str | None = None
@@ -207,17 +210,26 @@ class BotEngine:
                 logger.warning("Could not load user state (%s)", type(exc).__name__)
 
         template_variables: dict[str, Any] = {}
+        form_variables: dict[str, Any] = {}
+        customization_graph = None
         try:
+            customization_graph = customization_graph_from_nodes(definition.nodes)
             customization_schema = schema_from_nodes(definition.nodes)
             if customization_schema is not None:
-                if self.template_settings_store is not None:
-                    template_variables = await asyncio.to_thread(
+                configured_values = (
+                    await asyncio.to_thread(
                         self.template_settings_store.load_values,
                         definition.bot_id,
                         customization_schema,
                     )
+                    if self.template_settings_store is not None
+                    else default_values(customization_schema)
+                )
+                if customization_graph is not None:
+                    form_variables = configured_values
                 else:
-                    template_variables = default_values(customization_schema)
+                    # Legacy NXB v8 packages exposed the form values directly.
+                    template_variables = configured_values
         except Exception as exc:
             logger.warning(
                 "Could not load template settings for bot %s (%s)",
@@ -235,10 +247,20 @@ class BotEngine:
             user_variables=user_variables,
             bot_variables=bot_variables,
             template_variables=template_variables,
+            form_variables=form_variables,
             incoming_file_id=incoming_file_id,
             incoming_file_name=incoming_file_name,
             incoming_mime_type=incoming_mime_type,
         )
+        if customization_graph is not None:
+            try:
+                await self._execute_template_workflow(customization_graph, context)
+            except Exception as exc:
+                logger.warning(
+                    "Customization workflow failed closed for bot %s (%s)",
+                    definition.bot_id, type(exc).__name__,
+                )
+                context.template_variables.clear()
 
         trace: list[ExecutionStep] = []
         active_input_id = variables.get("__active_input_node")
@@ -366,6 +388,59 @@ class BotEngine:
         }
         return result
 
+    async def _execute_template_workflow(
+        self, graph: dict[str, Any], parent_context: ExecutionContext,
+    ) -> None:
+        """Run the isolated customization graph before the main bot graph."""
+        raw_nodes = graph["nodes"]
+        raw_edges = graph["edges"]
+        nodes = {
+            item["id"]: Node(
+                node_id=item["id"], kind=item["kind"], config=dict(item.get("config") or {})
+            )
+            for item in raw_nodes
+        }
+        edges = {
+            (item["from"], item["output"]): item["to"]
+            for item in raw_edges
+        }
+        # The child context is deliberately separate: local variables and form inputs
+        # never leak into the live conversation or persistent user/bot state.
+        context = ExecutionContext(
+            bot_id=parent_context.bot_id,
+            chat_id=parent_context.chat_id,
+            message_text="",
+            sender_id=parent_context.sender_id,
+            variables={},
+            template_variables={},
+            form_variables=dict(parent_context.form_variables),
+        )
+        current_id = graph["entryNodeId"]
+        steps = 0
+        while current_id is not None:
+            steps += 1
+            if steps > 200:
+                raise RuntimeError("Customization workflow exceeded its step limit.")
+            node = nodes.get(current_id)
+            if node is None:
+                raise RuntimeError("Customization workflow references a missing node.")
+            if node.kind == "trigger.message" or node.kind == "template.form_field":
+                output = "next"
+            elif node.kind in {"logic.condition", "data.set_variable"}:
+                output = await self._execute_node(node, context)
+            elif node.kind == "template.output":
+                key = str(node.config["key"])
+                value = self._render(str(node.config["value"]), context)
+                context.template_variables[key] = self._normalize_message_text(value)
+                output = "next"
+            elif node.kind == "flow.end":
+                output = None
+            else:
+                raise RuntimeError("A block is not permitted in the customization workflow.")
+            current_id = edges.get((node.node_id, output)) if output is not None else None
+        parent_context.template_variables = dict(context.template_variables)
+        parent_context.form_variables.clear()
+
     @staticmethod
     def _variable_value(context: ExecutionContext, name: str):
         if name.startswith("user."):
@@ -374,6 +449,8 @@ class BotEngine:
             return context.bot_variables.get(name[4:])
         if name.startswith("template."):
             return context.template_variables.get(name[9:])
+        if name.startswith("form."):
+            return context.form_variables.get(name[5:])
         return context.variables.get(name)
 
     async def _set_variable_value(
@@ -802,6 +879,7 @@ class BotEngine:
                 variable_name[5:] in context.user_variables if variable_name.startswith("user.")
                 else variable_name[4:] in context.bot_variables if variable_name.startswith("bot.")
                 else variable_name[9:] in context.template_variables if variable_name.startswith("template.")
+                else variable_name[5:] in context.form_variables if variable_name.startswith("form.")
                 else variable_name in context.variables
             )
             operator = str(config["operator"])
@@ -1502,7 +1580,9 @@ class BotEngine:
                 context.bot_variables.get(key[4:], "")
                 if key.startswith("bot.") else
                 context.template_variables.get(key[9:], "")
-                if key.startswith("template.") else context.variables.get(key, "")
+                if key.startswith("template.") else
+                context.form_variables.get(key[5:], "")
+                if key.startswith("form.") else context.variables.get(key, "")
             )
             return str(value)
 
