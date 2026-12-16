@@ -6,7 +6,8 @@ from src.storage.admin_credentials import (
     AdminCredentialError,
     SQLiteAdminCredentialStore,
 )
-from src.storage.database import initialize_database, transaction
+from src.storage.admin_panel import AdminPanelStore
+from src.storage.database import initialize_database, managed_connection, transaction
 
 
 class AdminCredentialStoreTests(unittest.TestCase):
@@ -42,6 +43,38 @@ class AdminCredentialStoreTests(unittest.TestCase):
             self.store.set_code("bot-a", "short")
         with self.assertRaises(AdminCredentialError):
             self.store.set_code("bot-a", "x" * 32 + "!")
+
+    def test_owner_transfer_changes_owner_and_rotates_code_atomically(self):
+        old_code = "A9bC_0123456789-abcdefghijkLMNOPQ"
+        new_code = "N3wC0de_0123456789-abcdefghijkLMNOPQR"
+        self.store.set_code("bot-a", old_code)
+        panel = AdminPanelStore(self.database)
+        token = panel.create_transfer_request("bot-a", "owner", "new-owner")
+
+        self.assertIsNone(self.store.accept_owner_transfer(
+            "bot-a", "wrong-owner", token, new_code
+        ))
+        with managed_connection(self.database) as connection:
+            current_owner = connection.execute(
+                "SELECT owner_user_id FROM bots WHERE bot_id='bot-a'"
+            ).fetchone()["owner_user_id"]
+        self.assertEqual(current_owner, "owner")
+        self.assertTrue(self.store.verify_code("bot-a", old_code))
+
+        self.assertEqual(
+            self.store.accept_owner_transfer("bot-a", "new-owner", token, new_code),
+            "owner",
+        )
+        with managed_connection(self.database) as connection:
+            current_owner = connection.execute(
+                "SELECT owner_user_id FROM bots WHERE bot_id='bot-a'"
+            ).fetchone()["owner_user_id"]
+        self.assertEqual(current_owner, "new-owner")
+        self.assertFalse(self.store.verify_code("bot-a", old_code))
+        self.assertTrue(self.store.verify_code("bot-a", new_code))
+        self.assertIsNone(self.store.accept_owner_transfer(
+            "bot-a", "new-owner", token, new_code
+        ))
 
     def test_deactivation_disables_existing_code(self):
         code = "A9bC_0123456789-abcdefghijkLMNOPQ"
