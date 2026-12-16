@@ -141,17 +141,19 @@ public final class BotManagementActivity extends Activity {
             if (account == null) continue;
             String userId = account.optString("platform_user_id");
             LinearLayout card = card();
-            addText(card, userId + (account.optBoolean("is_active") ? "  ·  فعال" : "  ·  غیرفعال"), 14, true);
+            String displayName = account.optString("display_name", "");
+            addText(card, (displayName.isEmpty() ? userId : displayName + "  ·  " + userId)
+                    + (account.optBoolean("is_active") ? "  ·  فعال" : "  ·  غیرفعال"), 14, true);
             addText(card, "Role: " + join(account.optJSONArray("roles")) , 11, false);
             addText(card, "Permission: " + join(account.optJSONArray("permissions")), 11, false);
             LinearLayout row = new LinearLayout(this);
             Button toggle = button(account.optBoolean("is_active") ? "غیرفعال‌کردن" : "فعال‌کردن", false);
-            Button assign = button("اختصاص Role", false);
+            Button assign = button("مدیریت Roleها", false);
             Button remove = button("حذف", false);
             row.addView(toggle, new LinearLayout.LayoutParams(0,-2,1));
             row.addView(assign, new LinearLayout.LayoutParams(0,-2,1));
             row.addView(remove, new LinearLayout.LayoutParams(0,-2,1));
-            Button directPermission = button("اختصاص Permission مستقیم", false);
+            Button directPermission = button("مدیریت دسترسی مستقیم", false);
             card.addView(row);
             card.addView(directPermission);
             root.addView(card);
