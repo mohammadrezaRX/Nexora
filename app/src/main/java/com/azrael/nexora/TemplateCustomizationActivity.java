@@ -70,30 +70,13 @@ public final class TemplateCustomizationActivity extends Activity {
             "exists", "not_exists", "is_true", "is_false"
     };
 
-    /** A valid starter graph is included so the container is usable immediately. */
+    /** A fresh customization container starts with only its independent Start node. */
     public static JSONObject createDefaultGraphJson() throws Exception {
         GraphDocument starter = new GraphDocument();
-        JSONObject field = new JSONObject();
-        field.put("key", "customer_name");
-        field.put("label", "نام مشتری");
-        field.put("type", "text");
-        field.put("required", false);
-        field.put("description", "نامی که در پیام‌های ربات استفاده می‌شود.");
-        field.put("placeholder", "نام را وارد کن");
-        field.put("default", "");
-        field.put("min_length", 0);
-        field.put("max_length", 160);
-        starter.addAction("template.form_field", field);
-
-        JSONObject output = new JSONObject();
-        output.put("key", "welcome_message");
-        output.put("value", "سلام {{form.customer_name}}، خوش آمدی!");
-        starter.addAction("template.output", output);
-
         GraphValidator.validate(starter);
         JSONObject document = starter.toProjectJson();
         document.put("customizationTitle", "تنظیمات ربات");
-        document.put("customizationDescription", "این مقادیر را برای شخصی‌سازی پیام‌های ربات تنظیم کن.");
+        document.put("customizationDescription", "");
         return document;
     }
 
