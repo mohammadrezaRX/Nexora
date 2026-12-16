@@ -401,7 +401,7 @@ class AdminPanelController:
             "await_role_assign_role", "await_role_unassign_role"
         }:
             action = "assign" if step == "await_role_assign_role" else "unassign"
-            return await self._apply_assign_role_choice(bot_id, chat_id, owner_id, button_id, payload, action, client)
+            return await self._apply_assign_role_choice(bot_id, chat_id, owner_id, button_id, payload, action, definition, client)
 
         if text.strip() and step != "menu":
             return await self._handle_text_step(bot_id, chat_id, owner_id, text.strip(), step, payload, features, definition, client)
@@ -567,7 +567,7 @@ class AdminPanelController:
         return True
 
     async def _apply_assign_role_choice(self, bot_id, chat_id, owner_id,
-                                        button_id, payload, action, client) -> bool:
+                                        button_id, payload, action, definition, client) -> bool:
         try:
             index = int(button_id.rsplit(":", 1)[1])
             role_key = payload.get("role_options", [])[index]
