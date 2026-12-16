@@ -13,6 +13,9 @@ from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
 from src.engine.validation import validate_definition
 from src.app.message_format import clean_text
+from src.app.admin_panel import AdminPanelController
+from src.security.admin_protocol import parse_admin_command
+from src.storage.admin_panel import AdminPanelStore
 from src.rubika.client import RubikaClient
 from src.rubika.models import RubikaUpdate
 from src.security.credential_vault import CredentialVaultError
@@ -99,6 +102,11 @@ class ActiveBotRuntime:
         self.access_control_store = SQLiteAccessControlStore(database_path)
         self.capability_store = SQLiteCapabilityStore(database_path)
         self.admin_credential_store = SQLiteAdminCredentialStore(database_path)
+        self.admin_panel_store = AdminPanelStore(database_path)
+        self.admin_panel = AdminPanelController(
+            database_path, self.access_control_store,
+            self.admin_panel_store, self.admin_credential_store,
+        )
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
@@ -177,6 +185,21 @@ class ActiveBotRuntime:
                     )
                     from src.engine.registry import build_builtin_registry
                     validate_definition(definition, build_builtin_registry())
+                    for graph_node in definition.nodes:
+                        if graph_node.kind == "logic.condition" and graph_node.config.get("condition_type") == "permission":
+                            permission_key = str(graph_node.config.get("permission", "")).strip()
+                            if permission_key:
+                                try:
+                                    self.access_control_store.define_permission(
+                                        row["bot_id"], permission_key,
+                                        title=permission_key,
+                                        description="Permission referenced by a graph condition.",
+                                    )
+                                except Exception as permission_exc:
+                                    logger.warning(
+                                        "Could not sync permission for bot %s (%s)",
+                                        row["bot_id"], type(permission_exc).__name__,
+                                    )
                     definitions.append((
                         row["bot_id"], row["platform_bot_id"],
                         row["credential_id"], row["owner_user_id"], definition,
@@ -360,6 +383,27 @@ class ActiveBotRuntime:
                     for item in edge_rows
                 ),
             )
+            sender_id = str(message.get("sender_id") or "")
+            current_owner = self.admin_panel.current_owner(bot_id)
+            if current_owner is not None:
+                engine.owner_user_id = current_owner
+
+            command = parse_admin_command(text)
+            if command is not None:
+                handled = await self.admin_panel.handle_command(
+                    bot_id, str(update.chat_id), sender_id, command,
+                    definition, client, engine,
+                )
+                if handled:
+                    return
+
+            handled = await self.admin_panel.handle_update(
+                bot_id, str(update.chat_id), sender_id, text, button_id,
+                definition, client,
+            )
+            if handled:
+                return
+
             result = await engine.execute(
                 definition,
                 chat_id=update.chat_id,
