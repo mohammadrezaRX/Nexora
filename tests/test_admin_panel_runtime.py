@@ -135,6 +135,14 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.send("owner-a", button_id="nxadmin:account:add")
         await self.send("owner-a", text="staff-1")
         self.assertIsNotNone(self.runtime.access_control_store.get_account("bot-a", "staff-1"))
+        self.assertEqual(
+            self.runtime.admin_panel_store.get_session("bot-a", "owner-a", "owner-a")["step"],
+            "accounts",
+        )
+
+        # A normal message after a completed form must not be interpreted as a second account ID.
+        await self.send("owner-a", text="سلام")
+        self.assertIsNone(self.runtime.access_control_store.get_account("bot-a", "سلام"))
 
         # Grant and revoke a graph permission by selecting a key from the panel.
         await self.send("owner-a", button_id="nxadmin:permissions")
@@ -166,6 +174,10 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.runtime.access_control_store.has_permission(
             "bot-a", "staff-1", "support.reply"
         ))
+        self.assertEqual(
+            self.runtime.admin_panel_store.get_session("bot-a", "owner-a", "owner-a")["step"],
+            "permissions",
+        )
         await self.send("staff-1", text="hello")
         self.assertEqual(self.client.sent[-1][1], "allowed")
 
