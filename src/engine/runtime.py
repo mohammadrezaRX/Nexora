@@ -24,10 +24,11 @@ from src.engine.registry import (
     build_builtin_registry,
 )
 from src.engine.validation import validate_definition
+from src.engine.template_customization import default_values, schema_from_nodes
 
 
 logger = logging.getLogger(__name__)
-_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
+_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
 
 
 class TextSender(Protocol):
@@ -50,6 +51,7 @@ class ExecutionContext:
     variables: dict[str, Any] = field(default_factory=dict)
     user_variables: dict[str, Any] = field(default_factory=dict)
     bot_variables: dict[str, Any] = field(default_factory=dict)
+    template_variables: dict[str, Any] = field(default_factory=dict)
     loop_counters: dict[str, int] = field(default_factory=dict)
     incoming_file_id: str | None = None
     incoming_file_name: str | None = None
@@ -82,6 +84,7 @@ class BotEngine:
         generic_record_store=None,
         data_store=None,
         access_control_store=None,
+        template_settings_store=None,
         file_store=None,
         file_downloader=None,
         file_sender=None,
@@ -105,6 +108,7 @@ class BotEngine:
         self.generic_record_store = generic_record_store
         self.data_store = data_store
         self.access_control_store = access_control_store
+        self.template_settings_store = template_settings_store
         self.file_store = file_store
         self.file_downloader = file_downloader
         self.file_sender = file_sender
@@ -202,6 +206,24 @@ class BotEngine:
             except Exception as exc:
                 logger.warning("Could not load user state (%s)", type(exc).__name__)
 
+        template_variables: dict[str, Any] = {}
+        try:
+            customization_schema = schema_from_nodes(definition.nodes)
+            if customization_schema is not None:
+                if self.template_settings_store is not None:
+                    template_variables = await asyncio.to_thread(
+                        self.template_settings_store.load_values,
+                        definition.bot_id,
+                        customization_schema,
+                    )
+                else:
+                    template_variables = default_values(customization_schema)
+        except Exception as exc:
+            logger.warning(
+                "Could not load template settings for bot %s (%s)",
+                definition.bot_id, type(exc).__name__,
+            )
+
         context = ExecutionContext(
             bot_id=definition.bot_id,
             chat_id=chat_id,
@@ -212,6 +234,7 @@ class BotEngine:
             variables=variables,
             user_variables=user_variables,
             bot_variables=bot_variables,
+            template_variables=template_variables,
             incoming_file_id=incoming_file_id,
             incoming_file_name=incoming_file_name,
             incoming_mime_type=incoming_mime_type,
@@ -339,6 +362,7 @@ class BotEngine:
             "execution": dict(context.variables),
             "user": dict(context.user_variables),
             "bot": dict(context.bot_variables),
+            "template": dict(context.template_variables),
         }
         return result
 
@@ -348,6 +372,8 @@ class BotEngine:
             return context.user_variables.get(name[5:])
         if name.startswith("bot."):
             return context.bot_variables.get(name[4:])
+        if name.startswith("template."):
+            return context.template_variables.get(name[9:])
         return context.variables.get(name)
 
     async def _set_variable_value(
@@ -775,6 +801,7 @@ class BotEngine:
             exists = left is not None or (
                 variable_name[5:] in context.user_variables if variable_name.startswith("user.")
                 else variable_name[4:] in context.bot_variables if variable_name.startswith("bot.")
+                else variable_name[9:] in context.template_variables if variable_name.startswith("template.")
                 else variable_name in context.variables
             )
             operator = str(config["operator"])
@@ -1473,7 +1500,9 @@ class BotEngine:
                 context.user_variables.get(key[5:], "")
                 if key.startswith("user.") else
                 context.bot_variables.get(key[4:], "")
-                if key.startswith("bot.") else context.variables.get(key, "")
+                if key.startswith("bot.") else
+                context.template_variables.get(key[9:], "")
+                if key.startswith("template.") else context.variables.get(key, "")
             )
             return str(value)
 
