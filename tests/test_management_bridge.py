@@ -40,6 +40,15 @@ class ManagementBridgeTests(unittest.TestCase):
             raw = response.read()
             return response.status, json.loads(raw) if raw else {}
 
+    def request_error(self, path, *, method="POST", data=None):
+        headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+        body = json.dumps(data or {}).encode()
+        request = Request(self.base + path, data=body, headers=headers, method=method)
+        with self.assertRaises(HTTPError) as error:
+            urlopen(request, timeout=5)
+        raw = error.exception.read()
+        return error.exception.code, json.loads(raw) if raw else {}
+
     def test_requires_admin_bearer_token(self):
         request = Request(self.base + "/v1/bots")
         with self.assertRaises(HTTPError) as error:
@@ -54,6 +63,63 @@ class ManagementBridgeTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(snapshot["bot"]["display_name"], "Support Bot")
         self.assertEqual(snapshot["accounts"], [])
+
+    def test_confirmed_ownership_transfer_updates_owner_and_audit_history(self):
+        with transaction(self.database) as connection:
+            connection.execute("INSERT INTO users (user_id) VALUES ('new-owner')")
+        _, before = self.request("/v1/bots/bot-a/management")
+        self.assertEqual(before["bot"]["owner_user_id"], "owner")
+
+        status, result = self.request(
+            "/v1/bots/bot-a/ownership", method="POST",
+            data={
+                "current_owner_user_id": "owner",
+                "new_owner_user_id": "new-owner",
+                "confirmation_bot_id": "bot-a",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(result["transferred"])
+        self.assertEqual(result["previous_owner_user_id"], "owner")
+        self.assertEqual(result["owner_user_id"], "new-owner")
+
+        _, after = self.request("/v1/bots/bot-a/management")
+        self.assertEqual(after["bot"]["owner_user_id"], "new-owner")
+        _, bots = self.request("/v1/bots")
+        self.assertEqual(bots["bots"][0]["owner_user_id"], "new-owner")
+        with transaction(self.database) as connection:
+            history = connection.execute(
+                "SELECT previous_owner_user_id, new_owner_user_id "
+                "FROM bot_ownership_transfers WHERE bot_id='bot-a'"
+            ).fetchone()
+        self.assertEqual(tuple(history), ("owner", "new-owner"))
+
+    def test_ownership_transfer_rejects_bad_confirmation_stale_owner_and_inactive_recipient(self):
+        with transaction(self.database) as connection:
+            connection.execute(
+                "INSERT INTO users (user_id, account_status) VALUES ('inactive-owner', 'suspended')"
+            )
+            connection.execute("INSERT INTO users (user_id) VALUES ('new-owner')")
+
+        base = {
+            "current_owner_user_id": "owner",
+            "new_owner_user_id": "new-owner",
+            "confirmation_bot_id": "wrong-bot",
+        }
+        status, _ = self.request_error("/v1/bots/bot-a/ownership", data=base)
+        self.assertEqual(status, 400)
+
+        inactive = dict(base, confirmation_bot_id="bot-a", new_owner_user_id="inactive-owner")
+        status, _ = self.request_error("/v1/bots/bot-a/ownership", data=inactive)
+        self.assertEqual(status, 404)
+
+        stale = dict(base, confirmation_bot_id="bot-a", current_owner_user_id="someone-else")
+        status, _ = self.request_error("/v1/bots/bot-a/ownership", data=stale)
+        self.assertEqual(status, 409)
+
+        same = dict(base, confirmation_bot_id="bot-a", new_owner_user_id="owner")
+        status, _ = self.request_error("/v1/bots/bot-a/ownership", data=same)
+        self.assertEqual(status, 400)
 
     def test_account_permission_and_role_lifecycle(self):
         self.request("/v1/bots/bot-a/permissions", method="POST",
