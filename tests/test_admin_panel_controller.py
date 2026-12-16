@@ -89,6 +89,26 @@ class AdminPanelControllerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.access.get_account("bot-a", "staff-1"))
         self.assertIsNone(self.sessions.get_session("bot-a", "owner-a", "owner-a"))
 
+    async def test_owner_can_cancel_pending_transfer_before_target_accepts(self):
+        old_code = "A9bC_0123456789-abcdefghijkLMNOPQ"
+        new_code = "N3wC0de_0123456789-abcdefghijkLMNOPQR"
+        self.credentials.set_code("bot-a", old_code)
+        token = self.sessions.create_transfer_request("bot-a", "owner-a", "owner-b")
+        self.sessions.set_session(
+            "bot-a", "owner-a", "owner-a", step="menu",
+            payload={"features": ["accounts", "permissions", "owner_transfer"]},
+        )
+        handled = await self.panel.handle_update(
+            "bot-a", "owner-a", "owner-a", "", "nxadmin:transfer:cancel",
+            self.definition, self.client,
+        )
+        self.assertTrue(handled)
+        self.assertIsNone(self.credentials.accept_owner_transfer(
+            "bot-a", "owner-b", token, new_code
+        ))
+        self.assertEqual(self.panel.current_owner("bot-a"), "owner-a")
+        self.assertTrue(self.credentials.verify_code("bot-a", old_code))
+
     async def test_future_command_module_can_register_without_parser_changes(self):
         async def ping(bot_id, chat_id, sender_id, command, definition, client, engine):
             await client.send_message(chat_id, "pong")
