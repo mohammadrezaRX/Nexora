@@ -113,6 +113,17 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         })
         await self.runtime("bot-a", update)
 
+    async def test_published_start_block_disables_saved_owner_trigger_code(self):
+        self.assertTrue(self.runtime.admin_credential_store.verify_code("bot-a", self.old_code))
+        with transaction(self.database) as connection:
+            connection.execute(
+                "UPDATE bot_nodes SET config_json=? "
+                "WHERE bot_id='bot-a' AND version=1 AND node_id='start'",
+                (json.dumps({"admin": {"enabled": False, "features": []}}),),
+            )
+        self.assertEqual(self.runtime.load("bot-a"), ("bot-a",))
+        self.assertFalse(self.runtime.admin_credential_store.verify_code("bot-a", self.old_code))
+
     async def test_complete_admin_account_permission_and_two_party_transfer(self):
         # Owner authenticates and opens the real menu in a private chat.
         await self.send("owner-a", format_admin_command("ADMIN", "OPEN", self.old_code))
