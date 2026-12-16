@@ -70,6 +70,25 @@ class AdminPanelControllerTests(unittest.IsolatedAsyncioTestCase):
             button["id"] for row in keypad for button in row["buttons"]
         ])
 
+    async def test_disabling_start_panel_invalidates_old_input_session(self):
+        self.sessions.set_session(
+            "bot-a", "owner-a", "owner-a", step="await_account_add",
+        )
+        disabled = BotDefinition(
+            bot_id="bot-a", version=2, entry_node_id="start",
+            nodes=(Node("start", "trigger.message", {
+                "admin": {"enabled": False, "features": []}
+            }),),
+            edges=(),
+        )
+        handled = await self.panel.handle_update(
+            "bot-a", "owner-a", "owner-a", "staff-1", None,
+            disabled, self.client,
+        )
+        self.assertFalse(handled)
+        self.assertIsNone(self.access.get_account("bot-a", "staff-1"))
+        self.assertIsNone(self.sessions.get_session("bot-a", "owner-a", "owner-a"))
+
     async def test_future_command_module_can_register_without_parser_changes(self):
         async def ping(bot_id, chat_id, sender_id, command, definition, client, engine):
             await client.send_message(chat_id, "pong")
