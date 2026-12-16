@@ -35,7 +35,7 @@ Available buttons are determined by the Start-node feature selections:
 - **Accounts:** add an account by Rubika sender ID, list accounts, remove an account, and activate/deactivate it.
 - **Permissions:** grant or revoke a direct permission for an account. Permission keys are automatically registered from published `logic.condition` blocks with `condition_type = "permission"`.
 - **Roles:** create and delete roles, assign or remove roles from accounts, and grant or revoke permissions on roles.
-- **Owner transfer:** the current owner creates a time-limited, one-time transfer token bound to the target Rubika ID. The target must send the acceptance command from their own private chat with the bot. Transfer updates `bots.owner_user_id` and rotates the admin code in one database transaction. The new owner receives a newly generated code once; the previous code stops working.
+- **Owner transfer:** the current owner creates a time-limited, one-time transfer token bound to the target Rubika ID. The target must send the acceptance command from their own private chat with the bot. Until acceptance, the current owner can cancel the pending request from the panel; a cancelled token can no longer be accepted. Transfer updates `bots.owner_user_id` and rotates the admin code in one database transaction. The new owner receives a newly generated code once; the previous code stops working.
 
 Panel sessions are stored per bot, private chat, and owner ID. They expire after 15 minutes of inactivity. Group chats are not accepted for owner commands or panel operations.
 
@@ -47,7 +47,8 @@ Panel sessions are stored per bot, private chat, and owner ID. They expire after
 - Sender identity is checked independently of the secret. Knowing a code or transfer token from another Rubika account is insufficient.
 - A transfer token is hashed at rest, expires after 24 hours, is bound to the target ID, and can be accepted only once.
 - Ownership transfer invalidates panel sessions and rotates the owner code atomically.
-- Disabling the Start-node feature deactivates the saved code without deleting the record.
+- Disabling the Start-node feature deactivates the saved code without deleting the record, including when a new published version is loaded.
 - Account, role, and permission data are stored separately from NXB. Removing a block or capability does not delete the persisted data.
+- After completing a form action, the session returns to its section menu; it does not keep interpreting unrelated follow-up messages as repeated form input.
 
 Use a long, random code and keep it private. Do not send owner codes or transfer tokens in group chats.
