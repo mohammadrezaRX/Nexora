@@ -66,13 +66,23 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
                             "features": ["accounts", "permissions", "owner_transfer"],
                         }
                     })),
-                    ("end", "flow.end", "{}"),
+                    ("check_permission", "logic.condition", json.dumps({
+                        "condition_type": "permission",
+                        "permission": "support.reply",
+                    })),
+                    ("allowed_end", "flow.end", "{}"),
+                    ("denied_end", "flow.end", "{}"),
                 ],
             )
-            connection.execute(
+            connection.executemany(
                 """INSERT INTO bot_edges
                    (bot_id, version, source_node_id, output_key, target_node_id)
-                   VALUES ('bot-a', 1, 'start', 'next', 'end')"""
+                   VALUES ('bot-a', 1, ?, ?, ?)""",
+                [
+                    ("start", "next", "check_permission"),
+                    ("check_permission", "true", "allowed_end"),
+                    ("check_permission", "false", "denied_end"),
+                ],
             )
 
         self.runtime = ActiveBotRuntime(self.database, self.vault, client_factory=client_factory)
@@ -80,6 +90,10 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.client = self.clients[0]
         self.old_code = "A9bC_0123456789-abcdefghijkLMNOPQ"
         self.runtime.admin_credential_store.set_code("bot-a", self.old_code)
+        self.assertIn(
+            "support.reply",
+            [item["permission_key"] for item in self.runtime.access_control_store.list_permissions("bot-a")],
+        )
 
     async def asyncTearDown(self):
         self.temp.cleanup()
@@ -108,7 +122,6 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.runtime.access_control_store.get_account("bot-a", "staff-1"))
 
         # Grant and revoke a graph permission by selecting a key from the panel.
-        self.runtime.access_control_store.define_permission("bot-a", "support.reply")
         await self.send("owner-a", button_id="nxadmin:permissions")
         await self.send("owner-a", button_id="nxadmin:permission:grant")
         await self.send("owner-a", text="staff-1")
@@ -119,6 +132,31 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.send("owner-a", button_id="nxadmin:permission:revoke")
         await self.send("owner-a", text="staff-1")
         await self.send("owner-a", button_id="nxadmin:revokeperm:0")
+        self.assertFalse(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+
+        # Create a role, grant it the graph permission, and assign it to the account.
+        await self.send("owner-a", button_id="nxadmin:roles")
+        await self.send("owner-a", button_id="nxadmin:role:create")
+        await self.send("owner-a", text="support_agent")
+        self.assertIsNotNone(self.runtime.access_control_store.get_role("bot-a", "support_agent"))
+
+        await self.send("owner-a", button_id="nxadmin:role:grant")
+        await self.send("owner-a", button_id="nxadmin:rolepick:0")
+        await self.send("owner-a", button_id="nxadmin:roleperm:0")
+        await self.send("owner-a", button_id="nxadmin:role:assign")
+        await self.send("owner-a", text="staff-1")
+        await self.send("owner-a", button_id="nxadmin:assignrole:0")
+        self.assertTrue(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+
+        # Removing the account revokes direct and inherited access through cascades.
+        await self.send("owner-a", button_id="nxadmin:accounts")
+        await self.send("owner-a", button_id="nxadmin:account:remove")
+        await self.send("owner-a", text="staff-1")
+        self.assertIsNone(self.runtime.access_control_store.get_account("bot-a", "staff-1"))
         self.assertFalse(self.runtime.access_control_store.has_permission(
             "bot-a", "staff-1", "support.reply"
         ))
