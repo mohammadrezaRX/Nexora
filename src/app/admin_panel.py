@@ -151,7 +151,9 @@ class AdminPanelController:
 
     @staticmethod
     def _enabled_capabilities(definition) -> set[str]:
-        return {"admin_panel"} if "admin_panel" in _admin_features(definition) or _admin_features(definition) else set()
+        node = next((item for item in definition.nodes if item.node_id == definition.entry_node_id), None)
+        config = node.config.get("admin", {}) if node is not None else {}
+        return {"admin_panel"} if isinstance(config, dict) and config.get("enabled") is True else set()
 
     async def handle_update(self, bot_id: str, chat_id: str, sender_id: str,
                             text: str, button_id: str | None, definition,
@@ -285,7 +287,7 @@ class AdminPanelController:
                              [["nxadmin:roles"], ["nxadmin:back"]])
             return True
         if button_id in {"nxadmin:role:assign", "nxadmin:role:unassign"} and "permissions" in features:
-            action = "assign" if button_id.endswith("assign") else "unassign"
+            action = "assign" if button_id == "nxadmin:role:assign" else "unassign"
             self.sessions.set_session(bot_id, chat_id, owner_id, step=f"await_role_{action}_user")
             await self._send(client, chat_id, "شناسهٔ روبیکای کاربر را وارد کن.")
             return True
