@@ -59,6 +59,21 @@ class SQLiteGraphRepository:
             edges=parsed_edges,
         )
 
+    def get_published(self, bot_id: str, owner_id: str) -> BotDefinition:
+        """Return the active published graph only when it belongs to this owner."""
+        with managed_connection(self.database_path) as connection:
+            row = connection.execute(
+                """SELECT b.active_version FROM bots AS b
+                   JOIN bot_versions AS v
+                     ON v.bot_id=b.bot_id AND v.version=b.active_version
+                   WHERE b.bot_id=? AND b.owner_user_id=? AND b.status='active'
+                     AND b.active_version IS NOT NULL AND v.version_status='published'""",
+                (bot_id, owner_id),
+            ).fetchone()
+            if row is None:
+                raise GraphRepositoryError("No active published graph exists for this owner.")
+            return self._load(connection, bot_id, int(row["active_version"]))
+
     def get_draft(self, bot_id: str, owner_id: str) -> BotDefinition:
         with managed_connection(self.database_path) as connection:
             bot = connection.execute(
