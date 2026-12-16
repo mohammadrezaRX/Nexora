@@ -44,6 +44,19 @@ class AdminCredentialStoreTests(unittest.TestCase):
         with self.assertRaises(AdminCredentialError):
             self.store.set_code("bot-a", "x" * 32 + "!")
 
+    def test_temporary_lockout_expires_and_owner_can_reauthenticate(self):
+        code = "A9bC_0123456789-abcdefghijkLMNOPQ"
+        self.store.set_code("bot-a", code)
+        for _ in range(5):
+            self.assertFalse(self.store.verify_code("bot-a", "WrongCode_0123456789-abcdefghijkLMNOPQ"))
+        self.assertFalse(self.store.verify_code("bot-a", code))
+        with transaction(self.database) as connection:
+            connection.execute(
+                "UPDATE bot_admin_credentials SET locked_until=datetime('now', '-1 minute') "
+                "WHERE bot_id='bot-a'"
+            )
+        self.assertTrue(self.store.verify_code("bot-a", code))
+
     def test_owner_transfer_changes_owner_and_rotates_code_atomically(self):
         old_code = "A9bC_0123456789-abcdefghijkLMNOPQ"
         new_code = "N3wC0de_0123456789-abcdefghijkLMNOPQR"
