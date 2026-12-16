@@ -564,12 +564,23 @@ class AdminPanelController:
             index = int(button_id.rsplit(":", 1)[1])
             role_key = payload.get("role_options", [])[index]
             user_id = payload["user_id"]
+            if self.access.get_account(bot_id, user_id) is None:
+                raise ValueError("این حساب دیگر در فهرست کاربران وجود ندارد.")
+            if self.access.get_role(bot_id, role_key) is None:
+                raise ValueError("این نقش دیگر وجود ندارد.")
+            assigned = set(self.access.list_account_roles(bot_id, user_id))
             if action == "assign":
+                if role_key in assigned:
+                    raise ValueError("این نقش از قبل به این حساب اختصاص یافته است.")
                 self.access.assign_role(bot_id, user_id, role_key)
+                result = "به حساب اختصاص یافت."
             else:
+                if role_key not in assigned:
+                    raise ValueError("این نقش به این حساب اختصاص ندارد.")
                 self.access.unassign_role(bot_id, user_id, role_key)
+                result = "از حساب لغو شد."
             await self._send(client, chat_id,
-                             f"نقش {role_key} برای شناسهٔ {user_id} به‌روزرسانی شد.",
+                             f"نقش {role_key} برای شناسهٔ {user_id}: {result}",
                              [["↩ بازگشت به نقش‌ها"]], [["nxadmin:roles"]])
         except (ValueError, IndexError, KeyError, AccessControlError) as exc:
             await self._send(client, chat_id, f"عملیات انجام نشد: {exc}",
@@ -634,9 +645,19 @@ class AdminPanelController:
                     raise ValueError("ابتدا شناسه را در بخش مدیریت شناسه‌ها اضافه کن.")
                 action = "assign" if step == "await_role_assign_user" else "unassign"
                 roles = self.access.list_roles(bot_id)
-                keys = [role["role_key"] for role in roles[:18]]
+                assigned = set(self.access.list_account_roles(bot_id, user_id))
+                all_keys = [role["role_key"] for role in roles]
+                keys = (
+                    [key for key in all_keys if key not in assigned]
+                    if action == "assign" else
+                    [key for key in all_keys if key in assigned]
+                )[:18]
                 if not keys:
-                    raise ValueError("ابتدا یک نقش بساز.")
+                    raise ValueError(
+                        "همهٔ نقش‌های موجود به این حساب اختصاص دارند."
+                        if action == "assign" else
+                        "این حساب هیچ نقشی ندارد که لغو شود."
+                    )
                 self.sessions.set_session(bot_id, chat_id, owner_id,
                                           step=f"await_role_{action}_role",
                                           payload={"user_id": user_id, "role_options": keys})
