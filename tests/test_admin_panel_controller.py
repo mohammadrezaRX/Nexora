@@ -72,7 +72,6 @@ class AdminPanelControllerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_transfer_is_two_party_and_rotates_owner_code(self):
         self.credentials.set_code("bot-a", "A9bC_0123456789-abcdefghijkLMNOPQ")
-        self.sessions.create_transfer_request("bot-a", "owner-a", "owner-b")
         token = self.sessions.create_transfer_request("bot-a", "owner-a", "owner-b")
         command = parse_admin_command(format_admin_command("OWNER", "ACCEPT", token))
         self.assertTrue(await self.panel.handle_command(
@@ -88,7 +87,7 @@ class AdminPanelControllerTests(unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def _extract_new_code(message):
-        parsed = parse_admin_command(message.split("کد جدید مالک:\\n", 1)[1].split("\\n", 1)[0])
+        parsed = parse_admin_command(message.split("کد جدید مالک:\n", 1)[1].split("\n", 1)[0])
         return parsed.payload
 
 
