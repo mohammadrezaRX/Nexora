@@ -23,13 +23,14 @@ from typing import BinaryIO
 from src.engine.graph_repository import SQLiteGraphRepository
 from src.engine.models import BotDefinition, Edge, Node, ProjectAsset
 from src.engine.validation import validate_definition
+from src.engine.template_customization import TemplateCustomizationError, validate_schema
 from src.storage.file_store import SQLiteFileStore
 
 
 MAGIC = b"NXB1"
 PACKAGE_SCHEMA_VERSION = 1
-ENGINE_CONTRACT_VERSION = 7
-SUPPORTED_ENGINE_CONTRACT_VERSIONS = frozenset({2, 3, 4, 5, 6, 7})
+ENGINE_CONTRACT_VERSION = 8
+SUPPORTED_ENGINE_CONTRACT_VERSIONS = frozenset({2, 3, 4, 5, 6, 7, 8})
 HEADER = struct.Struct(">4sHI32s")
 MAX_PACKAGE_BYTES = 2 * 1024 * 1024
 MAX_EDGES = 1000
@@ -85,8 +86,17 @@ def decode_nxb(data: bytes) -> BotDefinition:
         raise NxbPackageError("NXB nodes and edges must be arrays.")
     if not isinstance(entry_id, str) or not entry_id:
         raise NxbPackageError("NXB entry node ID is invalid.")
-    if not raw_nodes or len(raw_nodes) > 500 or len(raw_edges) > MAX_EDGES:
+    raw_customization = document.get("templateCustomization")
+    customization_schema = None
+    if raw_customization is not None:
+        try:
+            customization_schema = validate_schema(raw_customization)
+        except TemplateCustomizationError as exc:
+            raise NxbPackageError(f"Customization manifest is invalid: {exc}") from None
+    if not raw_nodes or len(raw_nodes) + (1 if customization_schema is not None else 0) > 500 or len(raw_edges) > MAX_EDGES:
         raise NxbPackageError("NXB graph exceeds its structural limits.")
+    if any(isinstance(item, dict) and item.get("kind") == "template.customization" for item in raw_nodes):
+        raise NxbPackageError("Customization declarations must use the NXB manifest, not runtime node entries.")
 
     nodes: list[Node] = []
     edges: list[Edge] = []
@@ -101,6 +111,13 @@ def decode_nxb(data: bytes) -> BotDefinition:
         if not isinstance(kind, str) or not isinstance(config, dict):
             raise NxbPackageError("NXB node type or config is invalid.")
         nodes.append(Node(node_id=node_id, kind=kind, config=config))
+
+    if customization_schema is not None:
+        nodes.append(Node(
+            node_id="__template_customization__",
+            kind="template.customization",
+            config={"schema": customization_schema},
+        ))
 
     for item in raw_edges:
         if not isinstance(item, dict):
