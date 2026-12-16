@@ -114,6 +114,10 @@ def build_builtin_registry() -> BlockRegistry:
         required_outputs=frozenset({"success", "not_found"}),
     ))
     registry.register(BlockSpec(
+        kind="template.customization", required_config=frozenset({"schema"}),
+        outputs=frozenset(),
+    ))
+    registry.register(BlockSpec(
         kind="logic.condition",
         required_config=frozenset(),
         outputs=frozenset({"true", "false"}),
