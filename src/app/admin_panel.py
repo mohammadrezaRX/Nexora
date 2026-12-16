@@ -490,6 +490,10 @@ class AdminPanelController:
                     if changed else
                     "برای این حساب اعطای مستقیم وجود نداشت؛ دسترسی ارث‌رسیده از نقش را از بخش نقش‌ها لغو کن."
                 )
+            self.sessions.set_session(
+                bot_id, chat_id, owner_id, step="permissions",
+                payload={"features": sorted(_admin_features(definition))},
+            )
             await self._send(client, chat_id,
                              f"{permission} برای شناسهٔ {user_id}: {result}",
                              [["↩ بازگشت به دسترسی‌ها"]], [["nxadmin:permissions"]])
@@ -550,6 +554,10 @@ class AdminPanelController:
                     raise ValueError("این دسترسی دیگر به این نقش اختصاص ندارد.")
                 changed = self.access.revoke_permission_from_role(bot_id, role_key, permission)
                 result = "لغو شد." if changed else "تغییری انجام نشد."
+            self.sessions.set_session(
+                bot_id, chat_id, owner_id, step="roles",
+                payload={"features": sorted(_admin_features(definition))},
+            )
             await self._send(client, chat_id,
                              f"{permission} برای نقش {role_key}: {result}",
                              [["↩ بازگشت به نقش‌ها"]], [["nxadmin:roles"]])
@@ -579,6 +587,10 @@ class AdminPanelController:
                     raise ValueError("این نقش به این حساب اختصاص ندارد.")
                 self.access.unassign_role(bot_id, user_id, role_key)
                 result = "از حساب لغو شد."
+            self.sessions.set_session(
+                bot_id, chat_id, owner_id, step="roles",
+                payload={"features": sorted(_admin_features(definition))},
+            )
             await self._send(client, chat_id,
                              f"نقش {role_key} برای شناسهٔ {user_id}: {result}",
                              [["↩ بازگشت به نقش‌ها"]], [["nxadmin:roles"]])
@@ -596,6 +608,8 @@ class AdminPanelController:
                 if user_id == owner_id:
                     raise ValueError("مالک نیازی به ثبت به‌عنوان کاربر عادی ندارد.")
                 self.access.add_account(bot_id, user_id)
+                self.sessions.set_session(bot_id, chat_id, owner_id, step="accounts",
+                                          payload={"features": sorted(features)})
                 await self._send(client, chat_id, f"شناسهٔ {user_id} به فهرست کاربران اضافه شد.",
                                  [["↩ بازگشت به شناسه‌ها"]], [["nxadmin:accounts"]])
             elif step == "await_account_remove":
@@ -605,6 +619,8 @@ class AdminPanelController:
                 removed = self.access.remove_account(bot_id, user_id)
                 if not removed:
                     raise ValueError("این شناسه در فهرست کاربران وجود ندارد.")
+                self.sessions.set_session(bot_id, chat_id, owner_id, step="accounts",
+                                          payload={"features": sorted(features)})
                 await self._send(client, chat_id, f"شناسهٔ {user_id} حذف شد.",
                                  [["↩ بازگشت به شناسه‌ها"]], [["nxadmin:accounts"]])
             elif step == "await_account_toggle":
@@ -616,6 +632,8 @@ class AdminPanelController:
                     raise ValueError("این شناسه در فهرست کاربران وجود ندارد.")
                 active = not account["is_active"]
                 self.access.set_account_active(bot_id, user_id, active)
+                self.sessions.set_session(bot_id, chat_id, owner_id, step="accounts",
+                                          payload={"features": sorted(features)})
                 state = "فعال" if active else "غیرفعال"
                 await self._send(client, chat_id, f"حساب {user_id} اکنون {state} است.",
                                  [["↩ بازگشت به شناسه‌ها"]], [["nxadmin:accounts"]])
@@ -631,12 +649,16 @@ class AdminPanelController:
             elif step == "await_role_create":
                 key = value.strip()
                 role = self.access.create_role(bot_id, key, title=key)
+                self.sessions.set_session(bot_id, chat_id, owner_id, step="roles",
+                                          payload={"features": sorted(features)})
                 await self._send(client, chat_id, f"نقش {role['role_key']} ساخته شد.",
                                  [["↩ بازگشت به نقش‌ها"]], [["nxadmin:roles"]])
             elif step == "await_role_delete":
                 key = value.strip()
                 if not self.access.delete_role(bot_id, key):
                     raise ValueError("این نقش وجود ندارد.")
+                self.sessions.set_session(bot_id, chat_id, owner_id, step="roles",
+                                          payload={"features": sorted(features)})
                 await self._send(client, chat_id, f"نقش {key} حذف شد.",
                                  [["↩ بازگشت به نقش‌ها"]], [["nxadmin:roles"]])
             elif step in {"await_role_assign_user", "await_role_unassign_user"}:
