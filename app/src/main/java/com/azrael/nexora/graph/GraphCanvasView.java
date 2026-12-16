@@ -956,6 +956,9 @@ public final class GraphCanvasView extends View {
         switch (kind) {
             case "trigger.message": return 0xFF63E7FF;
             case "logic.condition": return 0xFFC28CFF;
+            case "template.customization": return 0xFF52D6C7;
+            case "template.form_field": return 0xFF63B8FF;
+            case "template.output": return 0xFF55E6B5;
             case "message.send_text": return 0xFF55E6B5;
             case "message.send_keypad": return 0xFF64B9FF;
             case "message.remove_keypad": return 0xFF8DA8BA;
@@ -1004,6 +1007,9 @@ public final class GraphCanvasView extends View {
             case "message.send_keypad": return "نمایش صفحه‌کلید روبیکا";
             case "message.remove_keypad": return "حذف صفحه‌کلید";
             case "logic.condition": return "بررسی شرط";
+            case "template.customization": return "محفظهٔ شخصی‌سازی";
+            case "template.form_field": return "فیلد فرم مالک";
+            case "template.output": return "خروجی شخصی‌سازی";
             case "data.set_variable": return "تنظیم متغیر";
             case "data.modify_variable": return "عملیات متغیر";
             case "data.set_conversation": return "ذخیره در حافظه";
@@ -1075,6 +1081,12 @@ public final class GraphCanvasView extends View {
 
     private String detailFor(GraphDocument.Node node) {
         if ("trigger.message".equals(node.kind)) return "با دریافت پیام تازه فعال می‌شود.";
+        if ("template.customization".equals(node.kind))
+            return "ویرایشگر مستقل · فرم، شرط‌ها و خروجی‌های اختصاصی";
+        if ("template.form_field".equals(node.kind))
+            return node.config.optString("label", node.config.optString("key"));
+        if ("template.output".equals(node.kind))
+            return node.config.optString("key", "") + " ← " + node.config.optString("value", "");
         if ("message.send_text".equals(node.kind)) return node.config.optString("text", "");
         if ("message.send_keypad".equals(node.kind)) {
             org.json.JSONArray rows = node.config.optJSONArray("rows");
