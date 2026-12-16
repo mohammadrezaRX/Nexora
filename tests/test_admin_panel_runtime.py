@@ -70,6 +70,8 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         "condition_type": "permission",
                         "permission": "support.reply",
                     })),
+                    ("allowed", "message.send_text", json.dumps({"text": "allowed"})),
+                    ("denied", "message.send_text", json.dumps({"text": "denied"})),
                     ("allowed_end", "flow.end", "{}"),
                     ("denied_end", "flow.end", "{}"),
                 ],
@@ -80,8 +82,10 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
                    VALUES ('bot-a', 1, ?, ?, ?)""",
                 [
                     ("start", "next", "check_permission"),
-                    ("check_permission", "true", "allowed_end"),
-                    ("check_permission", "false", "denied_end"),
+                    ("check_permission", "true", "allowed"),
+                    ("check_permission", "false", "denied"),
+                    ("allowed", "next", "allowed_end"),
+                    ("denied", "next", "denied_end"),
                 ],
             )
 
@@ -151,6 +155,8 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.runtime.access_control_store.has_permission(
             "bot-a", "staff-1", "support.reply"
         ))
+        await self.send("staff-1", text="hello")
+        self.assertEqual(self.client.sent[-1][1], "allowed")
 
         # Removing the account revokes direct and inherited access through cascades.
         await self.send("owner-a", button_id="nxadmin:accounts")
@@ -160,6 +166,8 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.runtime.access_control_store.has_permission(
             "bot-a", "staff-1", "support.reply"
         ))
+        await self.send("staff-1", text="hello")
+        self.assertEqual(self.client.sent[-1][1], "denied")
 
         # The old owner requests transfer. Only the addressed account can accept.
         await self.send("owner-a", button_id="nxadmin:transfer")
