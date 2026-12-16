@@ -44,11 +44,19 @@ class AdminPanelController:
         self.credentials = credential_store
         self.commands = AdminCommandRegistry()
         self.commands.register("ADMIN", "OPEN", self._handle_admin_open)
-        self.commands.register("OWNER", "ACCEPT", self._handle_owner_accept)
+        self.commands.register(
+            "OWNER", "ACCEPT", self._handle_owner_accept, authorization="target",
+        )
 
-    def register_command(self, namespace: str, action: str, handler, *, version: int = 1) -> None:
-        """Register a future versioned text command without changing the parser."""
-        self.commands.register(namespace, action, handler, version=version)
+    def register_command(
+        self, namespace: str, action: str, handler, *,
+        version: int = 1, authorization: str = "owner",
+    ) -> None:
+        """Register a future command; owner-only private-chat authorization is the safe default."""
+        self.commands.register(
+            namespace, action, handler, version=version,
+            authorization=authorization,
+        )
 
     def current_owner(self, bot_id: str) -> str | None:
         with managed_connection(self.database_path) as connection:
@@ -115,10 +123,21 @@ class AdminPanelController:
 
     async def handle_command(self, bot_id: str, chat_id: str, sender_id: str,
                              command: AdminCommand, definition, client, engine) -> bool:
-        """Dispatch a parsed, versioned command to its registered feature module."""
+        """Dispatch only registered commands after their central authorization policy."""
         handler = self.commands.resolve(command)
         if handler is None:
-            return False
+            owner_id = self.current_owner(bot_id)
+            if self._private_chat(chat_id, sender_id) and sender_id == owner_id:
+                await self._send(client, chat_id, "این فرمان در نسخهٔ فعلی پنل پشتیبانی نمی‌شود.")
+            return True
+
+        if not self._private_chat(chat_id, sender_id):
+            return True
+        policy = self.commands.authorization_for(command)
+        if policy == "owner":
+            owner_id = self.current_owner(bot_id)
+            if owner_id is None or sender_id != owner_id:
+                return True
         return bool(await handler(
             bot_id, chat_id, sender_id, command, definition, client, engine,
         ))
