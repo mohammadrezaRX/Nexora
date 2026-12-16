@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
     private static final int CREATE_SUPPORT_PACKAGE = 4105;
     private static final int IMPORT_PROJECT_FILES = 4110;
     private static final int OPEN_TEST_LAB = 4112;
+    private static final int EDIT_TEMPLATE_CUSTOMIZATION = 4113;
     private static final String PREFS = "nexora_preferences";
     private static final String DARK_MODE = "dark_mode";
     private static final String OPERATOR_CHAT = "support_operator_chat";
@@ -76,6 +77,7 @@ public final class MainActivity extends Activity {
     private Button groupActionsButton;
     private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
+    private String templateContainerToEdit = "";
 
     private static final String[] VARIABLE_LABELS = {
             "متن پیام", "گزینه صفحه‌کلید", "شناسه گفتگو",
@@ -593,6 +595,10 @@ public final class MainActivity extends Activity {
         scroll.setClipToPadding(false);
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
+        addDrawerSection(items, "قالب و شخصی‌سازی");
+        addDrawerItem(items, "محفظهٔ شخصی‌سازی",
+                "یک ویرایشگر مستقل با فرم مالک، شرط‌های داخلی و خروجی‌های قابل استفاده در پیام‌ها می‌سازد.",
+                () -> addTemplateCustomization());
         addDrawerSection(items, "پیام و پاسخ");
         addDrawerItem(items, "ارسال پیام", "یک پیام متنی برای کاربر می‌فرستد.",
                 () -> addText());
@@ -1113,8 +1119,9 @@ public final class MainActivity extends Activity {
             return;
         }
         boolean isEndNode = "flow.end".equals(node.kind);
-        boolean hasEditableSettings = !isEndNode && !"message.remove_keypad".equals(node.kind)
-                && !"data.record".equals(node.kind);
+        boolean customizationContainer = "template.customization".equals(node.kind);
+        boolean hasEditableSettings = !isEndNode && !customizationContainer
+                && !"message.remove_keypad".equals(node.kind) && !"data.record".equals(node.kind);
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
@@ -1156,18 +1163,27 @@ public final class MainActivity extends Activity {
                 });
             }
         }
-        addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
-                "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
-                colorAccent(), () -> {
-                    dialog.dismiss();
-                    try {
-                        GraphDocument.Node duplicate = graph.duplicateNode(node.id);
-                        changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
-                        if (canvas != null) canvas.focusNode(duplicate.id);
-                    } catch (Exception error) {
-                        toast(error.getMessage());
-                    }
-                });
+        if (customizationContainer) {
+            addNodeMenuOption(rows, "⚙", "باز کردن ویرایشگر داخلی",
+                    "وارد گراف مستقل فرم، شرط‌ها و خروجی‌های شخصی‌سازی شو.",
+                    colorAccent(), () -> {
+                        dialog.dismiss();
+                        openTemplateCustomization(node);
+                    });
+        } else {
+            addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
+                    "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
+                    colorAccent(), () -> {
+                        dialog.dismiss();
+                        try {
+                            GraphDocument.Node duplicate = graph.duplicateNode(node.id);
+                            changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
+                            if (canvas != null) canvas.focusNode(duplicate.id);
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    });
+        }
         if (hasEditableSettings) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
@@ -1518,7 +1534,30 @@ public final class MainActivity extends Activity {
         for (GraphDocument.Node node : graph.nodes) {
             if (!unreachable.contains(node.id)) executableNodes.add(node);
         }
-        return VariableRegistry.choices(executableNodes);
+        String[][] base = VariableRegistry.choices(executableNodes);
+        java.util.LinkedHashMap<String, String> choices = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < base[0].length; i++) choices.put(base[0][i], base[1][i]);
+        // Container declarations are deliberately detached from the main flow;
+        // expose only their explicitly declared output variables to main-flow editors.
+        for (GraphDocument.Node node : graph.nodes) {
+            if (!"template.customization".equals(node.kind)) continue;
+            org.json.JSONObject inner = node.config.optJSONObject("graph");
+            org.json.JSONArray innerNodes = inner == null ? null : inner.optJSONArray("nodes");
+            if (innerNodes == null) continue;
+            for (int i = 0; i < innerNodes.length(); i++) {
+                org.json.JSONObject item = innerNodes.optJSONObject(i);
+                if (item == null || !"template.output".equals(item.optString("kind"))) continue;
+                org.json.JSONObject config = item.optJSONObject("config");
+                if (config == null) continue;
+                String key = config.optString("key", "").trim();
+                if (key.matches("[a-z][a-z0-9_]{0,47}"))
+                    choices.put("template." + key, "خروجی شخصی‌سازی: " + key);
+            }
+        }
+        return new String[][] {
+                choices.keySet().toArray(new String[0]),
+                choices.values().toArray(new String[0])
+        };
     }
 
     /** Visible labels map to private button IDs; IDs are never shown in the picker. */
@@ -1610,8 +1649,7 @@ public final class MainActivity extends Activity {
     private void insertVariableToken(EditText target, String name) {
         String key = name == null ? "" : name.trim();
         if (!(key.matches("[A-Za-z_][A-Za-z0-9_]*")
-                || (key.matches("user\\.[A-Za-z_][A-Za-z0-9_]*")
-                || key.matches("bot\\.[A-Za-z_][A-Za-z0-9_]*"))) || key.length() > 64) {
+                || key.matches("(?:user|bot|template)\\.[A-Za-z_][A-Za-z0-9_]*")) || key.length() > 64) {
             toast("نام متغیر باید با حرف لاتین یا _ شروع شود و فقط حروف، عدد و _ داشته باشد.");
             return;
         }
@@ -4075,6 +4113,50 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void addTemplateCustomization() {
+        GraphDocument.Node existing = null;
+        for (GraphDocument.Node node : graph.nodes) {
+            if ("template.customization".equals(node.kind)) {
+                existing = node;
+                break;
+            }
+        }
+        if (existing != null) {
+            openTemplateCustomization(existing);
+            return;
+        }
+        try {
+            JSONObject inner = TemplateCustomizationActivity.createDefaultGraphJson();
+            GraphDocument.Node container = graph.addTemplateCustomizationNode(inner);
+            GraphValidator.validate(graph);
+            changed("محفظهٔ شخصی‌سازی اضافه شد؛ برای ساخت فرم و منطق آن، ویرایشگر داخلی را باز کن.");
+            if (canvas != null) {
+                canvas.focusNode(container.id);
+                showNodeMenu(container);
+            }
+        } catch (Exception error) {
+            toast("ساخت محفظهٔ شخصی‌سازی انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private void openTemplateCustomization(GraphDocument.Node container) {
+        if (container == null || !"template.customization".equals(container.kind)) return;
+        try {
+            JSONObject inner = container.config.optJSONObject("graph");
+            if (inner == null) {
+                // Upgrade the original flat manifest into the new independent graph editor.
+                inner = TemplateCustomizationActivity.createDefaultGraphJson();
+            }
+            templateContainerToEdit = container.id;
+            Intent intent = new Intent(this, TemplateCustomizationActivity.class);
+            intent.putExtra(TemplateCustomizationActivity.EXTRA_GRAPH_JSON, inner.toString());
+            startActivityForResult(intent, EDIT_TEMPLATE_CUSTOMIZATION);
+        } catch (Exception error) {
+            templateContainerToEdit = "";
+            toast("باز کردن ویرایشگر داخلی انجام نشد: " + error.getMessage());
+        }
+    }
+
     private void createSupportBlueprint() {
         try {
             graph = GraphDocument.createSupportBlueprint();
@@ -4162,6 +4244,27 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EDIT_TEMPLATE_CUSTOMIZATION) {
+            if (resultCode != RESULT_OK || data == null) return;
+            String json = data.getStringExtra(TemplateCustomizationActivity.EXTRA_RESULT_GRAPH_JSON);
+            GraphDocument.Node container = graph.findNode(templateContainerToEdit);
+            if (json == null || container == null) {
+                toast("گراف شخصی‌سازی یا محفظهٔ والد پیدا نشد.");
+                return;
+            }
+            try {
+                JSONObject nested = new JSONObject(json);
+                container.config.put("graph", nested);
+                container.config.remove("schema");
+                GraphValidator.validate(graph);
+                changed("گراف داخلی شخصی‌سازی ذخیره شد.");
+                if (canvas != null) canvas.focusNode(container.id);
+            } catch (Exception error) {
+                toast("ذخیرهٔ محفظه انجام نشد: " + error.getMessage());
+            }
+            templateContainerToEdit = "";
+            return;
+        }
         if (resultCode != RESULT_OK || data == null) return;
         if (requestCode == OPEN_TEST_LAB) {
             String nodeId = data.getStringExtra(TestLabActivity.EXTRA_TRACE_NODE_ID);
@@ -4294,6 +4397,9 @@ public final class MainActivity extends Activity {
             case "value.generate": return "تولید شناسه یا مقدار";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";
+            case "template.customization": return "محفظهٔ شخصی‌سازی";
+            case "template.form_field": return "فیلد فرم";
+            case "template.output": return "خروجی شخصی‌سازی";
             default: return "پایان مسیر";
         }
     }
