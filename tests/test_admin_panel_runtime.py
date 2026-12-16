@@ -1,0 +1,162 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.app.bot_runtime import ActiveBotRuntime
+from src.rubika.models import RubikaUpdate
+from src.security.admin_protocol import format_admin_command, parse_admin_command
+from src.storage.database import initialize_database, transaction
+
+
+class FakeVault:
+    def __init__(self):
+        self.items = {}
+
+    def load(self, credential_id):
+        return self.items[credential_id]
+
+
+class FakeClient:
+    def __init__(self, token):
+        self.token = token
+        self.sent = []
+
+    async def send_message(self, chat_id, text, **kwargs):
+        self.sent.append((chat_id, text, kwargs))
+        return f"message-{len(self.sent)}"
+
+
+class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.database = Path(self.temp.name) / "admin-runtime.sqlite3"
+        initialize_database(self.database)
+        self.vault = FakeVault()
+        self.vault.items["admin-credential"] = "rubika-token"
+        self.clients = []
+
+        def client_factory(token):
+            client = FakeClient(token)
+            self.clients.append(client)
+            return client
+
+        with transaction(self.database) as connection:
+            connection.execute("INSERT INTO users (user_id) VALUES ('owner-a')")
+            connection.execute(
+                """INSERT INTO bots
+                   (bot_id, owner_user_id, display_name, platform_bot_id,
+                    status, active_version, credential_id)
+                   VALUES ('bot-a', 'owner-a', 'Bot A', 'platform-bot-a',
+                           'active', 1, 'admin-credential')"""
+            )
+            connection.execute(
+                """INSERT INTO bot_versions
+                   (bot_id, version, entry_node_id, version_status)
+                   VALUES ('bot-a', 1, 'start', 'published')"""
+            )
+            connection.executemany(
+                """INSERT INTO bot_nodes
+                   (bot_id, version, node_id, node_kind, config_json)
+                   VALUES ('bot-a', 1, ?, ?, ?)""",
+                [
+                    ("start", "trigger.message", json.dumps({
+                        "admin": {
+                            "enabled": True,
+                            "features": ["accounts", "permissions", "owner_transfer"],
+                        }
+                    })),
+                    ("end", "flow.end", "{}"),
+                ],
+            )
+            connection.execute(
+                """INSERT INTO bot_edges
+                   (bot_id, version, source_node_id, output_key, target_node_id)
+                   VALUES ('bot-a', 1, 'start', 'next', 'end')"""
+            )
+
+        self.runtime = ActiveBotRuntime(self.database, self.vault, client_factory=client_factory)
+        self.assertEqual(self.runtime.load(), ("bot-a",))
+        self.client = self.clients[0]
+        self.old_code = "A9bC_0123456789-abcdefghijkLMNOPQ"
+        self.runtime.admin_credential_store.set_code("bot-a", self.old_code)
+
+    async def asyncTearDown(self):
+        self.temp.cleanup()
+
+    async def send(self, sender_id, text="", button_id=None):
+        message = {"sender_id": sender_id, "text": text}
+        if button_id:
+            message["aux_data"] = {"button_id": button_id}
+        update = RubikaUpdate.from_api({
+            "type": "NewMessage",
+            "chat_id": sender_id,
+            "new_message": message,
+        })
+        await self.runtime("bot-a", update)
+
+    async def test_complete_admin_account_permission_and_two_party_transfer(self):
+        # Owner authenticates and opens the real menu in a private chat.
+        await self.send("owner-a", format_admin_command("ADMIN", "OPEN", self.old_code))
+        self.assertIn("احراز هویت مالک موفق بود", self.client.sent[-1][1])
+        self.assertIn("nxadmin:accounts", str(self.client.sent[-1][2]))
+
+        # Add an account from the account-management menu.
+        await self.send("owner-a", button_id="nxadmin:accounts")
+        await self.send("owner-a", button_id="nxadmin:account:add")
+        await self.send("owner-a", text="staff-1")
+        self.assertIsNotNone(self.runtime.access_control_store.get_account("bot-a", "staff-1"))
+
+        # Grant and revoke a graph permission by selecting a key from the panel.
+        self.runtime.access_control_store.define_permission("bot-a", "support.reply")
+        await self.send("owner-a", button_id="nxadmin:permissions")
+        await self.send("owner-a", button_id="nxadmin:permission:grant")
+        await self.send("owner-a", text="staff-1")
+        await self.send("owner-a", button_id="nxadmin:grantperm:0")
+        self.assertTrue(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+        await self.send("owner-a", button_id="nxadmin:permission:revoke")
+        await self.send("owner-a", text="staff-1")
+        await self.send("owner-a", button_id="nxadmin:revokeperm:0")
+        self.assertFalse(self.runtime.access_control_store.has_permission(
+            "bot-a", "staff-1", "support.reply"
+        ))
+
+        # The old owner requests transfer. Only the addressed account can accept.
+        await self.send("owner-a", button_id="nxadmin:transfer")
+        await self.send("owner-a", text="owner-b")
+        transfer_message = self.client.sent[-1][1]
+        token = parse_admin_command(
+            transfer_message.split("[[[NX|", 1)[1].split("]]]", 1)[0].join(["[[[NX|", "]]]"])
+        ).payload
+
+        await self.send("not-owner-b", format_admin_command("OWNER", "ACCEPT", token))
+        with transaction(self.database) as connection:
+            current_owner = connection.execute(
+                "SELECT owner_user_id FROM bots WHERE bot_id='bot-a'"
+            ).fetchone()["owner_user_id"]
+        self.assertEqual(current_owner, "owner-a")
+
+        await self.send("owner-b", format_admin_command("OWNER", "ACCEPT", token))
+        with transaction(self.database) as connection:
+            current_owner = connection.execute(
+                "SELECT owner_user_id FROM bots WHERE bot_id='bot-a'"
+            ).fetchone()["owner_user_id"]
+        self.assertEqual(current_owner, "owner-b")
+        self.assertEqual(self.runtime.engines["bot-a"].owner_user_id, "owner-b")
+
+        new_code_message = self.client.sent[-1][1]
+        new_code = parse_admin_command(
+            new_code_message.split("کد جدید مالک:\\n", 1)[1].split("\\n", 1)[0]
+        ).payload
+        self.assertTrue(self.runtime.admin_credential_store.verify_code("bot-a", new_code))
+        self.assertFalse(self.runtime.admin_credential_store.verify_code("bot-a", self.old_code))
+
+        # The new owner can open the same panel using the rotated code.
+        await self.send("owner-b", format_admin_command("ADMIN", "OPEN", new_code))
+        self.assertIn("احراز هویت مالک موفق بود", self.client.sent[-1][1])
+
+
+if __name__ == "__main__":
+    unittest.main()
