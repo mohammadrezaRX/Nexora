@@ -10,7 +10,7 @@ The hidden owner panel is configured on the graph's `trigger.message` (Start) no
 4. The owner identity is the existing `bots.owner_user_id`; the code alone never grants access.
 5. The published bot accepts the command only when the sender ID matches the stored bot owner and the code hash verifies.
 
-The temporary uploaded NXB bytes are held in a bounded in-memory import session while the owner supplies the code. If the central process restarts during this setup step, the file must be uploaded again.
+The temporary uploaded NXB bytes are held in a bounded in-memory import session while the owner supplies the code. The setup session expires after ten minutes and is held in bounded in-memory storage. If the central process restarts or the setup expires, the file must be uploaded again.
 
 ## Version 1 command envelope
 
@@ -26,7 +26,7 @@ Accept a transfer addressed to this Rubika ID:
 [[[NX|1|OWNER|ACCEPT|TRANSFER_TOKEN]]]
 ```
 
-The parser requires the entire message to match the envelope. Version, namespace, action, and payload are separate fields. A registry dispatches parsed commands to feature modules; future commands can be registered without changing the parser or message framing. Payloads are restricted to URL-safe characters. Unknown versions and ordinary messages are not interpreted as admin commands.
+The parser requires the entire message to match the envelope. Version, namespace, action, and payload are separate fields. A registry dispatches parsed commands to feature modules; future commands can be registered without changing the parser or message framing. New commands default to owner-only private-chat authorization. Only commands explicitly registered with the target policy may be handled by another account, and their handler must verify the target-bound token. Payloads are restricted to URL-safe characters. Unknown versions and ordinary messages are not interpreted as admin commands.
 
 ## Owner panel capabilities
 
