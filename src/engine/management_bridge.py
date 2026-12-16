@@ -199,6 +199,13 @@ class ManagementBridgeServer:
                             if recipient is None or recipient["account_status"] != "active":
                                 raise ManagementBridgeError(404, "new_owner_unavailable",
                                                             "The new owner does not exist or is not active.")
+                            owned_count = connection.execute(
+                                "SELECT COUNT(*) FROM bots WHERE owner_user_id=? AND status!='deleted'",
+                                (new_owner,)
+                            ).fetchone()[0]
+                            if owned_count >= 10:
+                                raise ManagementBridgeError(409, "bot_limit_reached",
+                                                            "The new owner already has the maximum of 10 bots.")
                             cursor = connection.execute(
                                 "UPDATE bots SET owner_user_id=?, updated_at=CURRENT_TIMESTAMP "
                                 "WHERE bot_id=? AND owner_user_id=? AND status!='deleted'",
