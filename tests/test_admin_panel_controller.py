@@ -70,6 +70,19 @@ class AdminPanelControllerTests(unittest.IsolatedAsyncioTestCase):
             button["id"] for row in keypad for button in row["buttons"]
         ])
 
+    async def test_future_command_module_can_register_without_parser_changes(self):
+        async def ping(bot_id, chat_id, sender_id, command, definition, client, engine):
+            await client.send_message(chat_id, "pong")
+            return True
+
+        self.panel.register_command("ADMIN", "PING", ping)
+        command = parse_admin_command(format_admin_command("ADMIN", "PING", "module_payload"))
+        self.assertTrue(await self.panel.handle_command(
+            "bot-a", "owner-a", "owner-a", command,
+            self.definition, self.client, self.engine,
+        ))
+        self.assertEqual(self.client.sent[-1][1], "pong")
+
     async def test_transfer_is_two_party_and_rotates_owner_code(self):
         self.credentials.set_code("bot-a", "A9bC_0123456789-abcdefghijkLMNOPQ")
         token = self.sessions.create_transfer_request("bot-a", "owner-a", "owner-b")
