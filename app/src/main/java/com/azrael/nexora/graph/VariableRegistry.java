@@ -258,7 +258,7 @@ public final class VariableRegistry {
                             if (!key.isEmpty())
                                 registry.add("template." + key, "text", "template",
                                         variableLabel("خروجی شخصی‌سازی", "template." + key, "text"),
-                                        node.id, true, strict);
+                                        node.id, false, strict);
                         }
                     } else {
                         // Backward compatibility for the original schema-only manifest.
