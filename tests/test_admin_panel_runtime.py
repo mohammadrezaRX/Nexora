@@ -127,9 +127,8 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.send("owner-a", button_id="nxadmin:transfer")
         await self.send("owner-a", text="owner-b")
         transfer_message = self.client.sent[-1][1]
-        token = parse_admin_command(
-            transfer_message.split("[[[NX|", 1)[1].split("]]]", 1)[0].join(["[[[NX|", "]]]"])
-        ).payload
+        transfer_command = next(line for line in transfer_message.splitlines() if line.startswith("[[[NX|"))
+        token = parse_admin_command(transfer_command).payload
 
         await self.send("not-owner-b", format_admin_command("OWNER", "ACCEPT", token))
         with transaction(self.database) as connection:
@@ -147,9 +146,8 @@ class AdminPanelRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.runtime.engines["bot-a"].owner_user_id, "owner-b")
 
         new_code_message = self.client.sent[-1][1]
-        new_code = parse_admin_command(
-            new_code_message.split("کد جدید مالک:\\n", 1)[1].split("\\n", 1)[0]
-        ).payload
+        new_code_command = next(line for line in new_code_message.splitlines() if line.startswith("[[[NX|"))
+        new_code = parse_admin_command(new_code_command).payload
         self.assertTrue(self.runtime.admin_credential_store.verify_code("bot-a", new_code))
         self.assertFalse(self.runtime.admin_credential_store.verify_code("bot-a", self.old_code))
 
