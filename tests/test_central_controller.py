@@ -351,9 +351,6 @@ class CentralControllerTests(unittest.IsolatedAsyncioTestCase):
         )
         await self.send("A9bC_0123456789-abcdefghijkLMNOPQ")
         self.assertIn("مهلت واردکردن کد مالک تمام شده است", self.client.sent[-1]["text"])
-        self.assertNotIn("bot-a", [
-            row["bot_id"] for row in self.controller.admin_credentials.list_active_bots()
-        ] if hasattr(self.controller.admin_credentials, "list_active_bots") else [])
         with managed_connection(self.db) as con:
             row = con.execute(
                 "SELECT 1 FROM bot_admin_credentials WHERE bot_id='bot-a'"
