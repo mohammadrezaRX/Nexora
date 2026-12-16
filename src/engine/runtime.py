@@ -800,8 +800,13 @@ class BotEngine:
         if node.kind == "logic.condition":
             condition_type = str(config.get("condition_type", "variable"))
             if condition_type == "permission":
-                matched = False
-                if self.access_control_store is not None and context.sender_id:
+                # Ownership is a separate, unconditional authority level; it does not
+                # depend on an account row or an ordinary permission grant.
+                matched = bool(
+                    context.sender_id and self.owner_user_id
+                    and context.sender_id == self.owner_user_id
+                )
+                if not matched and self.access_control_store is not None and context.sender_id:
                     try:
                         matched = await asyncio.to_thread(
                             self.access_control_store.has_permission,
