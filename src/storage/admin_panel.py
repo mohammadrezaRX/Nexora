@@ -74,6 +74,15 @@ class AdminPanelStore:
         with transaction(self.database_path) as connection:
             connection.execute("DELETE FROM bot_admin_sessions WHERE bot_id=?", (bot_id,))
 
+    def cancel_transfer_request(self, bot_id: str, requester_user_id: str) -> bool:
+        with transaction(self.database_path) as connection:
+            cursor = connection.execute(
+                """UPDATE bot_owner_transfer_requests SET status='cancelled'
+                   WHERE bot_id=? AND requester_user_id=? AND status='pending'""",
+                (bot_id, requester_user_id),
+            )
+        return cursor.rowcount > 0
+
     def create_transfer_request(
         self, bot_id: str, requester_user_id: str, target_user_id: str,
     ) -> str:
