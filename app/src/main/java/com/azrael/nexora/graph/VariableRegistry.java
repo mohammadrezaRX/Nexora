@@ -20,7 +20,7 @@ public final class VariableRegistry {
     private static final Pattern TEMPLATE =
             Pattern.compile("\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.]*)\\s*\\}\\}");
     private static final Pattern NUMERIC_TEMPLATE =
-            Pattern.compile("\\{\\{\\s*((?:(?:user|bot)\\.)?[A-Za-z_][A-Za-z0-9_]*)\\s*\\}\\}");
+            Pattern.compile("\\{\\{\\s*((?:(?:user|bot|template)\\.)?[A-Za-z_][A-Za-z0-9_]*)\\s*\\}\\}");
     private static final Set<String> TYPES = set(
             "any", "text", "number", "boolean", "file_ref", "file_info", "file_list"
     );
@@ -57,13 +57,15 @@ public final class VariableRegistry {
         String value = name == null ? "" : name.trim();
         if ("user".equals(scope)) return value.startsWith("user.") ? value : "user." + value;
         if ("bot".equals(scope)) return value.startsWith("bot.") ? value : "bot." + value;
+        if ("template".equals(scope)) return value.startsWith("template.") ? value : "template." + value;
         return value;
     }
 
     private static boolean validName(String name) {
         if (name == null || name.isEmpty()) return false;
         String base = name.startsWith("user.") ? name.substring(5)
-                : (name.startsWith("bot.") ? name.substring(4) : name);
+                : (name.startsWith("bot.") ? name.substring(4)
+                : (name.startsWith("template.") ? name.substring(9) : name));
         return base.matches("[A-Za-z_][A-Za-z0-9_]*");
     }
 
@@ -241,6 +243,39 @@ public final class VariableRegistry {
                     registry.add(rawName, "file_ref", scope,
                             variableLabel("ارجاع فایل", rawName, "file_ref"),
                             node.id, false, strict);
+                    break;
+                }
+                case "template.customization": {
+                    JSONObject innerGraph = config.optJSONObject("graph");
+                    JSONArray innerNodes = innerGraph == null ? null : innerGraph.optJSONArray("nodes");
+                    if (innerNodes != null) {
+                        for (int i = 0; i < innerNodes.length(); i++) {
+                            JSONObject inner = innerNodes.optJSONObject(i);
+                            if (inner == null || !"template.output".equals(inner.optString("kind"))) continue;
+                            JSONObject output = inner.optJSONObject("config");
+                            if (output == null) continue;
+                            String key = output.optString("key", "");
+                            if (!key.isEmpty())
+                                registry.add("template." + key, "text", "template",
+                                        variableLabel("خروجی شخصی‌سازی", "template." + key, "text"),
+                                        node.id, true, strict);
+                        }
+                    } else {
+                        // Backward compatibility for the original schema-only manifest.
+                        JSONObject schema = config.optJSONObject("schema");
+                        JSONArray fields = schema == null ? null : schema.optJSONArray("fields");
+                        if (fields != null) {
+                            for (int i = 0; i < fields.length(); i++) {
+                                JSONObject item = fields.optJSONObject(i);
+                                if (item == null) continue;
+                                String key = item.optString("key", "");
+                                if (!key.isEmpty())
+                                    registry.add("template." + key, "any", "template",
+                                            variableLabel("تنظیم قالب", "template." + key, "any"),
+                                            node.id, true, strict);
+                            }
+                        }
+                    }
                     break;
                 }
                 case "data.record": {
