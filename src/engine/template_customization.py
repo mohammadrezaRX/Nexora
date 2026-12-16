@@ -222,6 +222,7 @@ def validate_customization_graph(raw: Any) -> dict[str, Any]:
 
     by_id: dict[str, dict[str, Any]] = {}
     field_keys: set[str] = set()
+    local_variable_keys: set[str] = set()
     output_count = 0
     for item in nodes:
         if not isinstance(item, dict):
@@ -273,6 +274,7 @@ def validate_customization_graph(raw: Any) -> dict[str, Any]:
                 raise TemplateCustomizationError("در گراف شخصی‌سازی فقط متغیرهای موقت و محلی مجاز هستند.")
             if isinstance(value, float) and not math.isfinite(value):
                 raise TemplateCustomizationError("مقدار متغیر باید محدود و معتبر باشد.")
+            local_variable_keys.add(name)
         elif kind == "template.output":
             key = config.get("key")
             value = config.get("value")
@@ -332,11 +334,34 @@ def validate_customization_graph(raw: Any) -> dict[str, Any]:
     if reachable != set(by_id):
         raise TemplateCustomizationError("تمام بلوک‌های ویرایشگر شخصی‌سازی باید به شروع مستقل متصل باشند.")
 
+    reference_pattern = re.compile(r"{{\\s*([A-Za-z_][A-Za-z0-9_.]*)\\s*}}")
     for item in nodes:
-        if item["kind"] == "logic.condition":
-            variable = item["config"]["variable"]
-            if variable.startswith("form.") and variable[5:] not in field_keys:
-                raise TemplateCustomizationError(f"فیلد «{variable[5:]}» در فرم تعریف نشده است.")
+        kind = item["kind"]
+        config = item["config"]
+        if kind == "logic.condition":
+            variable = config["variable"]
+            if variable.startswith("form."):
+                if variable[5:] not in field_keys:
+                    raise TemplateCustomizationError(f"فیلد «{variable[5:]}» در فرم تعریف نشده است.")
+            elif variable not in local_variable_keys:
+                raise TemplateCustomizationError(f"متغیر محلی «{variable}» تعریف نشده است.")
+
+        values_to_check = []
+        if kind == "data.set_variable":
+            values_to_check.append(config.get("value", ""))
+        elif kind == "template.output":
+            values_to_check.append(config.get("value", ""))
+
+        for template_text in values_to_check:
+            if not isinstance(template_text, str):
+                continue
+            for match in reference_pattern.finditer(template_text):
+                reference = match.group(1)
+                if reference.startswith("form."):
+                    if reference[5:] not in field_keys:
+                        raise TemplateCustomizationError(f"فیلد «{reference[5:]}» در فرم تعریف نشده است.")
+                elif reference not in local_variable_keys:
+                    raise TemplateCustomizationError(f"متغیر محلی «{reference}» تعریف نشده است.")
 
     result = dict(raw)
     result["nodes"] = nodes
