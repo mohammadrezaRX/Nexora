@@ -402,7 +402,11 @@ class AdminPanelController:
         ids = [[f"nxadmin:{action}perm:{index}"] for index in range(len(shown))]
         rows.append(["↩ بازگشت"])
         ids.append(["nxadmin:permissions"])
-        suffix = "\nفقط دسترسی‌هایی نمایش داده می‌شوند که در گراف تعریف شده‌اند."
+        suffix = (
+            "\\nاین فهرست فقط کلیدهای فعال در شرط‌های گراف را برای اعطا نشان می‌دهد."
+            if action == "grant" else
+            "\\nاین فهرست فقط دسترسی‌های مستقیمی را نشان می‌دهد که اکنون روی این حساب ثبت شده‌اند."
+        )
         if len(keys) > len(shown):
             suffix += f"\n۱۸ مورد اول از {len(keys)} مورد نمایش داده شده‌اند."
         await self._send(client, chat_id, "دسترسی موردنظر را انتخاب کن." + suffix, rows, ids)
