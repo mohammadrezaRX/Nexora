@@ -102,6 +102,89 @@ class SQLiteAdminCredentialStore:
                 )
         return matched
 
+    def accept_owner_transfer(
+        self, bot_id: str, target_user_id: str, transfer_token: str, new_code: str,
+    ) -> str | None:
+        """Atomically accept a one-time transfer and rotate the owner code."""
+        if not isinstance(bot_id, str) or not bot_id.strip() or len(bot_id) > 128:
+            return None
+        if not isinstance(target_user_id, str) or not target_user_id.strip() or len(target_user_id) > 128:
+            return None
+        if not isinstance(transfer_token, str) or not transfer_token or len(transfer_token) > 256:
+            return None
+        secret = validate_admin_code(new_code)
+        salt = secrets.token_bytes(16)
+        digest = _derive(secret, salt)
+        token_hash = hashlib.sha256(transfer_token.encode("ascii", errors="ignore")).digest()
+
+        with transaction(self.database_path) as connection:
+            rows = connection.execute(
+                """SELECT request_id, requester_user_id, token_hash
+                   FROM bot_owner_transfer_requests
+                   WHERE bot_id=? AND target_user_id=? AND status='pending'
+                     AND expires_at > CURRENT_TIMESTAMP
+                   ORDER BY created_at DESC LIMIT 10""",
+                (bot_id.strip(), target_user_id.strip()),
+            ).fetchall()
+            selected = next(
+                (row for row in rows
+                 if hmac.compare_digest(token_hash, bytes(row["token_hash"]))),
+                None,
+            )
+            if selected is None:
+                return None
+
+            current = connection.execute(
+                "SELECT owner_user_id FROM bots WHERE bot_id=? AND status != 'deleted'",
+                (bot_id.strip(),),
+            ).fetchone()
+            if current is None or current["owner_user_id"] != selected["requester_user_id"]:
+                connection.execute(
+                    "UPDATE bot_owner_transfer_requests SET status='cancelled' WHERE request_id=?",
+                    (selected["request_id"],),
+                )
+                return None
+
+            connection.execute(
+                "INSERT OR IGNORE INTO users (user_id) VALUES (?)",
+                (target_user_id.strip(),),
+            )
+            updated = connection.execute(
+                """UPDATE bots SET owner_user_id=?, updated_at=CURRENT_TIMESTAMP
+                   WHERE bot_id=? AND owner_user_id=? AND status != 'deleted'""",
+                (target_user_id.strip(), bot_id.strip(), selected["requester_user_id"]),
+            )
+            if updated.rowcount != 1:
+                return None
+
+            connection.execute(
+                """INSERT INTO bot_admin_credentials
+                   (bot_id, code_salt, code_hash, hash_n, hash_r, hash_p,
+                    is_active, failed_attempts, locked_until)
+                   VALUES (?, ?, ?, ?, ?, ?, 1, 0, NULL)
+                   ON CONFLICT(bot_id) DO UPDATE SET
+                     code_salt=excluded.code_salt, code_hash=excluded.code_hash,
+                     hash_n=excluded.hash_n, hash_r=excluded.hash_r, hash_p=excluded.hash_p,
+                     is_active=1, failed_attempts=0, locked_until=NULL,
+                     updated_at=CURRENT_TIMESTAMP""",
+                (bot_id.strip(), salt, digest, _SCRYPT_N, _SCRYPT_R, _SCRYPT_P),
+            )
+            connection.execute(
+                """UPDATE bot_owner_transfer_requests SET status='accepted',
+                   accepted_at=CURRENT_TIMESTAMP WHERE request_id=?""",
+                (selected["request_id"],),
+            )
+            connection.execute(
+                """UPDATE bot_owner_transfer_requests SET status='cancelled'
+                   WHERE bot_id=? AND status='pending' AND request_id != ?""",
+                (bot_id.strip(), selected["request_id"]),
+            )
+            connection.execute(
+                "DELETE FROM bot_admin_sessions WHERE bot_id=?",
+                (bot_id.strip(),),
+            )
+            return str(selected["requester_user_id"])
+
     def set_active(self, bot_id: str, enabled: bool) -> bool:
         if type(enabled) is not bool:
             raise AdminCredentialError("Admin trigger state must be boolean.")
