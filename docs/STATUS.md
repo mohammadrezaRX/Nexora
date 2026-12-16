@@ -133,3 +133,15 @@ Updated: 2026-12-14
 - Android resources and Java sources compiled, the Debug APK was packaged, and the workflow uploaded artifact `NEXORA-editor-v2-debug-apk`.
 - Artifact size: 1,384,536 bytes. Artifact expires December 27, 2026.
 - Physical-device installation and live Rubika keyboard interaction have not yet been verified for this pass.
+
+
+## Bot account, permission and ownership management (2026-12-16)
+
+- Integrated the live Engine management API source, migrations, scripts, docs and automated tests with the current Android editor branch in `management-ownership`.
+- Android Bot Management now exposes account ID add/reactivate, disable/enable and removal; direct permission grant/revoke; role assignment/removal; role permission grant/revoke; permission and role creation/removal.
+- The API returns the current `owner_user_id` in bot lists and management snapshots.
+- Added a confirmed ownership-transfer operation. The app asks for the recipient ID, requires the exact bot ID to be typed as confirmation, then presents a final confirmation dialog.
+- The Engine validates that the expected current owner still matches, the recipient exists and is active, and the recipient remains under the 10-bot limit. Ownership is changed atomically; successful transfers are written to `bot_ownership_transfers`.
+- Transfer preserves the bot's graph versions, credentials, runtime status and per-bot account/role/permission configuration. Owner-scoped bot lists automatically show the bot to the new owner and hide it from the previous owner.
+- Added migration `015_bot_ownership_transfers.sql` and API coverage for successful transfers, incorrect confirmation, stale owner IDs, inactive recipients, self-transfer and quota enforcement.
+- Verification/build and physical-device QA are intentionally deferred until the full management milestone is complete; no manual device test has been requested or performed in this stage.
