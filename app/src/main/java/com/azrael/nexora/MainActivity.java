@@ -2357,7 +2357,7 @@ public final class MainActivity extends Activity {
                         typeCode, savedBoolean);
             }
         }
-        if (dataRows.isEmpty()) {
+        if (dataRows.isEmpty() && existing == null) {
             addDataStoreTypedFieldRow(dataFieldsContainer, dataRows, "name",
                     "{{message_text}}", "text", false);
         }
@@ -2408,8 +2408,9 @@ public final class MainActivity extends Activity {
         EditText resultVariable = addField(advanced, "نام متغیر دریافت نتیجه (اختیاری)",
                 existing == null ? "" : existing.config.optString("result_variable", ""));
 
-        advanced.addView(text("اتصال فیلدهای خوانده‌شده به متغیرها (اختیاری)",
-                10, colorMuted(), false));
+        TextView mappingTitle = text("اتصال فیلدهای خوانده‌شده به متغیرها (اختیاری)",
+                10, colorMuted(), false);
+        advanced.addView(mappingTitle);
         LinearLayout mappingContainer = new LinearLayout(this);
         mappingContainer.setOrientation(LinearLayout.VERTICAL);
         advanced.addView(mappingContainer);
@@ -2452,6 +2453,7 @@ public final class MainActivity extends Activity {
             setFieldVisibility(prefix, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(idVariable, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(resultVariable, !list ? View.VISIBLE : View.GONE);
+            mappingTitle.setVisibility(get || update ? View.VISIBLE : View.GONE);
             mappingContainer.setVisibility(get || update ? View.VISIBLE : View.GONE);
             addMappingRow.setVisibility(get || update ? View.VISIBLE : View.GONE);
             setAdvancedSectionVisible(advanced, true);
