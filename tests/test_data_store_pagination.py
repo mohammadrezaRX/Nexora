@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.storage.database import initialize_database
+from src.storage.database import initialize_database, transaction
 from src.storage.data_store import SQLiteDataStore, InMemoryDataStore
 
 
@@ -12,6 +12,13 @@ class DataStorePaginationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Path(self.temp.name) / "data.sqlite"
         initialize_database(self.db)
+        with transaction(self.db) as connection:
+            connection.execute("INSERT INTO users (user_id) VALUES ('owner-a')")
+            connection.execute(
+                """INSERT INTO bots
+                   (bot_id, owner_user_id, display_name, platform_bot_id, status)
+                   VALUES ('bot-a', 'owner-a', 'DataStore tests', 'platform-data-store', 'disabled')"""
+            )
         self.store = SQLiteDataStore(self.db)
         self.scope = ("bot-a", "bot", "bot-a", "catalog")
 
