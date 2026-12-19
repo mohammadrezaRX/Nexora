@@ -119,7 +119,7 @@ class SQLiteSupportTicketStore:
     def _operator_ids(raw: Any) -> tuple[str, ...]:
         """Parse the authorized Rubika sender IDs saved for a shared support chat."""
         value = str(raw or "")
-        ids = tuple(part.strip() for part in re.split(r"[,،;\\r\\n]+", value) if part.strip())
+        ids = tuple(part.strip() for part in re.split(r"[,،;\r\n]+", value) if part.strip())
         if not ids or len(ids) > 20 or any(len(item) > 128 for item in ids):
             return ()
         if len(set(ids)) != len(ids):
