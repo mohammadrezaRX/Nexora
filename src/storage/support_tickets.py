@@ -263,6 +263,19 @@ class SQLiteSupportTicketStore:
             )
             return {"ticket_id": row["ticket_id"], "chat_id": row["chat_id"]}
 
+    def is_operator_chat(self, bot_id: str, operator_chat_id: str) -> bool:
+        """Identify shared support conversations so operator chatter is not treated as a customer."""
+        operator_chat_id = str(operator_chat_id or "").strip()
+        if not operator_chat_id:
+            return False
+        with managed_connection(self.database_path) as connection:
+            row = connection.execute(
+                """SELECT 1 FROM support_tickets
+                   WHERE bot_id=? AND operator_chat_id=? LIMIT 1""",
+                (bot_id, operator_chat_id),
+            ).fetchone()
+        return row is not None
+
     def events(
         self, bot_id: str, chat_id: str, ticket_id: str, limit: int = 30
     ) -> list[dict[str, Any]]:
