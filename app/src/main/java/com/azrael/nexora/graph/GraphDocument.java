@@ -1377,6 +1377,10 @@ public final class GraphDocument {
         graph.addNode("condition_human", "logic.condition",
                 config("variable", "support_menu", "operator", "eq", "value", "support_human"), 520, 940);
 
+        graph.addNode("remove_keypad_new", "message.remove_keypad", new JSONObject(), 90, 800);
+        graph.addNode("remove_keypad_followup", "message.remove_keypad", new JSONObject(), 520, 950);
+        graph.addNode("remove_keypad_human", "message.remove_keypad", new JSONObject(), 1100, 970);
+
         graph.addNode("subject_input", "input.capture", config(
                 "variable", "ticket_subject",
                 "prompt", "📝 موضوع درخواستت را در یک جمله بنویس.\nمثلاً: مشکل در ورود به حساب",
@@ -1403,15 +1407,15 @@ public final class GraphDocument {
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 32,
                 "invalid_message", "کد پیگیری معتبر نیست. آن را دقیقاً از پیام ثبت درخواست کپی کن."
-        ), 520, 970);
+        ), 520, 1140);
         graph.addNode("ticket_lookup", "support.ticket_lookup",
-                config("ticket_id_variable", "ticket_id_query"), 520, 1160);
+                config("ticket_id_variable", "ticket_id_query"), 520, 1330);
         graph.addNode("ticket_found_reply", "message.send_text", config(
                 "text", "🔎 نتیجهٔ پیگیری درخواست\n\n🆔 کد: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n📍 وضعیت: {{ticket_status_label}}\n🕒 زمان ثبت: {{ticket_created_at}}\n\n📚 آخرین تغییرات:\n{{ticket_history}}\n\nپاسخ پشتیبان در همین گفت‌وگو برایت ارسال می‌شود."
-        ), 350, 1360);
+        ), 350, 1530);
         graph.addNode("ticket_missing_reply", "message.send_text", config(
                 "text", "⚠️ درخواستی با این کد در این گفت‌وگو پیدا نشد.\n\nکد را بررسی کن و دوباره بفرست؛ توجه داشته باش که هر درخواست فقط در گفت‌وگوی ثبت‌شدهٔ خودش قابل پیگیری است."
-        ), 720, 1360);
+        ), 720, 1530);
 
         graph.addNode("contact_input", "input.capture", config(
                 "variable", "contact_message",
@@ -1419,33 +1423,33 @@ public final class GraphDocument {
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 2000,
                 "invalid_message", "پیام باید حداقل ۵ نویسه داشته باشد. لطفاً دوباره ارسال کن."
-        ), 1000, 970);
+        ), 1100, 1160);
         graph.addNode("contact_subject_value", "data.set_variable", config(
                 "name", "contact_subject",
                 "scope", "temporary",
                 "value_type", "text",
                 "value", "ارتباط با پشتیبان انسانی"
-        ), 1000, 1160);
+        ), 1100, 1350);
         graph.addNode("contact_ticket_create", "support.ticket_create", config(
                 "subject_variable", "contact_subject",
                 "description_variable", "contact_message",
                 "category", "human_support"
-        ), 1000, 1350);
+        ), 1100, 1540);
 
         // Both normal requests and direct human-contact requests reach the same
         // handoff, so every submitted ticket is actually delivered to the operator.
         graph.addNode("operator_handoff", "support.handoff",
-                config("operator_chat_id", "", "operator_sender_id", ""), 520, 1540);
+                config("operator_chat_id", "", "operator_sender_id", ""), 520, 1760);
         graph.addNode("ticket_created_reply", "message.send_text", config(
                 "text", "✅ درخواستت با موفقیت برای پشتیبانی ارسال شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n📍 وضعیت: در انتظار پشتیبان\n\n{{template.ticket_note}}"
-        ), 350, 1740);
+        ), 350, 1960);
         graph.addNode("ticket_unconfigured_reply", "message.send_text", config(
                 "text", "✅ درخواستت ثبت شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n\n⚠️ این ربات هنوز به حساب اپراتور متصل نشده است. مدیر ربات باید شناسه گفت‌وگو و شناسه کاربری اپراتور را در تنظیمات NEXORA وارد کند."
-        ), 720, 1740);
+        ), 720, 1960);
 
         graph.addNode("menu_error_reply", "message.send_text", config(
                 "text", "گزینه انتخاب‌شده قابل تشخیص نیست. لطفاً دوباره از میان گزینه‌های 1، 2 و 3 انتخاب کن."
-        ), 520, 950);
+        ), 520, 1150);
 
         String[] branchNodes = {
                 "menu_wait_end", "menu_invalid_end", "subject_wait_end", "subject_invalid_end",
@@ -1466,11 +1470,14 @@ public final class GraphDocument {
         connect(graph, "menu_input", "captured", "condition_new");
         connect(graph, "menu_input", "waiting", "menu_wait_end");
         connect(graph, "menu_input", "invalid", "menu_invalid_end");
-        connect(graph, "condition_new", "true", "subject_input");
+        connect(graph, "condition_new", "true", "remove_keypad_new");
+        connect(graph, "remove_keypad_new", "next", "subject_input");
         connect(graph, "condition_new", "false", "condition_followup");
-        connect(graph, "condition_followup", "true", "ticket_id_input");
+        connect(graph, "condition_followup", "true", "remove_keypad_followup");
+        connect(graph, "remove_keypad_followup", "next", "ticket_id_input");
         connect(graph, "condition_followup", "false", "condition_human");
-        connect(graph, "condition_human", "true", "contact_input");
+        connect(graph, "condition_human", "true", "remove_keypad_human");
+        connect(graph, "remove_keypad_human", "next", "contact_input");
         connect(graph, "condition_human", "false", "menu_error_reply");
         connect(graph, "menu_error_reply", "next", "menu_error_end");
 
