@@ -2324,14 +2324,17 @@ public final class MainActivity extends Activity {
         fields.addView(text("بلوک‌هایی که با هم کار می‌کنند باید نام مجموعه یکسانی داشته باشند.",
                 10, colorMuted(), false));
 
-        EditText recordId = addField(fields, "شناسه رکورد",
+        LinearLayout recordIdContainer = new LinearLayout(this);
+        recordIdContainer.setOrientation(LinearLayout.VERTICAL);
+        fields.addView(recordIdContainer);
+        EditText recordId = addField(recordIdContainer, "شناسه رکورد",
                 existing == null ? "" : existing.config.optString("record_id"));
-        addVariableInsertionRow(fields, recordId);
+        addVariableInsertionRow(recordIdContainer, recordId);
 
-        fields.addView(text("فیلدهای اطلاعات؛ هر ردیف یک بخش از رکورد است.",
-                10, colorMuted(), false));
         LinearLayout dataFieldsContainer = new LinearLayout(this);
         dataFieldsContainer.setOrientation(LinearLayout.VERTICAL);
+        dataFieldsContainer.addView(text("فیلدهای اطلاعات؛ هر ردیف یک بخش از رکورد است.",
+                10, colorMuted(), true));
         fields.addView(dataFieldsContainer);
         List<DataStoreFieldRow> dataRows = new ArrayList<>();
         JSONObject savedFields = existing == null ? null : existing.config.optJSONObject("fields");
@@ -2405,7 +2408,7 @@ public final class MainActivity extends Activity {
         EditText resultVariable = addField(advanced, "نام متغیر دریافت نتیجه (اختیاری)",
                 existing == null ? "" : existing.config.optString("result_variable", ""));
 
-        fields.addView(text("اتصال فیلدهای خوانده‌شده به متغیرها (اختیاری)",
+        advanced.addView(text("اتصال فیلدهای خوانده‌شده به متغیرها (اختیاری)",
                 10, colorMuted(), false));
         LinearLayout mappingContainer = new LinearLayout(this);
         mappingContainer.setOrientation(LinearLayout.VERTICAL);
@@ -2441,7 +2444,7 @@ public final class MainActivity extends Activity {
             boolean list = "list".equals(code);
             boolean needsRecordId = get || update || delete;
 
-            setFieldVisibility(recordId, needsRecordId ? View.VISIBLE : View.GONE);
+            recordIdContainer.setVisibility(needsRecordId ? View.VISIBLE : View.GONE);
             dataFieldsContainer.setVisibility(create || update ? View.VISIBLE : View.GONE);
             addFieldRow.setVisibility(create || update ? View.VISIBLE : View.GONE);
             setFieldVisibility(itemsPerMessage, list ? View.VISIBLE : View.GONE);
@@ -2449,8 +2452,8 @@ public final class MainActivity extends Activity {
             setFieldVisibility(prefix, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(idVariable, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(resultVariable, !list ? View.VISIBLE : View.GONE);
-            setFieldVisibility(mappingContainer, get || update ? View.VISIBLE : View.GONE);
-            setFieldVisibility(addMappingRow, get || update ? View.VISIBLE : View.GONE);
+            mappingContainer.setVisibility(get || update ? View.VISIBLE : View.GONE);
+            addMappingRow.setVisibility(get || update ? View.VISIBLE : View.GONE);
             setAdvancedSectionVisible(advanced, true);
         };
         operation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {

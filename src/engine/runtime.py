@@ -66,7 +66,13 @@ def _coerce_data_store_fields(fields: dict[str, Any], field_types: dict[str, Any
                     raise ValueError(f"مقدار فیلد «{name}» باید عدد معتبر باشد.") from None
             if not number.is_finite():
                 raise ValueError(f"مقدار فیلد «{name}» باید عدد محدود و معتبر باشد.")
-            result[name] = int(number) if number == number.to_integral_value() else float(number)
+            if number == number.to_integral_value():
+                result[name] = int(number)
+            else:
+                converted = float(number)
+                if not math.isfinite(converted):
+                    raise ValueError(f"مقدار فیلد «{name}» خارج از محدودهٔ عددی پشتیبانی‌شده است.")
+                result[name] = converted
         elif kind == "boolean":
             if isinstance(value, bool):
                 result[name] = value

@@ -261,7 +261,9 @@ def _validate_node_config(node) -> None:
         if not isinstance(field_types, dict) or len(field_types) > 32:
             raise GraphValidationError(f"Node {node.node_id} has invalid data field types.")
         for field_name, field_type in field_types.items():
-            if field_name not in fields or field_type not in {"text", "number", "boolean"}:
+            if (not isinstance(field_name, str) or field_name not in fields
+                    or not isinstance(field_type, str)
+                    or field_type not in {"text", "number", "boolean"}):
                 raise GraphValidationError(f"Node {node.node_id} has an unsupported data field type.")
         try:
             encoded_fields = __import__("json").dumps(fields, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
