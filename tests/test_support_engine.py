@@ -259,7 +259,7 @@ class SupportEngineTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(self.tickets.assign_operator(
             "bot-a", "customer-chat", ticket["ticket_id"],
-            "support-group", "operator-one,operator-two",
+            "support-group", "operator-one\\noperator-two",
         ))
         self.assertTrue(self.tickets.is_operator_chat("bot-a", "support-group"))
         self.assertFalse(self.tickets.is_operator_chat("bot-a", "customer-chat"))
