@@ -927,7 +927,7 @@ class BotEngine:
                     "display_template", "نام: {{name}}"
                 )).strip()
                 if not display_template:
-                    display_template = "🗂 {{record_id}}\n{{name}}"
+                    display_template = "نام: {{name}}"
                 rendered_records = []
                 first_index = (record["page"] - 1) * record["page_size"] + 1
                 for index, item in enumerate(record["records"], start=first_index):

@@ -2409,7 +2409,7 @@ public final class MainActivity extends Activity {
             }
             config.put("field_variables", mappingObject);
             savePrimitiveConfig(existing, "data.store", config,
-                    "بلوک مخزن داده اضافه شد؛ عملیات ساخت، ویرایش، فیلتر و پیمایش از همین بلوک انجام می‌شود.");
+                    "بلوک مخزن داده اضافه شد؛ همهٔ عملیات نگهداری و نمایش اطلاعات از همین بلوک انجام می‌شود.");
         });
     }
 
