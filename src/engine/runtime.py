@@ -299,7 +299,12 @@ class BotEngine:
                                 "Could not consume data-store navigation action (%s)",
                                 type(exc).__name__,
                             )
+        # Old/foreign page buttons must never restart the bot's normal entry flow.
+        stale_navigation_click = bool(
+            button_id and button_id.startswith("ds_") and navigation_node_id is None
+        )
         current_id: str | None = (
+            None if stale_navigation_click else
             navigation_node_id
             if navigation_node_id is not None
             else resume_node.node_id

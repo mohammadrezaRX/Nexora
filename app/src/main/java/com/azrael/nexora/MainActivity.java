@@ -2332,7 +2332,7 @@ public final class MainActivity extends Activity {
         EditText startPage = addIntegerField(browseContainer, "شماره صفحه شروع",
                 existing == null ? "1" : String.valueOf(existing.config.optInt("start_page", 1)));
 
-        fields.addView(text("دسته‌بندی و فیلتر (اختیاری)", 11, colorMuted(), true));
+        browseContainer.addView(text("دسته‌بندی و فیلتر (اختیاری)", 11, colorMuted(), true));
         EditText categoryField = addField(browseContainer, "نام فیلد دسته‌بندی؛ مانند: category",
                 existing == null ? "" : existing.config.optString("category_field", ""));
         EditText categoryValue = addField(browseContainer, "مقدار دسته‌بندی؛ مانند: books",
@@ -2388,7 +2388,7 @@ public final class MainActivity extends Activity {
         EditText nextLabel = addField(browseContainer, "عنوان دکمه صفحه بعد",
                 existing == null ? "صفحه بعد ▶" : existing.config.optString("next_label", "صفحه بعد ▶"));
 
-        fields.addView(text("نام فیلدها را در قالب با {{name}}، {{price}} و مانند آن بنویس. شناسه رکورد با {{record_id}} و شماره صفحه با {{store_page}} در دسترس است.",
+        browseContainer.addView(text("نام فیلدها را در قالب با {{name}}، {{price}} و مانند آن بنویس. شناسه رکورد با {{record_id}} و شماره صفحه با {{store_page}} در دسترس است.",
                 10, colorMuted(), false));
 
         Runnable refresh = () -> {

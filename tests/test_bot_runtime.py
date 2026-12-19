@@ -464,6 +464,17 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime("active-bot", next_page)
         self.assertIn("item-2: Beta", client.sent[-1][1])
         self.assertIn("صفحه 2 از 2", client.sent[-1][1])
+        sent_before_stale_click = len(client.sent)
+        stale_click = RubikaUpdate.from_api({
+            "type": "ReceiveInlineMessage",
+            "inline_message": {
+                "chat_id": "chat-1", "sender_id": "user-1",
+                "message_id": "old-inline-click", "text": "بعد ▶",
+                "aux_data": {"button_id": navigation_id},
+            },
+        })
+        await self.runtime("active-bot", stale_click)
+        self.assertEqual(len(client.sent), sent_before_stale_click)
 
         with managed_connection(self.db) as con:
             execution = con.execute(
