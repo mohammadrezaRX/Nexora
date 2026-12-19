@@ -2401,6 +2401,9 @@ public final class MainActivity extends Activity {
         advanced.addView(text("محل نگهداری اطلاعات", 10, colorMuted(), true));
         advanced.addView(scope, spinnerParams());
 
+        EditText customRecordId = addField(advanced, "شناسه دلخواه رکورد (اختیاری؛ خالی = خودکار)",
+                existing != null && "create".equals(existing.config.optString("operation", ""))
+                        ? existing.config.optString("record_id", "") : "");
         EditText prefix = addField(advanced, "پیشوند شناسه خودکار (اختیاری)",
                 existing == null ? "" : existing.config.optString("id_prefix", ""));
         EditText idVariable = addField(advanced, "نام متغیر شناسه ساخته‌شده (اختیاری)",
@@ -2450,6 +2453,7 @@ public final class MainActivity extends Activity {
             addFieldRow.setVisibility(create || update ? View.VISIBLE : View.GONE);
             setFieldVisibility(itemsPerMessage, list ? View.VISIBLE : View.GONE);
             browseContainer.setVisibility(list ? View.VISIBLE : View.GONE);
+            setFieldVisibility(customRecordId, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(prefix, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(idVariable, create ? View.VISIBLE : View.GONE);
             setFieldVisibility(resultVariable, !list ? View.VISIBLE : View.GONE);
@@ -2475,7 +2479,9 @@ public final class MainActivity extends Activity {
             config.put("operation", operationCode);
             config.put("collection", collection.getText().toString().trim());
             config.put("scope", scopeCodes[selectedScope]);
-            config.put("record_id", recordId.getText().toString().trim());
+            config.put("record_id", "create".equals(operationCode)
+                    ? customRecordId.getText().toString().trim()
+                    : recordId.getText().toString().trim());
             config.put("id_prefix", prefix.getText().toString().trim());
             config.put("id_variable", idVariable.getText().toString().trim());
             config.put("result_variable", resultVariable.getText().toString().trim());
