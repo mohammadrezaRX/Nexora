@@ -7,6 +7,7 @@ from src.storage.data_store import SQLiteDataStore, InMemoryDataStore
 
 
 class DataStorePaginationTests(unittest.TestCase):
+    # SQLite database helpers require pathlib.Path.
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Path(self.temp.name) / "data.sqlite"
