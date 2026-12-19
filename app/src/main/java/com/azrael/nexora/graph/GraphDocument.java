@@ -1325,7 +1325,7 @@ public final class GraphDocument {
         ));
         customization.addAction("template.output", config(
                 "key", "welcome_message",
-                "value", "🌿 سلام!\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\n\n{{form.welcome_note}}\n\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\n\n1) ثبت درخواست جدید\n2) پیگیری درخواست قبلی\n3) ارتباط با پشتیبان انسانی\n\n👇 شماره گزینه را ارسال کن."
+                "value", "🌿 سلام!\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\n\n{{form.welcome_note}}\n\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\n\n👇 برای ادامه، یکی از دکمه‌های زیر را انتخاب کن."
         ));
         customization.addAction("template.output", config(
                 "key", "ticket_note",
@@ -1340,22 +1340,41 @@ public final class GraphDocument {
             throw new IllegalStateException("ذخیره تنظیمات فرم پشتیبانی ممکن نشد.", error);
         }
 
+        graph.addNode("menu_keypad", "message.send_keypad", config(
+                "text", "{{template.welcome_message}}",
+                "rows", new org.json.JSONArray().put(
+                        new org.json.JSONArray()
+                                .put("📝 ثبت درخواست")
+                                .put("🔎 پیگیری درخواست")
+                                .put("💬 پشتیبان انسانی")
+                ),
+                "button_ids", new org.json.JSONArray().put(
+                        new org.json.JSONArray()
+                                .put("support_new")
+                                .put("support_followup")
+                                .put("support_human")
+                )
+        ), 520, 200);
+
         graph.addNode("menu_input", "input.capture", config(
                 "variable", "support_menu",
                 "prompt", "{{template.welcome_message}}",
+                "send_prompt", false,
+                "input_source", "button_id",
                 "ttl_seconds", 2592000,
                 "input_type", "choice",
-                "choices", new org.json.JSONArray().put("1").put("2").put("3"),
-                "min_length", 1, "max_length", 1,
-                "invalid_message", "⚠️ گزینه معتبر نیست. لطفاً فقط عدد 1، 2 یا 3 را ارسال کن."
-        ), 520, 200);
+                "choices", new org.json.JSONArray()
+                        .put("support_new").put("support_followup").put("support_human"),
+                "min_length", 1, "max_length", 64,
+                "invalid_message", "⚠️ لطفاً یکی از دکمه‌های منو را انتخاب کن."
+        ), 520, 390);
 
         graph.addNode("condition_new", "logic.condition",
-                config("variable", "support_menu", "operator", "eq", "value", "1"), 520, 390);
+                config("variable", "support_menu", "operator", "eq", "value", "support_new"), 520, 580);
         graph.addNode("condition_followup", "logic.condition",
-                config("variable", "support_menu", "operator", "eq", "value", "2"), 520, 570);
+                config("variable", "support_menu", "operator", "eq", "value", "support_followup"), 520, 760);
         graph.addNode("condition_human", "logic.condition",
-                config("variable", "support_menu", "operator", "eq", "value", "3"), 520, 750);
+                config("variable", "support_menu", "operator", "eq", "value", "support_human"), 520, 940);
 
         graph.addNode("subject_input", "input.capture", config(
                 "variable", "ticket_subject",
@@ -1441,7 +1460,8 @@ public final class GraphDocument {
         for (int i = 0; i < branchNodes.length; i++)
             graph.addNode(branchNodes[i], "flow.end", new JSONObject(), branchX[i], branchY[i]);
 
-        connect(graph, "trigger_message", "next", "menu_input");
+        connect(graph, "trigger_message", "next", "menu_keypad");
+        connect(graph, "menu_keypad", "next", "menu_input");
         connect(graph, "menu_input", "captured", "condition_new");
         connect(graph, "menu_input", "waiting", "menu_wait_end");
         connect(graph, "menu_input", "invalid", "menu_invalid_end");
