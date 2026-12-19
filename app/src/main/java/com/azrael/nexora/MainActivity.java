@@ -834,7 +834,7 @@ public final class MainActivity extends Activity {
         String[] options = {
                 darkMode ? "فعال کردن حالت روشن" : "فعال کردن حالت شب",
                 "مدیریت پروژه‌ها", "ذخیره پروژه در فایل", "باز کردن پروژه از فایل",
-                "گرفتن خروجی برای موتور ربات", "تنظیم حساب پشتیبان انسانی",
+                "گرفتن خروجی برای موتور ربات", "دسترسی اپراتورهای پشتیبانی",
                 "ساخت قالب ربات پشتیبانی", "مدیریت ربات‌ها"
         };
         showStyledChoiceDialog("تنظیمات", options, which -> {
@@ -4439,7 +4439,7 @@ public final class MainActivity extends Activity {
             case "support.ticket_create": return "ثبت درخواست";
             case "support.ticket_lookup": return "پیگیری درخواست";
             case "support.ticket_update": return "تغییر وضعیت درخواست";
-            case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            case "support.handoff": return "ارسال به گفت‌وگوی پشتیبانی";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
             case "flow.while": return "حلقه شرطی";
