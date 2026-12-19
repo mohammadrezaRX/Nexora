@@ -253,6 +253,48 @@ class SupportEngineTests(unittest.IsolatedAsyncioTestCase):
             [message[2] for message in self.sender.messages if message[1] == "customer-chat"],
         )
 
+    async def test_all_configured_operators_can_reply_in_shared_support_chat(self):
+        ticket = self.tickets.create(
+            "bot-a", "customer-chat", "مشکل ورود", "کد تأیید ارسال نمی‌شود"
+        )
+        self.assertTrue(self.tickets.assign_operator(
+            "bot-a", "customer-chat", ticket["ticket_id"],
+            "support-group", "operator-one,operator-two",
+        ))
+
+        self.assertIsNotNone(self.tickets.get_for_operator(
+            "bot-a", "support-group", "operator-two", ticket["ticket_id"],
+        ))
+        self.assertIsNone(self.tickets.get_for_operator(
+            "bot-a", "support-group", "unauthorized-user", ticket["ticket_id"],
+        ))
+        self.assertIsNone(self.tickets.add_operator_reply(
+            "bot-a", "support-group", "unauthorized-user",
+            ticket["ticket_id"], "نباید پذیرفته شود",
+        ))
+
+        reply = self.tickets.add_operator_reply(
+            "bot-a", "support-group", "operator-two",
+            ticket["ticket_id"], "در حال بررسی است.",
+        )
+        self.assertIsNotNone(reply)
+        self.assertEqual(
+            self.tickets.get("bot-a", "customer-chat", ticket["ticket_id"])["status"],
+            "in_progress",
+        )
+
+        self.assertIsNone(self.tickets.resolve_for_operator(
+            "bot-a", "support-group", "unauthorized-user", ticket["ticket_id"],
+        ))
+        resolved = self.tickets.resolve_for_operator(
+            "bot-a", "support-group", "operator-one", ticket["ticket_id"],
+        )
+        self.assertIsNotNone(resolved)
+        self.assertEqual(
+            self.tickets.get("bot-a", "customer-chat", ticket["ticket_id"])["status"],
+            "resolved",
+        )
+
     async def test_ticket_create_runtime_exposes_ticket_variables(self):
         definition = BotDefinition(
             "bot-a", 1, "start",
