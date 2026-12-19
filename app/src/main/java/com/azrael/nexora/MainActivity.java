@@ -4188,6 +4188,14 @@ public final class MainActivity extends Activity {
     private void createSupportBlueprint() {
         try {
             graph = GraphDocument.createSupportBlueprint();
+            SharedPreferences supportPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String operatorChatId = supportPrefs.getString(OPERATOR_CHAT, "");
+            String operatorSenderId = supportPrefs.getString(OPERATOR_SENDER, "");
+            for (GraphDocument.Node node : graph.nodes) {
+                if (!"support.handoff".equals(node.kind)) continue;
+                node.config.put("operator_chat_id", operatorChatId);
+                node.config.put("operator_sender_id", operatorSenderId);
+            }
             GraphValidator.validate(graph);
             buildScreen();
             supportProjectUri = null;
