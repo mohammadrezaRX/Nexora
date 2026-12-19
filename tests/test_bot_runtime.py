@@ -464,6 +464,17 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime("active-bot", next_page)
         self.assertIn("item-2: Beta", client.sent[-1][1])
         self.assertIn("صفحه 2 از 2", client.sent[-1][1])
+
+        with managed_connection(self.db) as con:
+            execution = con.execute(
+                "SELECT execution_id FROM executions WHERE bot_id='active-bot' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+            trace = con.execute(
+                "SELECT node_id FROM execution_steps WHERE execution_id=? ORDER BY step_index",
+                (execution["execution_id"],),
+            ).fetchall()
+        self.assertEqual([row["node_id"] for row in trace], ["browse", "end"])
+
         sent_before_stale_click = len(client.sent)
         stale_click = RubikaUpdate.from_api({
             "type": "ReceiveInlineMessage",
@@ -475,16 +486,6 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
         })
         await self.runtime("active-bot", stale_click)
         self.assertEqual(len(client.sent), sent_before_stale_click)
-
-        with managed_connection(self.db) as con:
-            execution = con.execute(
-                "SELECT execution_id FROM executions WHERE bot_id='active-bot' ORDER BY rowid DESC LIMIT 1"
-            ).fetchone()
-            trace = con.execute(
-                "SELECT node_id FROM execution_steps WHERE execution_id=? ORDER BY step_index",
-                (execution["execution_id"],),
-            ).fetchall()
-        self.assertEqual([row["node_id"] for row in trace], ["browse", "end"])
 
     async def test_missing_credential_skips_only_that_bot(self):
         self.add_bot(bot_id="active-bot", status="active", version_status="published")
