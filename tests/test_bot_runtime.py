@@ -409,13 +409,9 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "operation": "list", "collection": "catalog", "scope": "bot",
                     "record_id": "", "id_prefix": "", "id_variable": "",
                     "result_variable": "browse_result", "fields": {}, "field_variables": {},
-                    "page_size": 1, "start_page": 1, "category_field": "",
-                    "category_value": "", "filter_field": "", "filter_operator": "eq",
-                    "filter_value": "", "sort_by": "id", "sort_order": "asc",
-                    "display_template": "{{record_id}}: {{name}}",
-                    "page_footer": "صفحه {{store_page}} از {{store_pages}}",
+                    "items_per_message": 5, "sort_by": "id", "sort_order": "asc",
+                    "display_template": "نام: {{name}}",
                     "empty_template": "خالی", "inline_navigation": True,
-                    "previous_label": "◀ قبل", "next_label": "بعد ▶",
                 }),
                 ("end", "flow.end", {}),
             ]
@@ -434,14 +430,11 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
                  ("browse", "not_found", "end")],
             )
 
-        self.runtime.data_store.create(
-            "active-bot", "bot", "active-bot", "catalog",
-            {"name": "Alpha"}, record_id="item-1",
-        )
-        self.runtime.data_store.create(
-            "active-bot", "bot", "active-bot", "catalog",
-            {"name": "Beta"}, record_id="item-2",
-        )
+        for index in range(1, 8):
+            self.runtime.data_store.create(
+                "active-bot", "bot", "active-bot", "catalog",
+                {"name": f"Item {index}"}, record_id=f"item-{index:02d}",
+            )
         self.runtime.load()
         client = self.clients[0]
 
@@ -450,8 +443,12 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
             "new_message": {"sender_id": "user-1", "text": "فهرست"},
         })
         await self.runtime("active-bot", first)
-        self.assertIn("item-1: Alpha", client.sent[-1][1])
-        self.assertEqual(client.keypads[-1][2]["inline_keypad"]["rows"][0]["buttons"][0]["button_text"], "بعد ▶")
+        first_message = client.sent[-1][1]
+        for index in range(1, 6):
+            self.assertIn(f"نام: Item {index}", first_message)
+        self.assertNotIn("Item 6", first_message)
+        self.assertEqual(first_message.count("نام:"), 5)
+        self.assertEqual(client.keypads[-1][2]["inline_keypad"]["rows"][0]["buttons"][0]["button_text"], "بعدی ▶")
         navigation_id = client.keypads[-1][2]["inline_keypad"]["rows"][0]["buttons"][0]["id"]
 
         next_page = RubikaUpdate.from_api({
@@ -463,8 +460,11 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
             },
         })
         await self.runtime("active-bot", next_page)
-        self.assertIn("item-2: Beta", client.sent[-1][1])
-        self.assertIn("صفحه 2 از 2", client.sent[-1][1])
+        second_message = client.sent[-1][1]
+        self.assertIn("نام: Item 6", second_message)
+        self.assertIn("نام: Item 7", second_message)
+        self.assertNotIn("Item 5", second_message)
+        self.assertEqual(second_message.count("نام:"), 2)
 
         with managed_connection(self.db) as con:
             execution = con.execute(

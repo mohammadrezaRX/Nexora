@@ -35,14 +35,24 @@ class DataStorePaginationTests(unittest.TestCase):
                 record_id=f"item-{index:03d}",
             )
 
-    def test_pagination_covers_all_records_without_duplicates(self):
-        self.add_items()
-        first = self.store.list_page(*self.scope, page=1, page_size=1, sort_by="id", sort_order="asc")
-        last = self.store.list_page(*self.scope, page=100, page_size=1, sort_by="id", sort_order="asc")
-        self.assertEqual(first["records"][0]["id"], "item-000")
-        self.assertEqual(last["records"][0]["id"], "item-099")
-        self.assertEqual(first["total_count"], 100)
-        self.assertEqual(first["total_pages"], 100)
+    def test_five_slots_automatically_cover_all_records_and_leave_three_on_last_page(self):
+        self.add_items(23)
+        first = self.store.list_page(*self.scope, page=1, page_size=5, sort_by="id", sort_order="asc")
+        last = self.store.list_page(*self.scope, page=5, page_size=5, sort_by="id", sort_order="asc")
+        visited_ids = []
+        for page_number in range(1, first["total_pages"] + 1):
+            page = self.store.list_page(
+                *self.scope, page=page_number, page_size=5, sort_by="id", sort_order="asc",
+            )
+            visited_ids.extend(item["id"] for item in page["records"])
+
+        self.assertEqual(first["total_count"], 23)
+        self.assertEqual(first["total_pages"], 5)
+        self.assertEqual(len(first["records"]), 5)
+        self.assertEqual([item["id"] for item in last["records"]],
+                         ["item-020", "item-021", "item-022"])
+        self.assertEqual(visited_ids, [f"item-{index:03d}" for index in range(23)])
+        self.assertEqual(len(set(visited_ids)), 23)
         self.assertTrue(first["has_next"])
         self.assertFalse(first["has_previous"])
         self.assertTrue(last["has_previous"])

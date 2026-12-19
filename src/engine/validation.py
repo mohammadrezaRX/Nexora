@@ -287,10 +287,10 @@ def _validate_node_config(node) -> None:
                 or not target_name.isidentifier() or len(target_name) > 64 or target_name in reserved
             ):
                 raise GraphValidationError(f"Node {node.node_id} has an invalid data field mapping.")
-        page_size = config.get("page_size", config.get("limit", 10))
+        items_per_message = config.get("items_per_message", config.get("page_size", config.get("limit", 5)))
         start_page = config.get("start_page", 1)
-        if type(page_size) is not int or not 1 <= page_size <= 100:
-            raise GraphValidationError(f"Node {node.node_id} has an invalid page size.")
+        if type(items_per_message) is not int or not 1 <= items_per_message <= 100:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid number of items per message.")
         if type(start_page) is not int or not 1 <= start_page <= 1000000:
             raise GraphValidationError(f"Node {node.node_id} has an invalid starting page.")
         for key in ("category_field", "filter_field"):

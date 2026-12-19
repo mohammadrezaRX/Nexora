@@ -868,7 +868,7 @@ class BotEngine:
                 requested_page = context.variables.pop(
                     "__store_requested_page", config.get("start_page", 1)
                 )
-                page_size = int(config.get("page_size", config.get("limit", 10)))
+                items_per_message = int(config.get("items_per_message", config.get("page_size", config.get("limit", 5))))
                 category_field = str(config.get("category_field", "")).strip()
                 category_value = self._render(str(config.get("category_value", "")), context)
                 filter_field = str(config.get("filter_field", "")).strip()
@@ -876,7 +876,7 @@ class BotEngine:
                 record = await asyncio.to_thread(
                     self.data_store.list_page,
                     context.bot_id, scope, scope_id, collection,
-                    page=int(requested_page), page_size=page_size,
+                    page=int(requested_page), page_size=items_per_message,
                     category_field=category_field,
                     category_value=category_value if category_field and category_value != "" else None,
                     filter_field=filter_field,
@@ -924,7 +924,7 @@ class BotEngine:
                     "store_total": record["total_count"],
                 })
                 display_template = str(config.get(
-                    "display_template", "🗂 {{record_id}}\n{{name}}"
+                    "display_template", "نام: {{name}}"
                 )).strip()
                 if not display_template:
                     display_template = "🗂 {{record_id}}\n{{name}}"
@@ -947,10 +947,7 @@ class BotEngine:
                         self._render_data_record(display_template, context, values)
                     )
                 body = "\n\n".join(rendered_records)
-                footer_template = str(config.get(
-                    "page_footer",
-                    "صفحه {{store_page}} از {{store_pages}} · مجموع {{store_total}} مورد",
-                )).strip()
+                footer_template = str(config.get("page_footer", "")).strip()
                 if footer_template:
                     body += "\n\n" + self._render(footer_template, context)
                 body = self._normalize_message_text(body)
@@ -967,12 +964,12 @@ class BotEngine:
                     id_row = []
                     if record["has_previous"]:
                         previous_id = "ds_" + secrets.token_urlsafe(8)
-                        button_row.append(str(config.get("previous_label", "◀ صفحه قبل"))[:64])
+                        button_row.append(str(config.get("previous_label", "◀ قبلی"))[:64])
                         id_row.append(previous_id)
                         actions[previous_id] = {"node_id": node.node_id, "page": record["page"] - 1}
                     if record["has_next"]:
                         next_id = "ds_" + secrets.token_urlsafe(8)
-                        button_row.append(str(config.get("next_label", "صفحه بعد ▶"))[:64])
+                        button_row.append(str(config.get("next_label", "بعدی ▶"))[:64])
                         id_row.append(next_id)
                         actions[next_id] = {"node_id": node.node_id, "page": record["page"] + 1}
                     if button_row:

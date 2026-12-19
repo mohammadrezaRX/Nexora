@@ -335,12 +335,11 @@ public final class GraphValidator {
                             throw new IllegalStateException("نگاشت فیلد به متغیر معتبر نیست.");
                     }
                 }
-                int limit = node.config.optInt("limit", 50);
-                int pageSize = node.config.optInt("page_size", limit);
+                int itemsPerMessage = node.config.optInt("items_per_message",
+                        node.config.optInt("page_size", node.config.optInt("limit", 5)));
                 int startPage = node.config.optInt("start_page", 1);
-                if (limit < 1 || limit > 100 || pageSize < 1 || pageSize > 100
-                        || startPage < 1 || startPage > 1000000)
-                    throw new IllegalStateException("اندازه یا شماره صفحه مخزن داده معتبر نیست.");
+                if (itemsPerMessage < 1 || itemsPerMessage > 100 || startPage < 1 || startPage > 1000000)
+                    throw new IllegalStateException("تعداد جایگاه در هر پیام مخزن داده معتبر نیست.");
                 for (String key : new String[] {"category_field", "filter_field"}) {
                     String fieldName = node.config.optString(key, "");
                     if (!fieldName.isEmpty() && (!identifier(fieldName) || fieldName.length() > 64))

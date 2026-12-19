@@ -2321,74 +2321,28 @@ public final class MainActivity extends Activity {
         browseContainer.setOrientation(LinearLayout.VERTICAL);
         browseContainer.setPadding(dp(10), dp(10), dp(10), dp(8));
         browseContainer.setBackground(gradientRect(colorCard(), colorSurface(), 14, colorBorder()));
-        fields.addView(text("نمایش، دسته‌بندی و پیمایش", 12, colorText(), true));
-        fields.addView(text("برای نمونه، اندازه صفحه را ۱ بگذار تا هر بار فقط یک رکورد نمایش داده شود.",
+        fields.addView(text("نمایش فهرست", 12, colorText(), true));
+        fields.addView(text("قالب زیر برای هر رکورد تکرار می‌شود. مثلاً با ۵ جایگاه، پنج رکورد در یک پیام نمایش داده می‌شود.",
                 10, colorMuted(), false));
         fields.addView(browseContainer);
 
-        EditText pageSize = addIntegerField(browseContainer, "تعداد رکورد در هر صفحه (۱ تا ۱۰۰)",
-                existing == null ? "10" : String.valueOf(existing.config.optInt("page_size",
-                        Math.min(100, existing.config.optInt("limit", 10)))));
-        EditText startPage = addIntegerField(browseContainer, "شماره صفحه شروع",
-                existing == null ? "1" : String.valueOf(existing.config.optInt("start_page", 1)));
-
-        browseContainer.addView(text("دسته‌بندی و فیلتر (اختیاری)", 11, colorMuted(), true));
-        EditText categoryField = addField(browseContainer, "نام فیلد دسته‌بندی؛ مانند: category",
-                existing == null ? "" : existing.config.optString("category_field", ""));
-        EditText categoryValue = addField(browseContainer, "مقدار دسته‌بندی؛ مانند: books",
-                existing == null ? "" : existing.config.optString("category_value", ""));
-        addVariableInsertionRow(browseContainer, categoryValue);
-        EditText filterField = addField(browseContainer, "نام فیلد برای جست‌وجوی بیشتر؛ مانند: status",
-                existing == null ? "" : existing.config.optString("filter_field", ""));
-        String[] filterLabels = {"برابر باشد", "شامل عبارت باشد", "برابر نباشد"};
-        String[] filterCodes = {"eq", "contains", "ne"};
-        Spinner filterOperator = spinner(filterLabels);
-        filterOperator.setSelection(Math.max(0, indexOf(filterCodes,
-                existing == null ? "eq" : existing.config.optString("filter_operator", "eq"))));
-        browseContainer.addView(text("روش فیلتر", 10, colorMuted(), true));
-        browseContainer.addView(filterOperator, spinnerParams());
-        EditText filterValue = addField(browseContainer, "مقدار جست‌وجو",
-                existing == null ? "" : existing.config.optString("filter_value", ""));
-        addVariableInsertionRow(browseContainer, filterValue);
-
-        String[] sortLabels = {"جدیدترین تغییر", "قدیمی‌ترین تغییر", "شناسه"};
-        String[] sortCodes = {"updated_at", "created_at", "id"};
-        Spinner sortBy = spinner(sortLabels);
-        sortBy.setSelection(Math.max(0, indexOf(sortCodes,
-                existing == null ? "updated_at" : existing.config.optString("sort_by", "updated_at"))));
-        browseContainer.addView(text("مرتب‌سازی بر اساس", 10, colorMuted(), true));
-        browseContainer.addView(sortBy, spinnerParams());
-        String[] orderLabels = {"نزولی", "صعودی"};
-        String[] orderCodes = {"desc", "asc"};
-        Spinner sortOrder = spinner(orderLabels);
-        sortOrder.setSelection(Math.max(0, indexOf(orderCodes,
-                existing == null ? "desc" : existing.config.optString("sort_order", "desc"))));
-        browseContainer.addView(text("جهت مرتب‌سازی", 10, colorMuted(), true));
-        browseContainer.addView(sortOrder, spinnerParams());
-
         EditText displayTemplate = addMultilineField(browseContainer,
-                "قالب نمایش هر رکورد",
-                existing == null ? "📌 {{name}}\nشناسه: {{record_id}}" :
-                        existing.config.optString("display_template", "📌 {{name}}\nشناسه: {{record_id}}"));
-        EditText pageFooter = addMultilineField(browseContainer,
-                "متن پایین فهرست",
-                existing == null ? "صفحه {{store_page}} از {{store_pages}} · مجموع {{store_total}} مورد" :
-                        existing.config.optString("page_footer", "صفحه {{store_page}} از {{store_pages}} · مجموع {{store_total}} مورد"));
-        EditText emptyTemplate = addField(browseContainer, "پیام فهرست خالی",
-                existing == null ? "موردی برای نمایش پیدا نشد." :
-                        existing.config.optString("empty_template", "موردی برای نمایش پیدا نشد."));
+                "قالب نمایش هر مورد",
+                existing == null ? "نام: {{name}}" :
+                        existing.config.optString("display_template", "نام: {{name}}"));
+        browseContainer.addView(text("نام فیلدهای رکورد را داخل {{ }} بنویس؛ مانند {{name}} یا {{price}}.",
+                10, colorMuted(), false));
+
+        EditText itemsPerMessage = addIntegerField(browseContainer, "تعداد جایگاه در هر پیام",
+                existing == null ? "5" : String.valueOf(existing.config.optInt("items_per_message",
+                        existing.config.optInt("page_size", existing.config.optInt("limit", 5)))));
 
         CheckBox inlineNavigation = new CheckBox(this);
-        inlineNavigation.setText("افزودن دکمه‌های اینلاین «صفحه قبل / صفحه بعد» زیر پیام");
+        inlineNavigation.setText("فعال بودن پیمایش با دکمه‌های «قبلی» و «بعدی»");
         inlineNavigation.setTextColor(colorText());
         inlineNavigation.setChecked(existing == null || existing.config.optBoolean("inline_navigation", true));
         browseContainer.addView(inlineNavigation);
-        EditText previousLabel = addField(browseContainer, "عنوان دکمه صفحه قبل",
-                existing == null ? "◀ صفحه قبل" : existing.config.optString("previous_label", "◀ صفحه قبل"));
-        EditText nextLabel = addField(browseContainer, "عنوان دکمه صفحه بعد",
-                existing == null ? "صفحه بعد ▶" : existing.config.optString("next_label", "صفحه بعد ▶"));
-
-        browseContainer.addView(text("نام فیلدها را در قالب با {{name}}، {{price}} و مانند آن بنویس. شناسه رکورد با {{record_id}} و شماره صفحه با {{store_page}} در دسترس است.",
+        browseContainer.addView(text("تعداد بخش‌ها خودکار از روی تعداد رکوردها محاسبه می‌شود؛ محدودیتی برای تعداد دفعات پیمایش تعیین نمی‌کنی.",
                 10, colorMuted(), false));
 
         Runnable refresh = () -> {
@@ -2427,26 +2381,10 @@ public final class MainActivity extends Activity {
             config.put("id_prefix", prefix.getText().toString().trim());
             config.put("id_variable", idVariable.getText().toString().trim());
             config.put("result_variable", resultVariable.getText().toString().trim());
-            int size = Integer.parseInt(pageSize.getText().toString().trim());
-            config.put("page_size", size);
-            config.put("limit", size);
-            config.put("start_page", Integer.parseInt(startPage.getText().toString().trim()));
-            config.put("category_field", categoryField.getText().toString().trim());
-            config.put("category_value", categoryValue.getText().toString());
-            config.put("filter_field", filterField.getText().toString().trim());
-            int filterIndex = Math.max(0, Math.min(filterOperator.getSelectedItemPosition(), filterCodes.length - 1));
-            config.put("filter_operator", filterCodes[filterIndex]);
-            config.put("filter_value", filterValue.getText().toString());
-            int sortIndex = Math.max(0, Math.min(sortBy.getSelectedItemPosition(), sortCodes.length - 1));
-            config.put("sort_by", sortCodes[sortIndex]);
-            int orderIndex = Math.max(0, Math.min(sortOrder.getSelectedItemPosition(), orderCodes.length - 1));
-            config.put("sort_order", orderCodes[orderIndex]);
+            int slots = Integer.parseInt(itemsPerMessage.getText().toString().trim());
+            config.put("items_per_message", slots);
             config.put("display_template", displayTemplate.getText().toString());
-            config.put("page_footer", pageFooter.getText().toString());
-            config.put("empty_template", emptyTemplate.getText().toString());
             config.put("inline_navigation", inlineNavigation.isChecked());
-            config.put("previous_label", previousLabel.getText().toString().trim());
-            config.put("next_label", nextLabel.getText().toString().trim());
 
             JSONObject fieldObject = new JSONObject();
             if ("create".equals(operationCode) || "update".equals(operationCode)) {
