@@ -1325,7 +1325,7 @@ public final class GraphDocument {
         ));
         customization.addAction("template.output", config(
                 "key", "welcome_message",
-                "value", "🌿 سلام!\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\n\n{{form.welcome_note}}\n\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\n\n۱) ثبت درخواست جدید\n۲) پیگیری درخواست قبلی\n۳) ارتباط با پشتیبان انسانی\n\n👇 شماره گزینه را ارسال کن."
+                "value", "🌿 سلام!\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\n\n{{form.welcome_note}}\n\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\n\n1) ثبت درخواست جدید\n2) پیگیری درخواست قبلی\n3) ارتباط با پشتیبان انسانی\n\n👇 شماره گزینه را ارسال کن."
         ));
         customization.addAction("template.output", config(
                 "key", "ticket_note",
@@ -1347,7 +1347,7 @@ public final class GraphDocument {
                 "input_type", "choice",
                 "choices", new org.json.JSONArray().put("1").put("2").put("3"),
                 "min_length", 1, "max_length", 1,
-                "invalid_message", "⚠️ گزینه معتبر نیست. لطفاً فقط عدد ۱، ۲ یا ۳ را ارسال کن."
+                "invalid_message", "⚠️ گزینه معتبر نیست. لطفاً فقط عدد 1، 2 یا 3 را ارسال کن."
         ), 520, 200);
 
         graph.addNode("condition_new", "logic.condition",
@@ -1419,7 +1419,7 @@ public final class GraphDocument {
         ), 720, 1740);
 
         graph.addNode("menu_error_reply", "message.send_text", config(
-                "text", "گزینه انتخاب‌شده قابل تشخیص نیست. لطفاً دوباره از میان گزینه‌های ۱، ۲ و ۳ انتخاب کن."
+                "text", "گزینه انتخاب‌شده قابل تشخیص نیست. لطفاً دوباره از میان گزینه‌های 1، 2 و 3 انتخاب کن."
         ), 520, 950);
 
         String[] branchNodes = {
