@@ -1448,7 +1448,7 @@ public final class GraphDocument {
         ), 720, 1960);
 
         graph.addNode("menu_error_reply", "message.send_text", config(
-                "text", "گزینه انتخاب‌شده قابل تشخیص نیست. لطفاً دوباره از میان گزینه‌های 1، 2 و 3 انتخاب کن."
+                "text", "گزینه انتخاب‌شده معتبر نیست. گفت‌وگو را دوباره شروع کن تا منوی پشتیبانی نمایش داده شود."
         ), 520, 1150);
 
         String[] branchNodes = {
