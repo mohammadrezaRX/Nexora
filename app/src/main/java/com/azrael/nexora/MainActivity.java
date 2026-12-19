@@ -2239,32 +2239,36 @@ public final class MainActivity extends Activity {
 
     private void showDataStoreForm(GraphDocument.Node existing) {
         LinearLayout fields = formContainer();
-        String[] operationLabels = {"ساخت رکورد", "خواندن رکورد", "ویرایش رکورد", "حذف رکورد", "فهرست رکوردها"};
+        String[] operationLabels = {"افزودن اطلاعات", "خواندن یک رکورد", "ویرایش رکورد", "حذف رکورد", "نمایش و پیمایش فهرست"};
         String[] operationCodes = {"create", "get", "update", "delete", "list"};
         String[] scopeLabels = {"برای هر گفتگو", "برای هر کاربر", "برای کل ربات"};
         String[] scopeCodes = {"conversation", "user", "bot"};
+
         Spinner operation = spinner(operationLabels);
         operation.setSelection(Math.max(0, indexOf(operationCodes,
                 existing == null ? "create" : existing.config.optString("operation", "create"))));
-        fields.addView(text("عملیات", 11, colorMuted(), true));
+        fields.addView(text("نوع عملیات", 11, colorMuted(), true));
         fields.addView(operation, spinnerParams());
+
         Spinner scope = spinner(scopeLabels);
         scope.setSelection(Math.max(0, indexOf(scopeCodes,
                 existing == null ? "conversation" : existing.config.optString("scope", "conversation"))));
-        fields.addView(text("محدوده مالکیت اطلاعات", 11, colorMuted(), true));
+        fields.addView(text("محل نگهداری اطلاعات", 11, colorMuted(), true));
         fields.addView(scope, spinnerParams());
-        EditText collection = addField(fields, "نام مجموعه؛ مثال: support_requests یا orders",
-                existing == null ? "support_requests" : existing.config.optString("collection"));
-        EditText recordId = addField(fields, "شناسه رکورد (در ساخت اختیاری؛ برای عملیات دیگر لازم است)",
+
+        EditText collection = addField(fields, "نام مجموعه؛ مانند: products یا support_requests",
+                existing == null ? "records" : existing.config.optString("collection"));
+        EditText recordId = addField(fields, "شناسه رکورد (در ساخت خودکار است)",
                 existing == null ? "" : existing.config.optString("record_id"));
         addVariableInsertionRow(fields, recordId);
-        EditText prefix = addField(fields, "پیشوند شناسه خودکار (اختیاری)", existing == null
-                ? "" : existing.config.optString("id_prefix"));
-        EditText idVariable = addField(fields, "متغیری برای دریافت شناسه رکورد", existing == null
-                ? "new_record_id" : existing.config.optString("id_variable", ""));
-        EditText resultVariable = addField(fields, "متغیری برای دریافت کل رکورد (اختیاری)", existing == null
-                ? "" : existing.config.optString("result_variable", ""));
-        fields.addView(text("فیلدهای اطلاعات؛ هر ردیف یک نام و یک مقدار دارد. مقدارها می‌توانند از متغیرها استفاده کنند.",
+        EditText prefix = addField(fields, "پیشوند شناسه خودکار (اختیاری)",
+                existing == null ? "" : existing.config.optString("id_prefix"));
+        EditText idVariable = addField(fields, "متغیر دریافت شناسهٔ ساخته‌شده",
+                existing == null ? "new_record_id" : existing.config.optString("id_variable", ""));
+        EditText resultVariable = addField(fields, "متغیر دریافت نتیجه (اختیاری)",
+                existing == null ? "store_result" : existing.config.optString("result_variable", ""));
+
+        fields.addView(text("فیلدهای رکورد؛ هر ردیف یک نام و مقدار است. مقدارها می‌توانند از متغیرها استفاده کنند.",
                 10, colorMuted(), false));
         LinearLayout dataFieldsContainer = new LinearLayout(this);
         dataFieldsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -2280,17 +2284,17 @@ public final class MainActivity extends Activity {
             }
         }
         if (dataRows.isEmpty())
-            addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "subject",
+            addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "name",
                     "مقدار فیلد", "{{message_text}}", true);
         Button addFieldRow = button("＋ افزودن فیلد", false);
         fields.addView(addFieldRow, new LinearLayout.LayoutParams(-1, dp(42)));
         addFieldRow.setOnClickListener(v -> {
-            if (dataRows.size() >= 32) { toast("حداکثر ۳۲ فیلد مجاز است."); return; }
+            if (dataRows.size() >= 32) { toast("حداکثر ۳۲ فیلد برای هر رکورد مجاز است."); return; }
             addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "",
                     "مقدار فیلد", "", true);
         });
 
-        fields.addView(text("برای خواندن فیلدها، نام فیلد ذخیره‌شده را به متغیر دلخواه وصل کن.",
+        fields.addView(text("در صورت خواندن یا ویرایش، می‌توانی فیلدهای رکورد را مستقیماً به متغیرها وصل کنی.",
                 10, colorMuted(), false));
         LinearLayout mappingContainer = new LinearLayout(this);
         mappingContainer.setOrientation(LinearLayout.VERTICAL);
@@ -2305,16 +2309,86 @@ public final class MainActivity extends Activity {
                         "نام متغیر مقصد", savedMappings.optString(key), false);
             }
         }
-        Button addMappingRow = button("＋ افزودن نگاشت فیلد به متغیر", false);
+        Button addMappingRow = button("＋ افزودن نگاشت فیلد", false);
         fields.addView(addMappingRow, new LinearLayout.LayoutParams(-1, dp(42)));
         addMappingRow.setOnClickListener(v -> {
             if (mappingRows.size() >= 32) { toast("حداکثر ۳۲ نگاشت مجاز است."); return; }
             addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد ذخیره‌شده", "",
                     "نام متغیر مقصد", "", false);
         });
-        EditText limit = addIntegerField(fields, "حداکثر تعداد رکورد در فهرست", existing == null
-                ? "50" : String.valueOf(existing.config.optInt("limit", 50)));
-        fields.addView(text("شناسه به‌صورت خودکار و یکتا ساخته می‌شود؛ هر رکورد می‌تواند چندین فیلد مستقل داشته باشد. داده‌ها بر اساس ربات و محدوده مالکیت جدا می‌شوند.",
+
+        LinearLayout browseContainer = new LinearLayout(this);
+        browseContainer.setOrientation(LinearLayout.VERTICAL);
+        browseContainer.setPadding(dp(10), dp(10), dp(10), dp(8));
+        browseContainer.setBackground(gradientRect(colorCard(), colorSurface(), 14, colorBorder()));
+        fields.addView(text("نمایش، دسته‌بندی و پیمایش", 12, colorText(), true));
+        fields.addView(text("برای نمونه، اندازه صفحه را ۱ بگذار تا هر بار فقط یک رکورد نمایش داده شود.",
+                10, colorMuted(), false));
+        fields.addView(browseContainer);
+
+        EditText pageSize = addIntegerField(browseContainer, "تعداد رکورد در هر صفحه (۱ تا ۱۰۰)",
+                existing == null ? "10" : String.valueOf(existing.config.optInt("page_size",
+                        Math.min(100, existing.config.optInt("limit", 10)))));
+        EditText startPage = addIntegerField(browseContainer, "شماره صفحه شروع",
+                existing == null ? "1" : String.valueOf(existing.config.optInt("start_page", 1)));
+
+        fields.addView(text("دسته‌بندی و فیلتر (اختیاری)", 11, colorMuted(), true));
+        EditText categoryField = addField(browseContainer, "نام فیلد دسته‌بندی؛ مانند: category",
+                existing == null ? "" : existing.config.optString("category_field", ""));
+        EditText categoryValue = addField(browseContainer, "مقدار دسته‌بندی؛ مانند: books",
+                existing == null ? "" : existing.config.optString("category_value", ""));
+        addVariableInsertionRow(browseContainer, categoryValue);
+        EditText filterField = addField(browseContainer, "نام فیلد برای جست‌وجوی بیشتر؛ مانند: status",
+                existing == null ? "" : existing.config.optString("filter_field", ""));
+        String[] filterLabels = {"برابر باشد", "شامل عبارت باشد", "برابر نباشد"};
+        String[] filterCodes = {"eq", "contains", "ne"};
+        Spinner filterOperator = spinner(filterLabels);
+        filterOperator.setSelection(Math.max(0, indexOf(filterCodes,
+                existing == null ? "eq" : existing.config.optString("filter_operator", "eq"))));
+        browseContainer.addView(text("روش فیلتر", 10, colorMuted(), true));
+        browseContainer.addView(filterOperator, spinnerParams());
+        EditText filterValue = addField(browseContainer, "مقدار جست‌وجو",
+                existing == null ? "" : existing.config.optString("filter_value", ""));
+        addVariableInsertionRow(browseContainer, filterValue);
+
+        String[] sortLabels = {"جدیدترین تغییر", "قدیمی‌ترین تغییر", "شناسه"};
+        String[] sortCodes = {"updated_at", "created_at", "id"};
+        Spinner sortBy = spinner(sortLabels);
+        sortBy.setSelection(Math.max(0, indexOf(sortCodes,
+                existing == null ? "updated_at" : existing.config.optString("sort_by", "updated_at"))));
+        browseContainer.addView(text("مرتب‌سازی بر اساس", 10, colorMuted(), true));
+        browseContainer.addView(sortBy, spinnerParams());
+        String[] orderLabels = {"نزولی", "صعودی"};
+        String[] orderCodes = {"desc", "asc"};
+        Spinner sortOrder = spinner(orderLabels);
+        sortOrder.setSelection(Math.max(0, indexOf(orderCodes,
+                existing == null ? "desc" : existing.config.optString("sort_order", "desc"))));
+        browseContainer.addView(text("جهت مرتب‌سازی", 10, colorMuted(), true));
+        browseContainer.addView(sortOrder, spinnerParams());
+
+        EditText displayTemplate = addMultilineField(browseContainer,
+                "قالب نمایش هر رکورد",
+                existing == null ? "📌 {{name}}\nشناسه: {{record_id}}" :
+                        existing.config.optString("display_template", "📌 {{name}}\nشناسه: {{record_id}}"));
+        EditText pageFooter = addMultilineField(browseContainer,
+                "متن پایین فهرست",
+                existing == null ? "صفحه {{store_page}} از {{store_pages}} · مجموع {{store_total}} مورد" :
+                        existing.config.optString("page_footer", "صفحه {{store_page}} از {{store_pages}} · مجموع {{store_total}} مورد"));
+        EditText emptyTemplate = addField(browseContainer, "پیام فهرست خالی",
+                existing == null ? "موردی برای نمایش پیدا نشد." :
+                        existing.config.optString("empty_template", "موردی برای نمایش پیدا نشد."));
+
+        CheckBox inlineNavigation = new CheckBox(this);
+        inlineNavigation.setText("افزودن دکمه‌های اینلاین «صفحه قبل / صفحه بعد» زیر پیام");
+        inlineNavigation.setTextColor(colorText());
+        inlineNavigation.setChecked(existing == null || existing.config.optBoolean("inline_navigation", true));
+        browseContainer.addView(inlineNavigation);
+        EditText previousLabel = addField(browseContainer, "عنوان دکمه صفحه قبل",
+                existing == null ? "◀ صفحه قبل" : existing.config.optString("previous_label", "◀ صفحه قبل"));
+        EditText nextLabel = addField(browseContainer, "عنوان دکمه صفحه بعد",
+                existing == null ? "صفحه بعد ▶" : existing.config.optString("next_label", "صفحه بعد ▶"));
+
+        fields.addView(text("نام فیلدها را در قالب با {{name}}، {{price}} و مانند آن بنویس. شناسه رکورد با {{record_id}} و شماره صفحه با {{store_page}} در دسترس است.",
                 10, colorMuted(), false));
 
         Runnable refresh = () -> {
@@ -2328,10 +2402,10 @@ public final class MainActivity extends Activity {
             idVariable.setVisibility(create ? View.VISIBLE : View.GONE);
             dataFieldsContainer.setVisibility(create || "update".equals(code) ? View.VISIBLE : View.GONE);
             addFieldRow.setVisibility(create || "update".equals(code) ? View.VISIBLE : View.GONE);
-            mappingContainer.setVisibility(!list && !"delete".equals(code) ? View.VISIBLE : View.GONE);
-            addMappingRow.setVisibility(!list && !"delete".equals(code) ? View.VISIBLE : View.GONE);
-            limit.setVisibility(list ? View.VISIBLE : View.GONE);
-            setFieldVisibility(limit, list ? View.VISIBLE : View.GONE);
+            mappingContainer.setVisibility("get".equals(code) || "update".equals(code) ? View.VISIBLE : View.GONE);
+            addMappingRow.setVisibility("get".equals(code) || "update".equals(code) ? View.VISIBLE : View.GONE);
+            browseContainer.setVisibility(list ? View.VISIBLE : View.GONE);
+            setFieldVisibility(resultVariable, View.VISIBLE);
         };
         operation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
@@ -2341,18 +2415,39 @@ public final class MainActivity extends Activity {
         });
         refresh.run();
 
-        showFormDialog(existing == null ? "ذخیره‌سازی اطلاعات" : "ویرایش ذخیره‌سازی اطلاعات", fields, () -> {
+        showFormDialog(existing == null ? "مخزن داده" : "ویرایش مخزن داده", fields, () -> {
             int selected = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
             String operationCode = operationCodes[selected];
             JSONObject config = new JSONObject();
+            int selectedScope = Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1));
             config.put("operation", operationCode);
             config.put("collection", collection.getText().toString().trim());
-            config.put("scope", scopeCodes[Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
+            config.put("scope", scopeCodes[selectedScope]);
             config.put("record_id", recordId.getText().toString().trim());
             config.put("id_prefix", prefix.getText().toString().trim());
             config.put("id_variable", idVariable.getText().toString().trim());
             config.put("result_variable", resultVariable.getText().toString().trim());
-            config.put("limit", Integer.parseInt(limit.getText().toString().trim()));
+            int size = Integer.parseInt(pageSize.getText().toString().trim());
+            config.put("page_size", size);
+            config.put("limit", size);
+            config.put("start_page", Integer.parseInt(startPage.getText().toString().trim()));
+            config.put("category_field", categoryField.getText().toString().trim());
+            config.put("category_value", categoryValue.getText().toString());
+            config.put("filter_field", filterField.getText().toString().trim());
+            int filterIndex = Math.max(0, Math.min(filterOperator.getSelectedItemPosition(), filterCodes.length - 1));
+            config.put("filter_operator", filterCodes[filterIndex]);
+            config.put("filter_value", filterValue.getText().toString());
+            int sortIndex = Math.max(0, Math.min(sortBy.getSelectedItemPosition(), sortCodes.length - 1));
+            config.put("sort_by", sortCodes[sortIndex]);
+            int orderIndex = Math.max(0, Math.min(sortOrder.getSelectedItemPosition(), orderCodes.length - 1));
+            config.put("sort_order", orderCodes[orderIndex]);
+            config.put("display_template", displayTemplate.getText().toString());
+            config.put("page_footer", pageFooter.getText().toString());
+            config.put("empty_template", emptyTemplate.getText().toString());
+            config.put("inline_navigation", inlineNavigation.isChecked());
+            config.put("previous_label", previousLabel.getText().toString().trim());
+            config.put("next_label", nextLabel.getText().toString().trim());
+
             JSONObject fieldObject = new JSONObject();
             if ("create".equals(operationCode) || "update".equals(operationCode)) {
                 for (EditText[] row : dataRows) {
@@ -2364,6 +2459,7 @@ public final class MainActivity extends Activity {
                 }
             }
             config.put("fields", fieldObject);
+
             JSONObject mappingObject = new JSONObject();
             for (EditText[] row : mappingRows) {
                 String source = row[0].getText().toString().trim();
@@ -2375,7 +2471,7 @@ public final class MainActivity extends Activity {
             }
             config.put("field_variables", mappingObject);
             savePrimitiveConfig(existing, "data.store", config,
-                    "بلوک ذخیره‌سازی اطلاعات اضافه شد؛ خروجی موفق و پیدا نشد را در صورت نیاز وصل کن.");
+                    "بلوک مخزن داده اضافه شد؛ عملیات ساخت، ویرایش، فیلتر و پیمایش از همین بلوک انجام می‌شود.");
         });
     }
 
@@ -4458,7 +4554,7 @@ public final class MainActivity extends Activity {
             case "data.set_conversation": return "ذخیره در حافظه";
             case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
-            case "data.store": return "ذخیره‌سازی اطلاعات";
+            case "data.store": return "مخزن داده";
             case "time.now": return "تاریخ و زمان فعلی";
             case "time.format": return "قالب‌بندی تاریخ و زمان";
             case "time.diff": return "اختلاف زمانی";

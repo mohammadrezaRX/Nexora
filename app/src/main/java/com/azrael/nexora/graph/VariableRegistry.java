@@ -26,7 +26,7 @@ public final class VariableRegistry {
     );
     private static final Set<String> SYSTEM_NAMES = set(
             "message_text", "button_id", "chat_id", "sender_id", "message_id",
-            "store_found", "store_id", "store_count"
+            "store_found", "store_id", "store_count", "store_page", "store_pages", "store_total"
     );
 
     public static final class Definition {

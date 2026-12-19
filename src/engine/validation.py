@@ -236,6 +236,87 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
 
 
+    elif node.kind == "data.store":
+        operation = config.get("operation")
+        collection = config.get("collection")
+        scope = config.get("scope")
+        record_id = config.get("record_id", "")
+        fields = config.get("fields")
+        if operation not in {"create", "get", "update", "delete", "list"}:
+            raise GraphValidationError(f"Node {node.node_id} uses an unsupported data operation.")
+        if not isinstance(collection, str) or not collection.isascii() or not collection.isidentifier() or len(collection) > 64:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data collection.")
+        if scope not in {"conversation", "user", "bot"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data scope.")
+        if not isinstance(record_id, str) or len(record_id) > 128:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data record ID.")
+        if operation in {"get", "update", "delete"} and not record_id.strip():
+            raise GraphValidationError(f"Node {node.node_id} requires a data record ID.")
+        if not isinstance(fields, dict) or len(fields) > 32:
+            raise GraphValidationError(f"Node {node.node_id} must define at most 32 data fields.")
+        for field_name in fields:
+            if not isinstance(field_name, str) or not field_name.isascii() or not field_name.isidentifier() or len(field_name) > 64:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data field name.")
+        try:
+            encoded_fields = __import__("json").dumps(fields, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raise GraphValidationError(f"Node {node.node_id} has invalid JSON-compatible data fields.") from None
+        if len(encoded_fields.encode("utf-8")) > 16384:
+            raise GraphValidationError(f"Node {node.node_id} data fields exceed 16 KB.")
+        prefix = config.get("id_prefix", "")
+        if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,20}", prefix):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data ID prefix.")
+        reserved = {
+            "message_text", "chat_id", "sender_id", "message_id", "button_id",
+            "store_found", "store_id", "store_count", "store_page", "store_pages", "store_total",
+        }
+        for key in ("id_variable", "result_variable"):
+            name = config.get(key, "")
+            if name and (
+                not isinstance(name, str) or not name.isascii() or not name.isidentifier()
+                or len(name) > 64 or name in reserved
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data output variable.")
+        mappings = config.get("field_variables", {})
+        if not isinstance(mappings, dict) or len(mappings) > 32:
+            raise GraphValidationError(f"Node {node.node_id} has invalid data field mappings.")
+        for source_name, target_name in mappings.items():
+            if (
+                not isinstance(source_name, str) or not source_name.isascii() or not source_name.isidentifier()
+                or len(source_name) > 64 or not isinstance(target_name, str) or not target_name.isascii()
+                or not target_name.isidentifier() or len(target_name) > 64 or target_name in reserved
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data field mapping.")
+        page_size = config.get("page_size", config.get("limit", 10))
+        start_page = config.get("start_page", 1)
+        if type(page_size) is not int or not 1 <= page_size <= 100:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid page size.")
+        if type(start_page) is not int or not 1 <= start_page <= 1000000:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid starting page.")
+        for key in ("category_field", "filter_field"):
+            field_name = config.get(key, "")
+            if field_name and (
+                not isinstance(field_name, str) or not field_name.isascii()
+                or not field_name.isidentifier() or len(field_name) > 64
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data filter field.")
+        if config.get("filter_operator", "eq") not in {"eq", "ne", "contains"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data filter operator.")
+        if config.get("sort_by", "updated_at") not in {"created_at", "updated_at", "id"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data sort field.")
+        if config.get("sort_order", "desc") not in {"asc", "desc"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data sort order.")
+        for key in ("display_template", "page_footer", "empty_template"):
+            value = config.get(key, "")
+            if not isinstance(value, str) or len(value) > 3500:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid display template.")
+        for key in ("previous_label", "next_label"):
+            value = config.get(key, "")
+            if not isinstance(value, str) or len(value) > 64:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid page navigation label.")
+        if "inline_navigation" in config and not isinstance(config["inline_navigation"], bool):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid inline navigation setting.")
+
     elif node.kind in {"time.now", "time.format", "time.diff"}:
         result_name = config.get("result_variable")
         if not isinstance(result_name, str) or not result_name.isidentifier() or len(result_name) > 64 or result_name in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}:

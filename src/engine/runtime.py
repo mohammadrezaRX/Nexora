@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import re
@@ -265,8 +266,43 @@ class BotEngine:
         trace: list[ExecutionStep] = []
         active_input_id = variables.get("__active_input_node")
         resume_node = nodes.get(active_input_id) if isinstance(active_input_id, str) else None
+        navigation_node_id = None
+        if button_id and self.conversation_store is not None:
+            raw_actions = variables.get("__store_nav_actions")
+            if isinstance(raw_actions, str):
+                try:
+                    actions = json.loads(raw_actions)
+                except (TypeError, json.JSONDecodeError):
+                    actions = {}
+                action = actions.get(button_id) if isinstance(actions, dict) else None
+                if isinstance(action, dict):
+                    candidate_id = action.get("node_id")
+                    candidate_page = action.get("page")
+                    candidate_node = nodes.get(candidate_id) if isinstance(candidate_id, str) else None
+                    if (
+                        candidate_node is not None
+                        and candidate_node.kind == "data.store"
+                        and candidate_node.config.get("operation") == "list"
+                        and isinstance(candidate_page, int)
+                        and not isinstance(candidate_page, bool)
+                        and candidate_page >= 1
+                    ):
+                        navigation_node_id = candidate_id
+                        variables["__store_requested_page"] = candidate_page
+                        try:
+                            await asyncio.to_thread(
+                                self.conversation_store.delete,
+                                definition.bot_id, chat_id, "__store_nav_actions",
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "Could not consume data-store navigation action (%s)",
+                                type(exc).__name__,
+                            )
         current_id: str | None = (
-            resume_node.node_id
+            navigation_node_id
+            if navigation_node_id is not None
+            else resume_node.node_id
             if resume_node is not None and resume_node.kind == "input.capture"
             else definition.entry_node_id
         )
@@ -824,20 +860,144 @@ class BotEngine:
                 )
                 record = {"id": record_id, "collection": collection, "fields": {}} if deleted else None
             elif operation == "list":
-                records = await asyncio.to_thread(
-                    self.data_store.list, context.bot_id, scope, scope_id, collection,
-                    int(config.get("limit", 50)),
+                requested_page = context.variables.pop(
+                    "__store_requested_page", config.get("start_page", 1)
                 )
-                record = {"records": records, "collection": collection}
+                page_size = int(config.get("page_size", config.get("limit", 10)))
+                category_field = str(config.get("category_field", "")).strip()
+                category_value = self._render(str(config.get("category_value", "")), context)
+                filter_field = str(config.get("filter_field", "")).strip()
+                filter_value = self._render(str(config.get("filter_value", "")), context)
+                record = await asyncio.to_thread(
+                    self.data_store.list_page,
+                    context.bot_id, scope, scope_id, collection,
+                    page=int(requested_page), page_size=page_size,
+                    category_field=category_field,
+                    category_value=category_value if category_field and category_value != "" else None,
+                    filter_field=filter_field,
+                    filter_operator=str(config.get("filter_operator", "eq")),
+                    filter_value=filter_value if filter_field and filter_value != "" else None,
+                    sort_by=str(config.get("sort_by", "updated_at")),
+                    sort_order=str(config.get("sort_order", "desc")),
+                )
+                record["collection"] = collection
             else:
                 raise ValueError("Unsupported structured data operation.")
 
-            if record is None:
+            if record is None or (operation == "list" and not record.get("records")):
                 context.variables["store_found"] = False
+                if operation == "list":
+                    context.variables.update({
+                        "store_count": 0,
+                        "store_page": int(record.get("page", 1)) if record else 1,
+                        "store_pages": 0,
+                        "store_total": 0,
+                    })
+                    if self.conversation_store is not None:
+                        await asyncio.to_thread(
+                            self.conversation_store.delete,
+                            context.bot_id, context.chat_id, "__store_nav_actions",
+                        )
+                    empty_text = self._render(
+                        str(config.get("empty_template", "موردی برای نمایش پیدا نشد.")), context,
+                    )
+                    try:
+                        await asyncio.wait_for(
+                            self.sender.send_text(context.bot_id, context.chat_id, empty_text),
+                            timeout=self.send_timeout_seconds,
+                        )
+                    except TimeoutError:
+                        raise BlockTimeoutError from None
                 return "not_found"
+
             context.variables["store_found"] = True
             if operation == "list":
-                context.variables["store_count"] = len(record["records"])
+                context.variables.update({
+                    "store_count": record["total_count"],
+                    "store_page": record["page"],
+                    "store_pages": record["total_pages"],
+                    "store_total": record["total_count"],
+                })
+                display_template = str(config.get(
+                    "display_template", "🗂 {{record_id}}\n{{name}}"
+                )).strip()
+                if not display_template:
+                    display_template = "🗂 {{record_id}}\n{{name}}"
+                rendered_records = []
+                first_index = (record["page"] - 1) * record["page_size"] + 1
+                for index, item in enumerate(record["records"], start=first_index):
+                    values = dict(item.get("fields") or {})
+                    values.update({
+                        "id": item.get("id", ""),
+                        "record_id": item.get("id", ""),
+                        "created_at": item.get("created_at", ""),
+                        "updated_at": item.get("updated_at", ""),
+                        "store_page": record["page"],
+                        "store_pages": record["total_pages"],
+                        "store_total": record["total_count"],
+                        "store_count": record["total_count"],
+                        "index": index,
+                    })
+                    rendered_records.append(
+                        self._render_data_record(display_template, context, values)
+                    )
+                body = "\n\n".join(rendered_records)
+                footer_template = str(config.get(
+                    "page_footer",
+                    "صفحه {{store_page}} از {{store_pages}} · مجموع {{store_total}} مورد",
+                )).strip()
+                if footer_template:
+                    body += "\n\n" + self._render(footer_template, context)
+                body = self._normalize_message_text(body)
+                if len(body) > MAX_MESSAGE_CHARS:
+                    body = body[:MAX_MESSAGE_CHARS - 1].rstrip() + "…"
+
+                inline_enabled = bool(config.get("inline_navigation", True))
+                inline_method = getattr(self.sender, "send_inline_keypad", None)
+                buttons = []
+                button_ids = []
+                actions = {}
+                if inline_enabled and inline_method is not None and self.conversation_store is not None:
+                    button_row = []
+                    id_row = []
+                    if record["has_previous"]:
+                        previous_id = "ds_" + secrets.token_urlsafe(8)
+                        button_row.append(str(config.get("previous_label", "◀ صفحه قبل"))[:64])
+                        id_row.append(previous_id)
+                        actions[previous_id] = {"node_id": node.node_id, "page": record["page"] - 1}
+                    if record["has_next"]:
+                        next_id = "ds_" + secrets.token_urlsafe(8)
+                        button_row.append(str(config.get("next_label", "صفحه بعد ▶"))[:64])
+                        id_row.append(next_id)
+                        actions[next_id] = {"node_id": node.node_id, "page": record["page"] + 1}
+                    if button_row:
+                        buttons = [button_row]
+                        button_ids = [id_row]
+                try:
+                    if buttons:
+                        await asyncio.to_thread(
+                            self.conversation_store.set,
+                            context.bot_id, context.chat_id, "__store_nav_actions",
+                            json.dumps(actions, ensure_ascii=False, separators=(",", ":")), 2592000,
+                        )
+                        await asyncio.wait_for(
+                            inline_method(
+                                context.bot_id, context.chat_id, body, buttons, button_ids,
+                            ),
+                            timeout=self.send_timeout_seconds,
+                        )
+                    else:
+                        if self.conversation_store is not None:
+                            await asyncio.to_thread(
+                                self.conversation_store.delete,
+                                context.bot_id, context.chat_id, "__store_nav_actions",
+                            )
+                        await asyncio.wait_for(
+                            self.sender.send_text(context.bot_id, context.chat_id, body),
+                            timeout=self.send_timeout_seconds,
+                        )
+                except TimeoutError:
+                    raise BlockTimeoutError from None
             else:
                 stored_id = str(record.get("id", record_id))
                 context.variables["store_id"] = stored_id
@@ -1584,6 +1744,31 @@ class BotEngine:
                 context.form_variables.get(key[5:], "")
                 if key.startswith("form.") else context.variables.get(key, "")
             )
+            return str(value)
+
+        return _PLACEHOLDER.sub(replace, template)
+
+    @staticmethod
+    def _render_data_record(template: str, context: ExecutionContext, fields: dict[str, Any]) -> str:
+        def replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key in fields:
+                value = fields[key]
+            else:
+                value = (
+                    context.user_variables.get(key[5:], "")
+                    if key.startswith("user.") else
+                    context.bot_variables.get(key[4:], "")
+                    if key.startswith("bot.") else
+                    context.template_variables.get(key[9:], "")
+                    if key.startswith("template.") else
+                    context.form_variables.get(key[5:], "") if key.startswith("form.")
+                    else context.variables.get(key, "")
+                )
+            if value is None:
+                return ""
+            if isinstance(value, (dict, list)):
+                return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
             return str(value)
 
         return _PLACEHOLDER.sub(replace, template)

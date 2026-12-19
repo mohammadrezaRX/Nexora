@@ -132,12 +132,15 @@ class RubikaClient:
         *,
         chat_keypad: dict[str, Any] | None = None,
         chat_keypad_type: str | None = None,
+        inline_keypad: dict[str, Any] | None = None,
     ) -> str:
         payload: dict[str, Any] = {"chat_id": chat_id, "text": text}
         if chat_keypad is not None:
             payload["chat_keypad"] = chat_keypad
         if chat_keypad_type is not None:
             payload["chat_keypad_type"] = chat_keypad_type
+        if inline_keypad is not None:
+            payload["inline_keypad"] = inline_keypad
 
         response = await self.call("sendMessage", payload)
         data = response.get("data", {})

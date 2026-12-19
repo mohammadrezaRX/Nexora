@@ -28,6 +28,9 @@ SYSTEM_VARIABLES = {
     "store_found": "boolean",
     "store_id": "text",
     "store_count": "number",
+    "store_page": "number",
+    "store_pages": "number",
+    "store_total": "number",
 }
 
 

@@ -67,6 +67,31 @@ class RubikaTextSender:
             chat_keypad_type="New",
         )
 
+    async def send_inline_keypad(
+        self, bot_id: str, chat_id: str, text: str,
+        rows: list[list[str]], button_ids: list[list[str]] | None = None,
+    ) -> str:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        keypad_rows = []
+        for row_index, row in enumerate(rows):
+            buttons = []
+            for column_index, label in enumerate(row):
+                supplied_id = None
+                if button_ids and row_index < len(button_ids) and column_index < len(button_ids[row_index]):
+                    supplied_id = button_ids[row_index][column_index]
+                buttons.append({
+                    "id": supplied_id or f"nxi_{row_index}_{column_index}",
+                    "type": "Simple",
+                    "button_text": label,
+                })
+            keypad_rows.append({"buttons": buttons})
+        return await client.send_message(
+            chat_id, clean_text(text),
+            inline_keypad={"rows": keypad_rows},
+        )
+
     async def remove_keypad(self, bot_id: str, chat_id: str) -> None:
         client = self._clients.get(bot_id)
         if client is None:
@@ -251,9 +276,13 @@ class ActiveBotRuntime:
 
     async def __call__(self, bot_id: str, update: RubikaUpdate) -> None:
         engine = self.engines.get(bot_id)
-        if engine is None or update.event_type != "NewMessage":
+        if engine is None or update.event_type not in {"NewMessage", "ReceiveInlineMessage", "InlineMessage"}:
             return
-        message = update.new_message
+        message = (
+            update.inline_message
+            if update.event_type in {"ReceiveInlineMessage", "InlineMessage"}
+            else update.new_message
+        )
         if not isinstance(message, dict):
             return
         if str(message.get("sender_id") or "") == self.platform_ids.get(bot_id):

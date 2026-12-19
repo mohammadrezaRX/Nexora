@@ -17,7 +17,7 @@ public final class GraphValidator {
     private static final int MAX_MESSAGE_CHARS = 4096;
     private static final Set<String> RESERVED = values(
             "message_text", "chat_id", "sender_id", "message_id", "button_id",
-            "store_found", "store_id", "store_count"
+            "store_found", "store_id", "store_count", "store_page", "store_pages", "store_total"
     );
     private static final Set<String> KINDS = values(
             "trigger.message", "message.send_text", "message.send_keypad", "message.remove_keypad", "data.set_variable",
@@ -336,8 +336,30 @@ public final class GraphValidator {
                     }
                 }
                 int limit = node.config.optInt("limit", 50);
-                if (limit < 1 || limit > 100)
-                    throw new IllegalStateException("حد فهرست باید بین ۱ تا ۱۰۰ باشد.");
+                int pageSize = node.config.optInt("page_size", limit);
+                int startPage = node.config.optInt("start_page", 1);
+                if (limit < 1 || limit > 100 || pageSize < 1 || pageSize > 100
+                        || startPage < 1 || startPage > 1000000)
+                    throw new IllegalStateException("اندازه یا شماره صفحه مخزن داده معتبر نیست.");
+                for (String key : new String[] {"category_field", "filter_field"}) {
+                    String fieldName = node.config.optString(key, "");
+                    if (!fieldName.isEmpty() && (!identifier(fieldName) || fieldName.length() > 64))
+                        throw new IllegalStateException("نام فیلد دسته‌بندی یا فیلتر معتبر نیست.");
+                }
+                if (!values("eq", "ne", "contains").contains(node.config.optString("filter_operator", "eq"))
+                        || !values("created_at", "updated_at", "id").contains(node.config.optString("sort_by", "updated_at"))
+                        || !values("asc", "desc").contains(node.config.optString("sort_order", "desc")))
+                    throw new IllegalStateException("تنظیمات فیلتر یا مرتب‌سازی مخزن داده معتبر نیست.");
+                for (String key : new String[] {"display_template", "page_footer", "empty_template"}) {
+                    String value = node.config.optString(key, "");
+                    if (value.length() > 3500)
+                        throw new IllegalStateException("قالب نمایش مخزن داده بیش از حد طولانی است.");
+                }
+                for (String key : new String[] {"previous_label", "next_label"}) {
+                    String value = node.config.optString(key, "");
+                    if (value.length() > 64)
+                        throw new IllegalStateException("عنوان دکمه پیمایش بیش از حد طولانی است.");
+                }
             } else if ("template.form_field".equals(node.kind)) {
                 String key = node.config.optString("key", "");
                 String label = node.config.optString("label", "");
