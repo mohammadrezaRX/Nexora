@@ -315,6 +315,19 @@ public final class GraphValidator {
                         || dataFields == null || dataFields.length() > 32
                         || (mappings != null && mappings.length() > 32))
                     throw new IllegalStateException("تنظیمات ذخیره‌سازی اطلاعات معتبر نیست.");
+                JSONObject fieldTypes = node.config.optJSONObject("field_types");
+                if (fieldTypes != null) {
+                    if (fieldTypes.length() > 32)
+                        throw new IllegalStateException("تعداد نوع‌های فیلد بیش از حد مجاز است.");
+                    java.util.Iterator<String> typeKeys = fieldTypes.keys();
+                    while (typeKeys.hasNext()) {
+                        String fieldName = typeKeys.next();
+                        String fieldType = fieldTypes.optString(fieldName, "");
+                        if (!dataFields.has(fieldName)
+                                || !values("text", "number", "boolean").contains(fieldType))
+                            throw new IllegalStateException("نوع یکی از فیلدهای مخزن داده معتبر نیست.");
+                    }
+                }
                 if (!validJsonValue(dataFields, 0) || dataFields.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 16384)
                     throw new IllegalStateException("فیلدهای اطلاعات باید ساختار معتبر و حداکثر ۱۶ کیلوبایت باشند.");
                 String prefix = node.config.optString("id_prefix", "");

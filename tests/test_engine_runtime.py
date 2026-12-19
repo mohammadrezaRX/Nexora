@@ -3,6 +3,7 @@ import unittest
 
 from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
+from src.storage.data_store import InMemoryDataStore
 
 
 class FakeSender:
@@ -41,6 +42,43 @@ def condition_graph(operator: str, value: str, variable: str = "message_text") -
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_data_store_converts_typed_fields_to_json_values(self) -> None:
+        sender = FakeSender()
+        store = InMemoryDataStore()
+        definition = BotDefinition(
+            bot_id="bot-typed", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("save", "data.store", {
+                    "operation": "create", "collection": "products", "scope": "conversation",
+                    "record_id": "product-1", "fields": {
+                        "name": "کتاب", "price": "{{message_text}}", "available": "true",
+                    },
+                    "field_types": {
+                        "name": "text", "price": "number", "available": "boolean",
+                    },
+                }),
+                Node("end", "flow.end"),
+                Node("missing", "flow.end"),
+            ),
+            edges=(
+                Edge("start", "next", "save"),
+                Edge("save", "success", "end"),
+                Edge("save", "not_found", "missing"),
+            ),
+        )
+
+        result = await BotEngine(sender, data_store=store).execute(
+            definition, chat_id="chat-typed", message_text="۱۲٫۵"
+        )
+
+        self.assertEqual(result.status, "succeeded")
+        saved = store.get("bot-typed", "conversation", "chat-typed", "products", "product-1")
+        self.assertEqual(saved["fields"]["name"], "کتاب")
+        self.assertEqual(saved["fields"]["price"], 12.5)
+        self.assertIs(saved["fields"]["available"], True)
+
 
     async def test_generic_record_block_upserts_then_reads_fields(self) -> None:
         class Records:

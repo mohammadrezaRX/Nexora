@@ -34,6 +34,58 @@ logger = logging.getLogger(__name__)
 _PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template|form)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
 
 
+def _coerce_data_store_fields(fields: dict[str, Any], field_types: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(fields, dict):
+        raise ValueError("فیلدهای مخزن داده باید یک مجموعه اطلاعات معتبر باشند.")
+    if not isinstance(field_types, dict):
+        raise ValueError("نوع فیلدهای مخزن داده معتبر نیست.")
+
+    result = dict(fields)
+    true_values = {"true", "1", "yes", "y", "on", "بله", "درست"}
+    false_values = {"false", "0", "no", "n", "off", "خیر", "نه", "نادرست"}
+    digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬", "01234567890123456789.,")
+
+    for name, kind in field_types.items():
+        if name not in result:
+            raise ValueError(f"فیلد «{name}» برای تبدیل نوع وجود ندارد.")
+        value = result[name]
+        if kind == "text":
+            if value is not None and not isinstance(value, str):
+                result[name] = str(value)
+        elif kind == "number":
+            if isinstance(value, bool):
+                raise ValueError(f"مقدار فیلد «{name}» باید عدد باشد.")
+            if isinstance(value, (int, float)):
+                number = Decimal(str(value))
+            else:
+                raw = str(value if value is not None else "").strip().translate(digit_map)
+                raw = raw.replace(",", "")
+                try:
+                    number = Decimal(raw)
+                except (InvalidOperation, ValueError):
+                    raise ValueError(f"مقدار فیلد «{name}» باید عدد معتبر باشد.") from None
+            if not number.is_finite():
+                raise ValueError(f"مقدار فیلد «{name}» باید عدد محدود و معتبر باشد.")
+            result[name] = int(number) if number == number.to_integral_value() else float(number)
+        elif kind == "boolean":
+            if isinstance(value, bool):
+                result[name] = value
+            elif isinstance(value, (int, float)) and value in (0, 1):
+                result[name] = bool(value)
+            else:
+                normalized = str(value if value is not None else "").strip().casefold()
+                if normalized in true_values:
+                    result[name] = True
+                elif normalized in false_values:
+                    result[name] = False
+                else:
+                    raise ValueError(f"مقدار فیلد «{name}» باید درست یا نادرست باشد.")
+        else:
+            raise ValueError(f"نوع فیلد «{name}» پشتیبانی نمی‌شود.")
+    return result
+
+
+
 class TextSender(Protocol):
     async def send_text(self, bot_id: str, chat_id: str, text: str) -> str:
         """Send a text message and return the platform message ID."""
@@ -844,6 +896,7 @@ class BotEngine:
                     return {str(key): render_nested(item) for key, item in value.items()}
                 return value
             fields = render_nested(raw_fields)
+            fields = _coerce_data_store_fields(fields, config.get("field_types", {}))
             record_id = self._render(str(config.get("record_id", "")), context).strip()
             if operation == "create":
                 record = await asyncio.to_thread(
