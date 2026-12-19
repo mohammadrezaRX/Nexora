@@ -482,12 +482,23 @@ def _validate_node_config(node) -> None:
     elif node.kind == "support.handoff":
         operator_chat_id = config.get("operator_chat_id")
         operator_sender_id = config.get("operator_sender_id")
+        parsed_operator_ids = (
+            [item.strip() for item in re.split(r"[,،;\\r\\n]+", operator_sender_id) if item.strip()]
+            if isinstance(operator_sender_id, str) else []
+        )
+        invalid_operator_ids = (
+            not parsed_operator_ids
+            or len(parsed_operator_ids) > 20
+            or any(len(item) > 128 for item in parsed_operator_ids)
+            or len(set(parsed_operator_ids)) != len(parsed_operator_ids)
+        ) if isinstance(operator_sender_id, str) and operator_sender_id.strip() else False
         if (
             not isinstance(operator_chat_id, str) or len(operator_chat_id) > 128
-            or not isinstance(operator_sender_id, str) or len(operator_sender_id) > 128
+            or not isinstance(operator_sender_id, str) or len(operator_sender_id) > 2600
             or bool(operator_chat_id.strip()) != bool(operator_sender_id.strip())
+            or invalid_operator_ids
         ):
-            raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or sender.")
+            raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or authorized sender list.")
 
 
     elif node.kind == "flow.repeat":
