@@ -109,6 +109,7 @@ class RubikaTextSenderKeypadTests(unittest.IsolatedAsyncioTestCase):
 
 
 class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    # Exercise inline pagination and stale callback handling.
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Path(self.temp.name) / "runtime.sqlite3"
