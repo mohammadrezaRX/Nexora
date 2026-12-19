@@ -999,20 +999,45 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String normalizeOperatorSenderIds(String raw) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        String value = raw == null ? "" : raw.trim();
+        if (!value.isEmpty()) {
+            for (String part : value.split("[,،;\\r\\n]+")) {
+                String id = part.trim();
+                if (id.isEmpty()) continue;
+                if (id.length() > 128)
+                    throw new IllegalArgumentException("هر شناسه اپراتور حداکثر ۱۲۸ نویسه است.");
+                ids.add(id);
+                if (ids.size() > 20)
+                    throw new IllegalArgumentException("حداکثر ۲۰ اپراتور مجاز می‌توانند ثبت شوند.");
+            }
+        }
+        StringBuilder normalized = new StringBuilder();
+        for (String id : ids) {
+            if (normalized.length() > 0) normalized.append(',');
+            normalized.append(id);
+        }
+        return normalized.toString();
+    }
+
     private void showOperatorSettings() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout fields = formContainer();
-        EditText chat = addField(fields, "شناسه گفتگوی پشتیبان در روبیکا", prefs.getString(OPERATOR_CHAT, ""));
-        EditText sender = addField(fields, "شناسه کاربری اپراتور مجاز", prefs.getString(OPERATOR_SENDER, ""));
-        fields.addView(text("این اطلاعات برای مقصد ارجاع تیکت استفاده می‌شوند. اپراتور باید ابتدا گفتگوی ربات را در روبیکا باز کرده باشد. هر دو شناسه را با هم ثبت کن.", 11, colorMuted(), false));
-        showFormDialog("حساب پشتیبان انسانی", fields, () -> {
+        EditText chat = addField(fields, "شناسه گفت‌وگوی مشترک پشتیبانی در روبیکا",
+                prefs.getString(OPERATOR_CHAT, ""));
+        EditText sender = addMultilineField(fields,
+                "شناسه‌های کاربری اپراتورهای مجاز؛ هر شناسه در یک خط",
+                prefs.getString(OPERATOR_SENDER, ""));
+        fields.addView(text("همه درخواست‌های تازه به گفت‌وگوی بالا فرستاده می‌شوند. اعضای آن گفت‌وگو پیام‌ها را می‌بینند؛ فقط شناسه‌هایی که اینجا ثبت می‌کنی اجازه دارند با فرمان‌های بات پاسخ بدهند یا درخواست را ببندند. ابتدا بات را به گفت‌وگوی مشترک اضافه کن.", 11, colorMuted(), false));
+        showFormDialog("دسترسی اپراتورهای پشتیبانی", fields, () -> {
             String chatId = chat.getText().toString().trim();
-            String senderId = sender.getText().toString().trim();
-            if (chatId.isEmpty() != senderId.isEmpty())
-                throw new IllegalArgumentException("برای تنظیم پشتیبان، هر دو شناسه لازم هستند.");
+            String senderIds = normalizeOperatorSenderIds(sender.getText().toString());
+            if (chatId.isEmpty() != senderIds.isEmpty())
+                throw new IllegalArgumentException("شناسه گفت‌وگو و فهرست اپراتورهای مجاز باید با هم تنظیم شوند.");
             prefs.edit().putString(OPERATOR_CHAT, chatId)
-                    .putString(OPERATOR_SENDER, senderId).apply();
-            toast(chatId.isEmpty() ? "تنظیمات پشتیبان پاک شد." : "حساب پشتیبان ذخیره شد.");
+                    .putString(OPERATOR_SENDER, senderIds).apply();
+            toast(chatId.isEmpty() ? "دسترسی پشتیبانی پاک شد." : "دسترسی اپراتورها ذخیره شد.");
         });
     }
 
@@ -2787,17 +2812,24 @@ public final class MainActivity extends Activity {
     private void addHandoff() {
         LinearLayout fields = formContainer();
         SharedPreferences supportPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        EditText operator = addField(fields, "شناسه گفتگوی اپراتور در روبیکا", supportPrefs.getString(OPERATOR_CHAT, ""));
-        EditText operatorSender = addField(fields, "شناسه کاربری مجاز برای پاسخ‌گویی", supportPrefs.getString(OPERATOR_SENDER, ""));
-        fields.addView(text("هر دو شناسه را وارد کن. در گروه، فقط کاربری با شناسهٔ دوم اجازهٔ پاسخ و بستن تیکت را دارد.",
+        EditText operator = addField(fields, "شناسه گفت‌وگوی مشترک پشتیبانی در روبیکا",
+                supportPrefs.getString(OPERATOR_CHAT, ""));
+        EditText operatorSender = addMultilineField(fields,
+                "شناسه‌های اپراتورهای مجاز؛ هر شناسه در یک خط",
+                supportPrefs.getString(OPERATOR_SENDER, ""));
+        fields.addView(text("پیام هر تیکت به این گفت‌وگو ارسال می‌شود. فقط شناسه‌های ثبت‌شده اجازه پاسخ‌گویی و بستن درخواست را دارند.",
                 11, colorMuted(), false));
-        showFormDialog("ارجاع به پشتیبان انسانی", fields, () -> {
+        showFormDialog("ارجاع درخواست به پشتیبانی", fields, () -> {
             JSONObject config = new JSONObject();
-            config.put("operator_chat_id", operator.getText().toString().trim());
-            config.put("operator_sender_id", operatorSender.getText().toString().trim());
+            String chatId = operator.getText().toString().trim();
+            String senderIds = normalizeOperatorSenderIds(operatorSender.getText().toString());
+            if (chatId.isEmpty() != senderIds.isEmpty())
+                throw new IllegalArgumentException("شناسه گفت‌وگو و اپراتورهای مجاز باید با هم تنظیم شوند.");
+            config.put("operator_chat_id", chatId);
+            config.put("operator_sender_id", senderIds);
             graph.addBranchAction("support.handoff", config,
                     new String[] {"sent", "unconfigured"});
-            changed("بلوک ارجاع اضافه شد.");
+            changed("اتصال به گفت‌وگوی پشتیبانی اضافه شد.");
         });
     }
 
