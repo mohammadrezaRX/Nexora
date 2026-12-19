@@ -102,6 +102,7 @@ class ActiveBotRuntime:
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
+        self.operator_chat_ids: dict[str, set[str]] = {}
 
     def load(self, bot_id: str | None = None) -> tuple[str, ...]:
         """Load only active bots with a published active version.
@@ -204,6 +205,13 @@ class ActiveBotRuntime:
         sender = RubikaTextSender(self.clients)
         for bot_id in loaded:
             definition = next(item[3] for item in definitions if item[0] == bot_id)
+            self.operator_chat_ids[bot_id] = {
+                chat_id
+                for node in definition.nodes
+                if node.kind == "support.handoff"
+                for chat_id in [str(node.config.get("operator_chat_id") or "").strip()]
+                if chat_id
+            }
             self.capability_store.sync(bot_id, detect_capabilities(definition))
             self.engines[bot_id] = self.engine_factory(
                 sender,
@@ -239,6 +247,7 @@ class ActiveBotRuntime:
         self.clients.pop(bot_id, None)
         self.platform_ids.pop(bot_id, None)
         self.engines.pop(bot_id, None)
+        self.operator_chat_ids.pop(bot_id, None)
 
     async def __call__(self, bot_id: str, update: RubikaUpdate) -> None:
         engine = self.engines.get(bot_id)
@@ -323,8 +332,11 @@ class ActiveBotRuntime:
 
         # Messages written by support staff in the shared operator room must not
         # start the customer-facing graph or create accidental support tickets.
-        if await asyncio.to_thread(
-            self.support_store.is_operator_chat, bot_id, operator_chat_id,
+        if (
+            operator_chat_id in self.operator_chat_ids.get(bot_id, set())
+            or await asyncio.to_thread(
+                self.support_store.is_operator_chat, bot_id, operator_chat_id,
+            )
         ):
             return
 
