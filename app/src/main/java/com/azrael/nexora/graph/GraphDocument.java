@@ -1275,14 +1275,79 @@ public final class GraphDocument {
 
         graph.addNode("trigger_message", "trigger.message", new JSONObject(), 520, 30);
 
+        // Owner-facing customization is deliberately limited to the four pieces
+        // of copy that should vary between support bots. All flow logic remains
+        // in the ready-made template.
+        GraphDocument customization = new GraphDocument();
+        customization.addAction("template.form_field", config(
+                "key", "brand_name",
+                "label", "نام مجموعه",
+                "type", "text",
+                "required", true,
+                "description", "نامی که در پیام خوش‌آمدگویی نمایش داده می‌شود.",
+                "placeholder", "مثلاً فروشگاه آفتاب",
+                "default", "مرکز پشتیبانی",
+                "min_length", 2,
+                "max_length", 64
+        ));
+        customization.addAction("template.form_field", config(
+                "key", "welcome_note",
+                "label", "متن خوش‌آمدگویی",
+                "type", "textarea",
+                "required", true,
+                "description", "توضیح کوتاهی که پیش از نمایش گزینه‌ها برای کاربر فرستاده می‌شود.",
+                "placeholder", "چطور می‌توانیم کمکت کنیم؟",
+                "default", "برای ثبت درخواست، پیگیری وضعیت یا ارتباط با پشتیبان انسانی، یکی از گزینه‌های زیر را انتخاب کن.",
+                "min_length", 5,
+                "max_length", 280
+        ));
+        customization.addAction("template.form_field", config(
+                "key", "response_time",
+                "label", "زمان معمول پاسخ‌گویی",
+                "type", "text",
+                "required", true,
+                "description", "زمان مورد انتظار را واقع‌بینانه بنویس.",
+                "placeholder", "مثلاً در اولین فرصت کاری",
+                "default", "در اولین فرصت",
+                "min_length", 2,
+                "max_length", 80
+        ));
+        customization.addAction("template.form_field", config(
+                "key", "ticket_note",
+                "label", "توضیح بعد از ثبت درخواست",
+                "type", "textarea",
+                "required", true,
+                "description", "یادآوری کوتاهی که همراه کد پیگیری برای کاربر نمایش داده می‌شود.",
+                "placeholder", "کد پیگیری را نگه دار.",
+                "default", "این شناسه را نگه دار؛ برای پیگیری درخواستت به آن نیاز داری.",
+                "min_length", 5,
+                "max_length", 200
+        ));
+        customization.addAction("template.output", config(
+                "key", "welcome_message",
+                "value", "🌿 سلام!\\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\\n\\n{{form.welcome_note}}\\n\\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\\n\\n۱) ثبت درخواست جدید\\n۲) پیگیری درخواست قبلی\\n۳) ارتباط با پشتیبان انسانی\\n\\n👇 شماره گزینه را ارسال کن."
+        ));
+        customization.addAction("template.output", config(
+                "key", "ticket_note",
+                "value", "{{form.ticket_note}}"
+        ));
+        JSONObject customizationJson = customization.toProjectJson();
+        try {
+            customizationJson.put("customizationTitle", "شخصی‌سازی پیام‌های پشتیبانی");
+            customizationJson.put("customizationDescription",
+                    "نام مجموعه، متن خوش‌آمدگویی و پیام‌های پیش‌فرض را متناسب با کسب‌وکارت تنظیم کن.");
+        } catch (Exception error) {
+            throw new IllegalStateException("ذخیره تنظیمات فرم پشتیبانی ممکن نشد.", error);
+        }
+
         graph.addNode("menu_input", "input.capture", config(
                 "variable", "support_menu",
-                "prompt", "سلام! به مرکز پشتیبانی خوش آمدی.\n\n1) ثبت درخواست جدید\n2) پیگیری درخواست قبلی\n3) ارتباط با پشتیبان انسانی\n\nفقط شماره گزینه را بفرست.",
+                "prompt", "{{template.welcome_message}}",
                 "ttl_seconds", 2592000,
                 "input_type", "choice",
                 "choices", new org.json.JSONArray().put("1").put("2").put("3"),
                 "min_length", 1, "max_length", 1,
-                "invalid_message", "لطفاً فقط یکی از گزینه‌های ۱، ۲ یا ۳ را انتخاب کن."
+                "invalid_message", "⚠️ گزینه معتبر نیست. لطفاً فقط عدد ۱، ۲ یا ۳ را ارسال کن."
         ), 520, 200);
 
         graph.addNode("condition_new", "logic.condition",
@@ -1294,82 +1359,80 @@ public final class GraphDocument {
 
         graph.addNode("subject_input", "input.capture", config(
                 "variable", "ticket_subject",
-                "prompt", "موضوع درخواست را در یک جمله بنویس.",
+                "prompt", "📝 موضوع درخواستت را در یک جمله بنویس.\\nمثلاً: مشکل در ورود به حساب",
                 "ttl_seconds", 2592000, "input_type", "text",
-                "min_length", 3, "max_length", 160,
-                "invalid_message", "موضوع باید بین ۳ تا ۱۶۰ نویسه باشد."
+                "min_length", 3, "max_length", 120,
+                "invalid_message", "عنوان باید حداقل ۳ نویسه باشد. لطفاً دوباره بنویس."
         ), 90, 970);
         graph.addNode("description_input", "input.capture", config(
                 "variable", "ticket_description",
-                "prompt", "حالا مشکل را با جزئیات توضیح بده.",
+                "prompt", "✍️ حالا مشکل را کمی دقیق‌تر توضیح بده.\\nهر جزئیاتی که به بررسی بهتر کمک می‌کند بنویس.",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 3000,
-                "invalid_message", "شرح درخواست باید بین ۵ تا ۳۰۰۰ نویسه باشد."
+                "invalid_message", "شرح درخواست خیلی کوتاه است؛ لطفاً حداقل ۵ نویسه بنویس."
         ), 90, 1160);
         graph.addNode("ticket_create", "support.ticket_create", config(
                 "subject_variable", "ticket_subject",
                 "description_variable", "ticket_description",
                 "category", "general"
         ), 90, 1350);
-        graph.addNode("ticket_created_reply", "message.send_text", config(
-                "text", "درخواستت با موفقیت ثبت شد.\nشناسه پیگیری: {{ticket_id}}\nوضعیت: {{ticket_status_label}}\nاین شناسه را برای پیگیری نگه دار."
-        ), 90, 1530);
-        graph.addNode("ticket_created_end", "flow.end", new JSONObject(), 90, 1700);
 
         graph.addNode("ticket_id_input", "input.capture", config(
                 "variable", "ticket_id_query",
-                "prompt", "شناسه پیگیری درخواست را بفرست. نمونه: NX-12AB34CD56",
+                "prompt", "🔎 کد پیگیری درخواستت را ارسال کن.\\nنمونه: NX-12AB34CD56",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 32,
-                "invalid_message", "شناسه پیگیری معتبر نیست؛ دوباره آن را بررسی کن."
+                "invalid_message", "کد پیگیری معتبر نیست. آن را دقیقاً از پیام ثبت درخواست کپی کن."
         ), 520, 970);
         graph.addNode("ticket_lookup", "support.ticket_lookup",
                 config("ticket_id_variable", "ticket_id_query"), 520, 1160);
         graph.addNode("ticket_found_reply", "message.send_text", config(
-                "text", "درخواست پیدا شد.\nشناسه: {{ticket_id}}\nموضوع: {{ticket_subject}}\nدسته‌بندی: {{ticket_category}}\nوضعیت: {{ticket_status_label}}\nثبت: {{ticket_created_at}}\nتاریخچه: {{ticket_history}}"
+                "text", "🔎 نتیجهٔ پیگیری درخواست\\n\\n🆔 کد: {{ticket_id}}\\n📌 موضوع: {{ticket_subject}}\\n📍 وضعیت: {{ticket_status_label}}\\n🕒 زمان ثبت: {{ticket_created_at}}\\n\\n📚 آخرین تغییرات:\\n{{ticket_history}}\\n\\nپاسخ پشتیبان در همین گفت‌وگو برایت ارسال می‌شود."
         ), 350, 1360);
-        graph.addNode("ticket_found_end", "flow.end", new JSONObject(), 350, 1550);
         graph.addNode("ticket_missing_reply", "message.send_text", config(
-                "text", "درخواستی با این شناسه در گفتگوهای شما پیدا نشد. شناسه را بررسی کن یا درخواست جدید ثبت کن."
-        ), 700, 1360);
-        graph.addNode("ticket_missing_end", "flow.end", new JSONObject(), 700, 1550);
+                "text", "⚠️ درخواستی با این کد در این گفت‌وگو پیدا نشد.\\n\\nکد را بررسی کن و دوباره بفرست؛ توجه داشته باش که هر درخواست فقط در گفت‌وگوی ثبت‌شدهٔ خودش قابل پیگیری است."
+        ), 720, 1360);
 
         graph.addNode("contact_input", "input.capture", config(
                 "variable", "contact_message",
-                "prompt", "پیامت برای پشتیبان انسانی را بنویس.",
+                "prompt", "💬 پیامت را برای پشتیبان انسانی بنویس.\\n\\nموضوع و توضیحاتت را در یک پیام ارسال کن.",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 2000,
-                "invalid_message", "پیام باید بین ۵ تا ۲۰۰۰ نویسه باشد."
-        ), 950, 970);
+                "invalid_message", "پیام باید حداقل ۵ نویسه داشته باشد. لطفاً دوباره ارسال کن."
+        ), 1000, 970);
         graph.addNode("contact_ticket_create", "support.ticket_create", config(
                 "subject_variable", "contact_subject",
-                "subject", "ارتباط با پشتیبانی",
+                "subject", "ارتباط با پشتیبان انسانی",
                 "description_variable", "contact_message",
                 "category", "human_support"
-        ), 950, 1160);
+        ), 1000, 1160);
+
+        // Both normal requests and direct human-contact requests reach the same
+        // handoff, so every submitted ticket is actually delivered to the operator.
         graph.addNode("operator_handoff", "support.handoff",
-                config("operator_chat_id", "", "operator_sender_id", ""), 950, 1350);
-        graph.addNode("handoff_reply", "message.send_text", config(
-                "text", "درخواست ارتباط با پشتیبان ثبت شد. شناسه پیگیری: {{ticket_id}}\nبه‌زودی بررسی می‌شود."
-        ), 800, 1540);
-        graph.addNode("handoff_end", "flow.end", new JSONObject(), 800, 1730);
-        graph.addNode("handoff_unconfigured_reply", "message.send_text", config(
-                "text", "درخواستت ثبت شد، اما مقصد اپراتور هنوز در تنظیمات این بلوک تعیین نشده است. شناسه پیگیری: {{ticket_id}}"
-        ), 1110, 1540);
-        graph.addNode("handoff_unconfigured_end", "flow.end", new JSONObject(), 1110, 1730);
+                config("operator_chat_id", "", "operator_sender_id", ""), 520, 1540);
+        graph.addNode("ticket_created_reply", "message.send_text", config(
+                "text", "✅ درخواستت با موفقیت برای پشتیبانی ارسال شد.\\n\\n🆔 کد پیگیری: {{ticket_id}}\\n📌 موضوع: {{ticket_subject}}\\n📍 وضعیت: در انتظار پشتیبان\\n\\n{{template.ticket_note}}"
+        ), 350, 1740);
+        graph.addNode("ticket_unconfigured_reply", "message.send_text", config(
+                "text", "✅ درخواستت ثبت شد.\\n\\n🆔 کد پیگیری: {{ticket_id}}\\n📌 موضوع: {{ticket_subject}}\\n\\n⚠️ این ربات هنوز به حساب اپراتور متصل نشده است. مدیر ربات باید شناسه گفت‌وگو و شناسه کاربری اپراتور را در تنظیمات NEXORA وارد کند."
+        ), 720, 1740);
 
         graph.addNode("menu_error_reply", "message.send_text", config(
-                "text", "گزینه انتخاب‌شده معتبر نیست. برای شروع دوباره یک پیام بفرست و یکی از گزینه‌های ۱، ۲ یا ۳ را انتخاب کن."
+                "text", "گزینه انتخاب‌شده قابل تشخیص نیست. لطفاً دوباره از میان گزینه‌های ۱، ۲ و ۳ انتخاب کن."
         ), 520, 950);
-        graph.addNode("menu_error_end", "flow.end", new JSONObject(), 520, 1130);
 
         String[] branchNodes = {
                 "menu_wait_end", "menu_invalid_end", "subject_wait_end", "subject_invalid_end",
                 "description_wait_end", "description_invalid_end", "ticket_id_wait_end",
-                "ticket_id_invalid_end", "contact_wait_end", "contact_invalid_end"
+                "ticket_id_invalid_end", "contact_wait_end", "contact_invalid_end",
+                "ticket_found_end", "ticket_missing_end", "ticket_created_end",
+                "ticket_unconfigured_end", "menu_error_end"
         };
-        float[] branchX = {1280, 1440, 10, 170, 10, 170, 520, 680, 950, 1110};
-        float[] branchY = {390, 390, 970, 970, 1160, 1160, 970, 970, 970, 970};
+        float[] branchX = {1280, 1440, 10, 170, 10, 170, 520, 680, 1000, 1160,
+                350, 720, 350, 720, 520};
+        float[] branchY = {390, 390, 970, 970, 1160, 1160, 970, 970, 970, 970,
+                1550, 1550, 1930, 1930, 1130};
         for (int i = 0; i < branchNodes.length; i++)
             graph.addNode(branchNodes[i], "flow.end", new JSONObject(), branchX[i], branchY[i]);
 
@@ -1391,8 +1454,7 @@ public final class GraphDocument {
         connect(graph, "description_input", "captured", "ticket_create");
         connect(graph, "description_input", "waiting", "description_wait_end");
         connect(graph, "description_input", "invalid", "description_invalid_end");
-        connect(graph, "ticket_create", "next", "ticket_created_reply");
-        connect(graph, "ticket_created_reply", "next", "ticket_created_end");
+        connect(graph, "ticket_create", "next", "operator_handoff");
 
         connect(graph, "ticket_id_input", "captured", "ticket_lookup");
         connect(graph, "ticket_id_input", "waiting", "ticket_id_wait_end");
@@ -1406,11 +1468,13 @@ public final class GraphDocument {
         connect(graph, "contact_input", "waiting", "contact_wait_end");
         connect(graph, "contact_input", "invalid", "contact_invalid_end");
         connect(graph, "contact_ticket_create", "next", "operator_handoff");
-        connect(graph, "operator_handoff", "sent", "handoff_reply");
-        connect(graph, "operator_handoff", "unconfigured", "handoff_unconfigured_reply");
-        connect(graph, "handoff_reply", "next", "handoff_end");
-        connect(graph, "handoff_unconfigured_reply", "next", "handoff_unconfigured_end");
 
+        connect(graph, "operator_handoff", "sent", "ticket_created_reply");
+        connect(graph, "operator_handoff", "unconfigured", "ticket_unconfigured_reply");
+        connect(graph, "ticket_created_reply", "next", "ticket_created_end");
+        connect(graph, "ticket_unconfigured_reply", "next", "ticket_unconfigured_end");
+
+        graph.addTemplateCustomizationNode(customizationJson);
         graph.normalizeLegacyEndNodes();
         GraphValidator.validate(graph);
         return graph;
