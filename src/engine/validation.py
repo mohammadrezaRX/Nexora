@@ -483,7 +483,7 @@ def _validate_node_config(node) -> None:
         operator_chat_id = config.get("operator_chat_id")
         operator_sender_id = config.get("operator_sender_id")
         parsed_operator_ids = (
-            [item.strip() for item in re.split(r"[,،;\\r\\n]+", operator_sender_id) if item.strip()]
+            [item.strip() for item in re.split(r"[,،;\r\n]+", operator_sender_id) if item.strip()]
             if isinstance(operator_sender_id, str) else []
         )
         invalid_operator_ids = (
