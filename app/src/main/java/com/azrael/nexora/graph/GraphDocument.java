@@ -1325,7 +1325,7 @@ public final class GraphDocument {
         ));
         customization.addAction("template.output", config(
                 "key", "welcome_message",
-                "value", "🌿 سلام!\\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\\n\\n{{form.welcome_note}}\\n\\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\\n\\n۱) ثبت درخواست جدید\\n۲) پیگیری درخواست قبلی\\n۳) ارتباط با پشتیبان انسانی\\n\\n👇 شماره گزینه را ارسال کن."
+                "value", "🌿 سلام!\nبه پشتیبانی {{form.brand_name}} خوش آمدی.\n\n{{form.welcome_note}}\n\n⏱ زمان معمول پاسخ‌گویی: {{form.response_time}}\n\n۱) ثبت درخواست جدید\n۲) پیگیری درخواست قبلی\n۳) ارتباط با پشتیبان انسانی\n\n👇 شماره گزینه را ارسال کن."
         ));
         customization.addAction("template.output", config(
                 "key", "ticket_note",
@@ -1359,14 +1359,14 @@ public final class GraphDocument {
 
         graph.addNode("subject_input", "input.capture", config(
                 "variable", "ticket_subject",
-                "prompt", "📝 موضوع درخواستت را در یک جمله بنویس.\\nمثلاً: مشکل در ورود به حساب",
+                "prompt", "📝 موضوع درخواستت را در یک جمله بنویس.\nمثلاً: مشکل در ورود به حساب",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 3, "max_length", 120,
                 "invalid_message", "عنوان باید حداقل ۳ نویسه باشد. لطفاً دوباره بنویس."
         ), 90, 970);
         graph.addNode("description_input", "input.capture", config(
                 "variable", "ticket_description",
-                "prompt", "✍️ حالا مشکل را کمی دقیق‌تر توضیح بده.\\nهر جزئیاتی که به بررسی بهتر کمک می‌کند بنویس.",
+                "prompt", "✍️ حالا مشکل را کمی دقیق‌تر توضیح بده.\nهر جزئیاتی که به بررسی بهتر کمک می‌کند بنویس.",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 3000,
                 "invalid_message", "شرح درخواست خیلی کوتاه است؛ لطفاً حداقل ۵ نویسه بنویس."
@@ -1379,7 +1379,7 @@ public final class GraphDocument {
 
         graph.addNode("ticket_id_input", "input.capture", config(
                 "variable", "ticket_id_query",
-                "prompt", "🔎 کد پیگیری درخواستت را ارسال کن.\\nنمونه: NX-12AB34CD56",
+                "prompt", "🔎 کد پیگیری درخواستت را ارسال کن.\nنمونه: NX-12AB34CD56",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 32,
                 "invalid_message", "کد پیگیری معتبر نیست. آن را دقیقاً از پیام ثبت درخواست کپی کن."
@@ -1387,15 +1387,15 @@ public final class GraphDocument {
         graph.addNode("ticket_lookup", "support.ticket_lookup",
                 config("ticket_id_variable", "ticket_id_query"), 520, 1160);
         graph.addNode("ticket_found_reply", "message.send_text", config(
-                "text", "🔎 نتیجهٔ پیگیری درخواست\\n\\n🆔 کد: {{ticket_id}}\\n📌 موضوع: {{ticket_subject}}\\n📍 وضعیت: {{ticket_status_label}}\\n🕒 زمان ثبت: {{ticket_created_at}}\\n\\n📚 آخرین تغییرات:\\n{{ticket_history}}\\n\\nپاسخ پشتیبان در همین گفت‌وگو برایت ارسال می‌شود."
+                "text", "🔎 نتیجهٔ پیگیری درخواست\n\n🆔 کد: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n📍 وضعیت: {{ticket_status_label}}\n🕒 زمان ثبت: {{ticket_created_at}}\n\n📚 آخرین تغییرات:\n{{ticket_history}}\n\nپاسخ پشتیبان در همین گفت‌وگو برایت ارسال می‌شود."
         ), 350, 1360);
         graph.addNode("ticket_missing_reply", "message.send_text", config(
-                "text", "⚠️ درخواستی با این کد در این گفت‌وگو پیدا نشد.\\n\\nکد را بررسی کن و دوباره بفرست؛ توجه داشته باش که هر درخواست فقط در گفت‌وگوی ثبت‌شدهٔ خودش قابل پیگیری است."
+                "text", "⚠️ درخواستی با این کد در این گفت‌وگو پیدا نشد.\n\nکد را بررسی کن و دوباره بفرست؛ توجه داشته باش که هر درخواست فقط در گفت‌وگوی ثبت‌شدهٔ خودش قابل پیگیری است."
         ), 720, 1360);
 
         graph.addNode("contact_input", "input.capture", config(
                 "variable", "contact_message",
-                "prompt", "💬 پیامت را برای پشتیبان انسانی بنویس.\\n\\nموضوع و توضیحاتت را در یک پیام ارسال کن.",
+                "prompt", "💬 پیامت را برای پشتیبان انسانی بنویس.\n\nموضوع و توضیحاتت را در یک پیام ارسال کن.",
                 "ttl_seconds", 2592000, "input_type", "text",
                 "min_length", 5, "max_length", 2000,
                 "invalid_message", "پیام باید حداقل ۵ نویسه داشته باشد. لطفاً دوباره ارسال کن."
@@ -1412,10 +1412,10 @@ public final class GraphDocument {
         graph.addNode("operator_handoff", "support.handoff",
                 config("operator_chat_id", "", "operator_sender_id", ""), 520, 1540);
         graph.addNode("ticket_created_reply", "message.send_text", config(
-                "text", "✅ درخواستت با موفقیت برای پشتیبانی ارسال شد.\\n\\n🆔 کد پیگیری: {{ticket_id}}\\n📌 موضوع: {{ticket_subject}}\\n📍 وضعیت: در انتظار پشتیبان\\n\\n{{template.ticket_note}}"
+                "text", "✅ درخواستت با موفقیت برای پشتیبانی ارسال شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n📍 وضعیت: در انتظار پشتیبان\n\n{{template.ticket_note}}"
         ), 350, 1740);
         graph.addNode("ticket_unconfigured_reply", "message.send_text", config(
-                "text", "✅ درخواستت ثبت شد.\\n\\n🆔 کد پیگیری: {{ticket_id}}\\n📌 موضوع: {{ticket_subject}}\\n\\n⚠️ این ربات هنوز به حساب اپراتور متصل نشده است. مدیر ربات باید شناسه گفت‌وگو و شناسه کاربری اپراتور را در تنظیمات NEXORA وارد کند."
+                "text", "✅ درخواستت ثبت شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n\n⚠️ این ربات هنوز به حساب اپراتور متصل نشده است. مدیر ربات باید شناسه گفت‌وگو و شناسه کاربری اپراتور را در تنظیمات NEXORA وارد کند."
         ), 720, 1740);
 
         graph.addNode("menu_error_reply", "message.send_text", config(
