@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from pathlib import Path
 
 from src.storage.database import initialize_database
 from src.storage.data_store import SQLiteDataStore, InMemoryDataStore
@@ -8,7 +9,7 @@ from src.storage.data_store import SQLiteDataStore, InMemoryDataStore
 class DataStorePaginationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.db = self.temp.name + "/data.sqlite"
+        self.db = Path(self.temp.name) / "data.sqlite"
         initialize_database(self.db)
         self.store = SQLiteDataStore(self.db)
         self.scope = ("bot-a", "bot", "bot-a", "catalog")
