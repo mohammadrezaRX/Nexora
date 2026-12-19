@@ -1297,7 +1297,7 @@ public final class GraphDocument {
                 "required", true,
                 "description", "توضیح کوتاهی که پیش از نمایش گزینه‌ها برای کاربر فرستاده می‌شود.",
                 "placeholder", "چطور می‌توانیم کمکت کنیم؟",
-                "default", "برای ثبت درخواست، پیگیری وضعیت یا ارتباط با پشتیبان انسانی، یکی از گزینه‌های زیر را انتخاب کن.",
+                "default", "برای ثبت درخواست تازه یا پیگیری درخواست قبلی، یکی از گزینه‌های زیر را انتخاب کن.",
                 "min_length", 5,
                 "max_length", 280
         ));
@@ -1347,13 +1347,11 @@ public final class GraphDocument {
                         new org.json.JSONArray()
                                 .put("📝 ثبت درخواست")
                                 .put("🔎 پیگیری درخواست")
-                                .put("💬 پشتیبان انسانی")
                 ),
                 "button_ids", new org.json.JSONArray().put(
                         new org.json.JSONArray()
                                 .put("support_new")
                                 .put("support_followup")
-                                .put("support_human")
                 )
         ), 520, 200);
 
@@ -1365,7 +1363,7 @@ public final class GraphDocument {
                 "ttl_seconds", 2592000,
                 "input_type", "choice",
                 "choices", new org.json.JSONArray()
-                        .put("support_new").put("support_followup").put("support_human"),
+                        .put("support_new").put("support_followup"),
                 "min_length", 1, "max_length", 64,
                 "invalid_message", "⚠️ لطفاً یکی از دکمه‌های منو را انتخاب کن."
         ), 520, 390);
@@ -1374,13 +1372,8 @@ public final class GraphDocument {
                 config("variable", "support_menu", "operator", "eq", "value", "support_new"), 520, 580);
         graph.addNode("condition_followup", "logic.condition",
                 config("variable", "support_menu", "operator", "eq", "value", "support_followup"), 520, 760);
-        graph.addNode("condition_human", "logic.condition",
-                config("variable", "support_menu", "operator", "eq", "value", "support_human"), 520, 940);
-
         graph.addNode("remove_keypad_new", "message.remove_keypad", new JSONObject(), 90, 800);
         graph.addNode("remove_keypad_followup", "message.remove_keypad", new JSONObject(), 520, 950);
-        graph.addNode("remove_keypad_human", "message.remove_keypad", new JSONObject(), 1100, 970);
-
         graph.addNode("subject_input", "input.capture", config(
                 "variable", "ticket_subject",
                 "prompt", "📝 موضوع درخواستت را در یک جمله بنویس.\nمثلاً: مشکل در ورود به حساب",
@@ -1417,34 +1410,14 @@ public final class GraphDocument {
                 "text", "⚠️ درخواستی با این کد در این گفت‌وگو پیدا نشد.\n\nکد را بررسی کن و دوباره بفرست؛ توجه داشته باش که هر درخواست فقط در گفت‌وگوی ثبت‌شدهٔ خودش قابل پیگیری است."
         ), 720, 1530);
 
-        graph.addNode("contact_input", "input.capture", config(
-                "variable", "contact_message",
-                "prompt", "💬 پیامت را برای پشتیبان انسانی بنویس.\n\nموضوع و توضیحاتت را در یک پیام ارسال کن.",
-                "ttl_seconds", 2592000, "input_type", "text",
-                "min_length", 5, "max_length", 2000,
-                "invalid_message", "پیام باید حداقل ۵ نویسه داشته باشد. لطفاً دوباره ارسال کن."
-        ), 1100, 1160);
-        graph.addNode("contact_subject_value", "data.set_variable", config(
-                "name", "contact_subject",
-                "scope", "temporary",
-                "value_type", "text",
-                "value", "ارتباط با پشتیبان انسانی"
-        ), 1100, 1350);
-        graph.addNode("contact_ticket_create", "support.ticket_create", config(
-                "subject_variable", "contact_subject",
-                "description_variable", "contact_message",
-                "category", "human_support"
-        ), 1100, 1540);
-
-        // Both normal requests and direct human-contact requests reach the same
-        // handoff, so every submitted ticket is actually delivered to the operator.
+        // Every newly created ticket is delivered to the shared support conversation.
         graph.addNode("operator_handoff", "support.handoff",
                 config("operator_chat_id", "", "operator_sender_id", ""), 520, 1760);
         graph.addNode("ticket_created_reply", "message.send_text", config(
                 "text", "✅ درخواستت با موفقیت برای پشتیبانی ارسال شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n📍 وضعیت: در انتظار پشتیبان\n\n{{template.ticket_note}}"
         ), 350, 1960);
         graph.addNode("ticket_unconfigured_reply", "message.send_text", config(
-                "text", "✅ درخواستت ثبت شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n\n⚠️ این ربات هنوز به حساب اپراتور متصل نشده است. مدیر ربات باید شناسه گفت‌وگو و شناسه کاربری اپراتور را در تنظیمات NEXORA وارد کند."
+                "text", "✅ درخواستت ثبت شد.\n\n🆔 کد پیگیری: {{ticket_id}}\n📌 موضوع: {{ticket_subject}}\n\n⚠️ مقصد پشتیبانی هنوز در تنظیمات NEXORA تعریف نشده است. مدیر ربات باید گفت‌وگوی پشتیبانی و شناسه‌های اپراتورهای مجاز را تنظیم کند."
         ), 720, 1960);
 
         graph.addNode("menu_error_reply", "message.send_text", config(
@@ -1454,13 +1427,12 @@ public final class GraphDocument {
         String[] branchNodes = {
                 "menu_wait_end", "menu_invalid_end", "subject_wait_end", "subject_invalid_end",
                 "description_wait_end", "description_invalid_end", "ticket_id_wait_end",
-                "ticket_id_invalid_end", "contact_wait_end", "contact_invalid_end",
-                "ticket_found_end", "ticket_missing_end", "ticket_created_end",
-                "ticket_unconfigured_end", "menu_error_end"
+                "ticket_id_invalid_end", "ticket_found_end", "ticket_missing_end",
+                "ticket_created_end", "ticket_unconfigured_end", "menu_error_end"
         };
-        float[] branchX = {1280, 1440, 10, 170, 10, 170, 520, 680, 1000, 1160,
+        float[] branchX = {1280, 1440, 10, 170, 10, 170, 520, 680,
                 350, 720, 350, 720, 520};
-        float[] branchY = {390, 390, 970, 970, 1160, 1160, 970, 970, 970, 970,
+        float[] branchY = {390, 390, 970, 970, 1160, 1160, 970, 970,
                 1550, 1550, 1930, 1930, 1130};
         for (int i = 0; i < branchNodes.length; i++)
             graph.addNode(branchNodes[i], "flow.end", new JSONObject(), branchX[i], branchY[i]);
@@ -1475,10 +1447,7 @@ public final class GraphDocument {
         connect(graph, "condition_new", "false", "condition_followup");
         connect(graph, "condition_followup", "true", "remove_keypad_followup");
         connect(graph, "remove_keypad_followup", "next", "ticket_id_input");
-        connect(graph, "condition_followup", "false", "condition_human");
-        connect(graph, "condition_human", "true", "remove_keypad_human");
-        connect(graph, "remove_keypad_human", "next", "contact_input");
-        connect(graph, "condition_human", "false", "menu_error_reply");
+        connect(graph, "condition_followup", "false", "menu_error_reply");
         connect(graph, "menu_error_reply", "next", "menu_error_end");
 
         connect(graph, "subject_input", "captured", "description_input");
@@ -1496,12 +1465,6 @@ public final class GraphDocument {
         connect(graph, "ticket_lookup", "not_found", "ticket_missing_reply");
         connect(graph, "ticket_found_reply", "next", "ticket_found_end");
         connect(graph, "ticket_missing_reply", "next", "ticket_missing_end");
-
-        connect(graph, "contact_input", "captured", "contact_subject_value");
-        connect(graph, "contact_subject_value", "next", "contact_ticket_create");
-        connect(graph, "contact_input", "waiting", "contact_wait_end");
-        connect(graph, "contact_input", "invalid", "contact_invalid_end");
-        connect(graph, "contact_ticket_create", "next", "operator_handoff");
 
         connect(graph, "operator_handoff", "sent", "ticket_created_reply");
         connect(graph, "operator_handoff", "unconfigured", "ticket_unconfigured_reply");
