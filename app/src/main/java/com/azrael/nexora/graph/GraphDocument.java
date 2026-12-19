@@ -1331,8 +1331,9 @@ public final class GraphDocument {
                 "key", "ticket_note",
                 "value", "{{form.ticket_note}}"
         ));
-        JSONObject customizationJson = customization.toProjectJson();
+        JSONObject customizationJson;
         try {
+            customizationJson = customization.toProjectJson();
             customizationJson.put("customizationTitle", "شخصی‌سازی پیام‌های پشتیبانی");
             customizationJson.put("customizationDescription",
                     "نام مجموعه، متن خوش‌آمدگویی و پیام‌های پیش‌فرض را متناسب با کسب‌وکارت تنظیم کن.");
