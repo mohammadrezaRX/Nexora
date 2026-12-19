@@ -1400,12 +1400,17 @@ public final class GraphDocument {
                 "min_length", 5, "max_length", 2000,
                 "invalid_message", "پیام باید حداقل ۵ نویسه داشته باشد. لطفاً دوباره ارسال کن."
         ), 1000, 970);
+        graph.addNode("contact_subject_value", "data.set_variable", config(
+                "name", "contact_subject",
+                "scope", "temporary",
+                "value_type", "text",
+                "value", "ارتباط با پشتیبان انسانی"
+        ), 1000, 1160);
         graph.addNode("contact_ticket_create", "support.ticket_create", config(
                 "subject_variable", "contact_subject",
-                "subject", "ارتباط با پشتیبان انسانی",
                 "description_variable", "contact_message",
                 "category", "human_support"
-        ), 1000, 1160);
+        ), 1000, 1350);
 
         // Both normal requests and direct human-contact requests reach the same
         // handoff, so every submitted ticket is actually delivered to the operator.
@@ -1464,7 +1469,8 @@ public final class GraphDocument {
         connect(graph, "ticket_found_reply", "next", "ticket_found_end");
         connect(graph, "ticket_missing_reply", "next", "ticket_missing_end");
 
-        connect(graph, "contact_input", "captured", "contact_ticket_create");
+        connect(graph, "contact_input", "captured", "contact_subject_value");
+        connect(graph, "contact_subject_value", "next", "contact_ticket_create");
         connect(graph, "contact_input", "waiting", "contact_wait_end");
         connect(graph, "contact_input", "invalid", "contact_invalid_end");
         connect(graph, "contact_ticket_create", "next", "operator_handoff");
