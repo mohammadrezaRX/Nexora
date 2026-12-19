@@ -321,6 +321,13 @@ class ActiveBotRuntime:
                 await client.send_message(operator_chat_id, "درخواست حل‌شده شد و به کاربر اطلاع داده شد.")
             return
 
+        # Messages written by support staff in the shared operator room must not
+        # start the customer-facing graph or create accidental support tickets.
+        if await asyncio.to_thread(
+            self.support_store.is_operator_chat, bot_id, operator_chat_id,
+        ):
+            return
+
         try:
             with managed_connection(self.database_path) as connection:
                 row = connection.execute(
