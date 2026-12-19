@@ -530,9 +530,23 @@ public final class GraphValidator {
             } else if ("support.handoff".equals(node.kind)) {
                 String operatorChat = node.config.optString("operator_chat_id");
                 String operatorSender = node.config.optString("operator_sender_id");
-                if (operatorChat.length() > 128 || operatorSender.length() > 128
-                        || operatorChat.trim().isEmpty() != operatorSender.trim().isEmpty())
-                    throw new IllegalStateException("شناسه گفتگو و شناسه کاربری اپراتور باید هر دو معتبر باشند.");
+                Set<String> authorizedIds = new HashSet<>();
+                boolean invalidOperatorIds = false;
+                if (!operatorSender.trim().isEmpty()) {
+                    String[] rawIds = operatorSender.split("[,،;\\r\\n]+");
+                    for (String rawId : rawIds) {
+                        String id = rawId.trim();
+                        if (id.isEmpty()) continue;
+                        if (id.length() > 128 || !authorizedIds.add(id))
+                            invalidOperatorIds = true;
+                        if (authorizedIds.size() > 20) invalidOperatorIds = true;
+                    }
+                    if (authorizedIds.isEmpty()) invalidOperatorIds = true;
+                }
+                if (operatorChat.length() > 128 || operatorSender.length() > 2600
+                        || operatorChat.trim().isEmpty() != operatorSender.trim().isEmpty()
+                        || invalidOperatorIds)
+                    throw new IllegalStateException("شناسه گفت‌وگوی پشتیبانی یا فهرست اپراتورهای مجاز معتبر نیست.");
             }
         }
 
