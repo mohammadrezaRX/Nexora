@@ -88,7 +88,7 @@ public final class EditorModeActivity extends Activity {
                 "PROFESSIONAL EDITOR", "ساخت حرفه‌ای", "برای کنترل کامل منطق ربات",
                 "ویرایشگر گراف و بلوک‌ها؛ مناسب جریان‌های پیچیده، شرط‌ها، متغیرها و مخزن داده.",
                 "ورود به Professional", PURPLE, true,
-                v -> startActivity(new Intent(this, MainActivity.class)), proParams));
+                v -> startActivity(new Intent(this, MainActivity.class))), proParams);
 
         TextView footer = text("هر سه ویرایشگر داخل همین برنامه هستند و از موتور اجرایی مشترک Nexora استفاده می‌کنند.", 11, MUTED, false);
         footer.setGravity(Gravity.CENTER);
