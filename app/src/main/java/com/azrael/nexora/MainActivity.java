@@ -50,6 +50,8 @@ import java.util.Iterator;
 import java.util.List;
 
 public final class MainActivity extends Activity {
+    public static final String EXTRA_PROJECT_JSON = "com.azrael.nexora.extra.PROJECT_JSON";
+    public static final String EXTRA_PROJECT_NAME = "com.azrael.nexora.extra.PROJECT_NAME";
     private static final int CREATE_PACKAGE = 4101;
     private static final int SAVE_PROJECT = 4102;
     private static final int OPEN_PROJECT = 4103;
@@ -182,8 +184,12 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
 
         graph = new GraphDocument();
-        String saved = state == null ? null : state.getString("graph_json");
-        if (saved == null) saved = readAutosave();
+        String saved = state == null ? getIntent().getStringExtra(EXTRA_PROJECT_JSON)
+                : state.getString("graph_json");
+        if (saved == null || saved.trim().isEmpty()) saved = readAutosave();
+        if (state == null) currentProjectName = getIntent().getStringExtra(EXTRA_PROJECT_NAME) == null
+                ? "" : getIntent().getStringExtra(EXTRA_PROJECT_NAME);
+        else currentProjectName = state.getString("project_name", "");
         if (saved != null) {
             try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
             catch (Exception error) {
@@ -198,6 +204,7 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         try { outState.putString("graph_json", graph.toProjectJson().toString()); }
         catch (Exception ignored) { }
+        outState.putString("project_name", currentProjectName);
         super.onSaveInstanceState(outState);
     }
 
