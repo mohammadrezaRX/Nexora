@@ -20,10 +20,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.azrael.nexora.graph.GraphDocument;
+import com.azrael.nexora.graph.GraphValidator;
+import com.azrael.nexora.graph.NxbCompiler;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -31,6 +35,7 @@ import java.util.List;
 
 public final class FastEditorActivity extends Activity {
     private static final int SAVE_PROJECT = 6201;
+    private static final int OPEN_TEST_LAB = 6202;
     private static final int BG = 0xFF080D17;
     private static final int SURFACE = 0xFF101A29;
     private static final int CARD = 0xFF142235;
@@ -182,17 +187,30 @@ public final class FastEditorActivity extends Activity {
         content.addView(fallbackField);
 
         LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
         footer.setPadding(dp(12), dp(9), dp(12), dp(9));
-        footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setBackgroundColor(SURFACE);
+
+        Button test = smallButton("آزمایش ربات در Test Lab", true);
+        test.setOnClickListener(v -> openTestLab());
+        footer.addView(test, new LinearLayout.LayoutParams(-1, dp(46)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(48));
+        actionsParams.topMargin = dp(7);
+        footer.addView(actions, actionsParams);
+
         Button save = smallButton("ذخیره پروژه", false);
         save.setOnClickListener(v -> saveProject());
-        footer.addView(save, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        Button professional = smallButton("ادامه در حرفه‌ای  ›", true);
+        actions.addView(save, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        Button professional = smallButton("ادامه در حرفه‌ای  ›", false);
         LinearLayout.LayoutParams proParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
         proParams.setMarginStart(dp(8));
-        footer.addView(professional, proParams);
+        actions.addView(professional, proParams);
         professional.setOnClickListener(v -> openProfessional());
+
         root.addView(footer);
 
         setContentView(root);
@@ -280,6 +298,29 @@ public final class FastEditorActivity extends Activity {
         if (index < 0 || index >= buttons.size()) return;
         buttons.remove(index);
         renderButtonCards();
+    }
+
+    private void openTestLab() {
+        File snapshotFile = null;
+        try {
+            GraphDocument graph = GraphDocument.fromProjectJson(buildProjectJson());
+            GraphValidator.validate(graph);
+
+            snapshotFile = File.createTempFile("nexora-preview-", ".nxb", getCacheDir());
+            try (OutputStream output = new FileOutputStream(snapshotFile)) {
+                NxbCompiler.write(graph, output);
+            }
+
+            Intent intent = new Intent(this, TestLabActivity.class);
+            intent.putExtra(TestLabActivity.EXTRA_NXB_PATH, snapshotFile.getAbsolutePath());
+            startActivityForResult(intent, OPEN_TEST_LAB);
+        } catch (Exception error) {
+            if (snapshotFile != null) {
+                //noinspection ResultOfMethodCallIgnored
+                snapshotFile.delete();
+            }
+            toast("بازکردن آزمایش محلی انجام نشد: " + error.getMessage());
+        }
     }
 
     private void saveProject() {
