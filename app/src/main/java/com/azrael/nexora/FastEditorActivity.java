@@ -19,15 +19,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.azrael.nexora.graph.GraphDocument;
-import com.azrael.nexora.graph.GraphValidator;
-import com.azrael.nexora.graph.NxbCompiler;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -36,6 +35,8 @@ import java.util.List;
 public final class FastEditorActivity extends Activity {
     private static final int SAVE_PROJECT = 6201;
     private static final int OPEN_TEST_LAB = 6202;
+    private static final int OPEN_PROJECT = 6203;
+    private static final int MAX_PROJECT_BYTES = 2 * 1024 * 1024;
     private static final int BG = 0xFF080D17;
     private static final int SURFACE = 0xFF101A29;
     private static final int CARD = 0xFF142235;
@@ -109,7 +110,7 @@ public final class FastEditorActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(16), dp(8), dp(16), dp(8));
         header.setBackgroundColor(SURFACE);
-        TextView title = text("FAST EDITOR", 16, TEXT, true);
+        TextView title = text("ساخت سریع ربات", 16, TEXT, true);
         title.setLetterSpacing(0.08f);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1f));
         Button close = smallButton("بازگشت", false);
@@ -127,22 +128,23 @@ public final class FastEditorActivity extends Activity {
         scroll.addView(content);
 
         content.addView(text("رباتت را سریع بساز", 23, TEXT, true));
-        TextView description = text("عنوان دکمه‌ها و پاسخ هرکدام را تعیین کن؛ Nexora منطق ربات را خودش می‌سازد.", 12, MUTED, false);
+        TextView description = text("پیام شروع را بنویس، گزینه‌ها را اضافه کن و پاسخ هر گزینه را مشخص کن. بقیهٔ کارها خودکار انجام می‌شود.", 12, MUTED, false);
         description.setLineSpacing(dp(3), 1f);
         LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, -2);
         descriptionParams.topMargin = dp(7);
         descriptionParams.bottomMargin = dp(18);
         content.addView(description, descriptionParams);
 
-        content.addView(sectionTitle("نام پروژه"));
+        content.addView(sectionTitle("نام ربات"));
         projectNameField = input("مثلاً ربات فروشگاه", projectName, false);
+        projectNameField.setFilters(new InputFilter[] { new InputFilter.LengthFilter(64) });
         addGap(content, 7);
         content.addView(projectNameField);
 
         addSectionGap(content);
-        content.addView(sectionTitle("پیام منو"));
+        content.addView(sectionTitle("پیام شروع"));
         addGap(content, 4);
-        content.addView(text("این متن همراه صفحه‌کلید به کاربر نمایش داده می‌شود.", 11, MUTED, false));
+        content.addView(text("اولین پیامی که همراه گزینه‌های منو برای کاربر فرستاده می‌شود.", 11, MUTED, false));
         addGap(content, 7);
         welcomeField = input("متن معرفی و راهنمای انتخاب دکمه", welcome, true);
         welcomeField.setMinLines(3);
@@ -152,12 +154,12 @@ public final class FastEditorActivity extends Activity {
         addSectionGap(content);
         LinearLayout buttonHeader = new LinearLayout(this);
         buttonHeader.setGravity(Gravity.CENTER_VERTICAL);
-        buttonHeader.addView(sectionTitle("دکمه‌ها و پاسخ‌ها"), new LinearLayout.LayoutParams(0, -2, 1f));
+        buttonHeader.addView(sectionTitle("گزینه‌های منو"), new LinearLayout.LayoutParams(0, -2, 1f));
         buttonCount = text("", 11, MUTED, true);
         buttonHeader.addView(buttonCount);
         content.addView(buttonHeader);
 
-        TextView buttonsHint = text("برای هر دکمه یک عنوان و یک پاسخ مشخص کن. شناسهٔ فنی دکمه‌ها خودکار ساخته می‌شود.", 11, MUTED, false);
+        TextView buttonsHint = text("هر گزینه‌ای که کاربر انتخاب کند، پاسخ مخصوص خودش را می‌فرستد.", 11, MUTED, false);
         buttonsHint.setLineSpacing(dp(2), 1f);
         addGap(content, 5);
         content.addView(buttonsHint);
@@ -168,15 +170,15 @@ public final class FastEditorActivity extends Activity {
         content.addView(buttonContainer);
         renderButtonCards();
 
-        Button add = smallButton("＋ افزودن دکمه", false);
+        Button add = smallButton("＋ افزودن گزینه", false);
         add.setOnClickListener(v -> addButton());
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-1, dp(46));
         addParams.topMargin = dp(10);
         content.addView(add, addParams);
 
         addSectionGap(content);
-        content.addView(sectionTitle("پاسخ پیش‌فرض"));
-        TextView fallbackHint = text("هر ورودی‌ای که با هیچ‌کدام از دکمه‌ها تطبیق نداشته باشد، این پاسخ را دریافت می‌کند.", 11, MUTED, false);
+        content.addView(sectionTitle("پاسخ به پیام‌های دیگر"));
+        TextView fallbackHint = text("اگر کاربر به‌جای انتخاب گزینه، پیام دیگری بفرستد، این پاسخ نمایش داده می‌شود.", 11, MUTED, false);
         fallbackHint.setLineSpacing(dp(2), 1f);
         addGap(content, 5);
         content.addView(fallbackHint);
@@ -191,25 +193,29 @@ public final class FastEditorActivity extends Activity {
         footer.setPadding(dp(12), dp(9), dp(12), dp(9));
         footer.setBackgroundColor(SURFACE);
 
-        Button test = smallButton("آزمایش ربات در Test Lab", true);
+        Button test = smallButton("▶  آزمایش ربات", true);
         test.setOnClickListener(v -> openTestLab());
         footer.addView(test, new LinearLayout.LayoutParams(-1, dp(46)));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(48));
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(46));
         actionsParams.topMargin = dp(7);
         footer.addView(actions, actionsParams);
 
-        Button save = smallButton("ذخیره پروژه", false);
-        save.setOnClickListener(v -> saveProject());
-        actions.addView(save, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button open = smallButton("بازکردن", false);
+        open.setOnClickListener(v -> openProject());
+        actions.addView(open, new LinearLayout.LayoutParams(0, dp(46), 1f));
 
-        Button professional = smallButton("ادامه در حرفه‌ای  ›", false);
-        LinearLayout.LayoutParams proParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        proParams.setMarginStart(dp(8));
-        actions.addView(professional, proParams);
+        Button save = smallButton("ذخیره", false);
+        save.setOnClickListener(v -> saveProject());
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        saveParams.setMargins(dp(6), 0, dp(6), 0);
+        actions.addView(save, saveParams);
+
+        Button professional = smallButton("حرفه‌ای  ›", false);
         professional.setOnClickListener(v -> openProfessional());
+        actions.addView(professional, new LinearLayout.LayoutParams(0, dp(46), 1f));
 
         root.addView(footer);
 
@@ -229,7 +235,7 @@ public final class FastEditorActivity extends Activity {
 
             LinearLayout header = new LinearLayout(this);
             header.setGravity(Gravity.CENTER_VERTICAL);
-            header.addView(text("دکمه " + (i + 1), 13, AMBER, true),
+            header.addView(text("گزینه " + (i + 1), 13, AMBER, true),
                     new LinearLayout.LayoutParams(0, dp(34), 1f));
             Button remove = smallButton("حذف", false);
             remove.setTextColor(RED);
@@ -240,7 +246,7 @@ public final class FastEditorActivity extends Activity {
             card.addView(header);
 
             addGap(card, 4);
-            card.addView(text("عنوان دکمه", 11, MUTED, true));
+            card.addView(text("عنوان گزینه", 11, MUTED, true));
             EditText label = input("مثلاً مشاهده محصولات", draft.label, false);
             label.setFilters(new InputFilter[] { new InputFilter.LengthFilter(64) });
             LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, dp(48));
@@ -248,7 +254,7 @@ public final class FastEditorActivity extends Activity {
             card.addView(label, fieldParams);
             label.addTextChangedListener(watcher(value -> draft.label = value));
 
-            TextView responseTitle = text("پاسخ این دکمه", 11, MUTED, true);
+            TextView responseTitle = text("پاسخ این گزینه", 11, MUTED, true);
             LinearLayout.LayoutParams responseTitleParams = new LinearLayout.LayoutParams(-1, -2);
             responseTitleParams.topMargin = dp(11);
             card.addView(responseTitle, responseTitleParams);
@@ -265,7 +271,7 @@ public final class FastEditorActivity extends Activity {
             if (i > 0) cardParams.topMargin = dp(9);
             buttonContainer.addView(card, cardParams);
         }
-        if (buttonCount != null) buttonCount.setText(buttons.size() + " از ۲۰");
+        if (buttonCount != null) buttonCount.setText(buttons.size() + " / ۲۰");
     }
 
     private interface TextUpdate { void update(String value); }
@@ -303,24 +309,30 @@ public final class FastEditorActivity extends Activity {
     private void openTestLab() {
         File snapshotFile = null;
         try {
-            GraphDocument graph = GraphDocument.fromProjectJson(buildProjectJson());
-            GraphValidator.validate(graph);
-
+            FastProject project = buildFastProject();
             snapshotFile = File.createTempFile("nexora-preview-", ".nxb", getCacheDir());
             try (OutputStream output = new FileOutputStream(snapshotFile)) {
-                NxbCompiler.write(graph, output);
+                FastProjectCompiler.writeNxb(project, output);
             }
 
             Intent intent = new Intent(this, TestLabActivity.class);
             intent.putExtra(TestLabActivity.EXTRA_NXB_PATH, snapshotFile.getAbsolutePath());
+            intent.putExtra(TestLabActivity.EXTRA_FAST_MODE, true);
             startActivityForResult(intent, OPEN_TEST_LAB);
         } catch (Exception error) {
             if (snapshotFile != null) {
                 //noinspection ResultOfMethodCallIgnored
                 snapshotFile.delete();
             }
-            toast("بازکردن آزمایش محلی انجام نشد: " + error.getMessage());
+            toast("آماده‌سازی آزمایش انجام نشد: " + error.getMessage());
         }
+    }
+
+    private void openProject() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, OPEN_PROJECT);
     }
 
     private void saveProject() {
@@ -350,143 +362,76 @@ public final class FastEditorActivity extends Activity {
         }
     }
 
+    private FastProject buildFastProject() {
+        List<FastProject.ButtonReply> items = new ArrayList<>();
+        for (ButtonDraft draft : buttons) {
+            items.add(new FastProject.ButtonReply(draft.label, draft.response));
+        }
+        return new FastProject(value(projectNameField), value(welcomeField),
+                value(fallbackField), items);
+    }
+
     private JSONObject buildProjectJson() throws Exception {
-        String projectName = value(projectNameField).trim();
-        String welcome = value(welcomeField).trim();
-        String fallback = value(fallbackField).trim();
-        if (projectName.isEmpty()) throw new IllegalArgumentException("نام پروژه را وارد کن.");
-        if (welcome.isEmpty()) throw new IllegalArgumentException("متن منو نمی‌تواند خالی باشد.");
-        if (welcome.length() > 4096) throw new IllegalArgumentException("متن منو بیش از حد طولانی است.");
-        if (fallback.isEmpty()) throw new IllegalArgumentException("پاسخ پیش‌فرض را وارد کن.");
-        if (fallback.length() > 4096) throw new IllegalArgumentException("پاسخ پیش‌فرض بیش از ۴۰۹۶ نویسه است.");
-        if (buttons.isEmpty() || buttons.size() > 20)
-            throw new IllegalArgumentException("تعداد دکمه‌ها باید بین ۱ تا ۲۰ باشد.");
-
-        JSONArray rows = new JSONArray();
-        JSONArray buttonIds = new JSONArray();
-        List<String> buttonCodes = new ArrayList<>();
-        for (int start = 0; start < buttons.size(); start += 4) {
-            JSONArray row = new JSONArray();
-            JSONArray idRow = new JSONArray();
-            for (int i = start; i < Math.min(start + 4, buttons.size()); i++) {
-                ButtonDraft draft = buttons.get(i);
-                String label = draft.label == null ? "" : draft.label.trim();
-                String response = draft.response == null ? "" : draft.response.trim();
-                if (label.isEmpty()) throw new IllegalArgumentException("عنوان دکمه " + (i + 1) + " را وارد کن.");
-                if (label.length() > 64) throw new IllegalArgumentException("عنوان هر دکمه حداکثر ۶۴ نویسه است.");
-                if (response.isEmpty()) throw new IllegalArgumentException("پاسخ دکمه " + (i + 1) + " را وارد کن.");
-                if (response.length() > 4096) throw new IllegalArgumentException("پاسخ هر دکمه حداکثر ۴۰۹۶ نویسه است.");
-                String id = "fast_choice_" + (i + 1);
-                row.put(label);
-                idRow.put(id);
-                buttonCodes.add(id);
-            }
-            rows.put(row);
-            buttonIds.put(idRow);
-        }
-
-        JSONArray nodes = new JSONArray();
-        JSONArray edges = new JSONArray();
-        JSONArray layout = new JSONArray();
-        addNode(nodes, layout, "trigger_message", "trigger.message", new JSONObject(), 520, 35);
-
-        for (int i = 0; i < buttons.size(); i++) {
-            int y = 160 + i * 205;
-            JSONObject condition = new JSONObject();
-            condition.put("variable", "button_id");
-            condition.put("operator", "eq");
-            condition.put("value", buttonCodes.get(i));
-            addNode(nodes, layout, "fast_condition_" + (i + 1),
-                    "logic.condition", condition, 520, y);
-
-            JSONObject response = new JSONObject();
-            response.put("text", buttons.get(i).response.trim());
-            addNode(nodes, layout, "fast_reply_" + (i + 1),
-                    "message.send_text", response, 150, y + 100);
-        }
-
-        int lastY = 160 + (buttons.size() - 1) * 205;
-        JSONObject fallbackConfig = new JSONObject();
-        fallbackConfig.put("text", fallback);
-        addNode(nodes, layout, "fast_fallback", "message.send_text",
-                fallbackConfig, 910, lastY + 100);
-
-        JSONObject keypadConfig = new JSONObject();
-        keypadConfig.put("text", welcome);
-        keypadConfig.put("rows", rows);
-        keypadConfig.put("button_ids", buttonIds);
-        addNode(nodes, layout, "fast_menu_keypad", "message.send_keypad",
-                keypadConfig, 520, lastY + 330);
-
-        addEdge(edges, "trigger_message", "next", "fast_condition_1");
-        for (int i = 0; i < buttons.size(); i++) {
-            String conditionId = "fast_condition_" + (i + 1);
-            String replyId = "fast_reply_" + (i + 1);
-            String falseTarget = i + 1 < buttons.size()
-                    ? "fast_condition_" + (i + 2) : "fast_fallback";
-            addEdge(edges, conditionId, "true", replyId);
-            addEdge(edges, conditionId, "false", falseTarget);
-            addEdge(edges, replyId, "next", "fast_menu_keypad");
-        }
-        addEdge(edges, "fast_fallback", "next", "fast_menu_keypad");
-
-        JSONObject root = new JSONObject();
-        root.put("format", "NEXORA");
-        root.put("schemaVersion", 1);
-        root.put("engineContractVersion", 9);
-        root.put("entryNodeId", "trigger_message");
-        root.put("nodes", nodes);
-        root.put("edges", edges);
-        root.put("layout", layout);
-        root.put("projectFiles", new JSONArray());
-        root.put("projectName", projectName);
-        root.put("editorMode", "fast");
-
-        GraphDocument validated = GraphDocument.fromProjectJson(root);
-        JSONObject normalized = validated.toProjectJson();
-        normalized.put("projectName", projectName);
-        normalized.put("editorMode", "fast");
-        return normalized;
+        return FastProjectCompiler.toProjectJson(buildFastProject());
     }
 
-    private void addNode(JSONArray nodes, JSONArray layout, String id, String kind,
-                         JSONObject config, float x, float y) throws Exception {
-        JSONObject node = new JSONObject();
-        node.put("id", id);
-        node.put("kind", kind);
-        node.put("config", config);
-        nodes.put(node);
-
-        JSONObject position = new JSONObject();
-        position.put("nodeId", id);
-        position.put("x", x);
-        position.put("y", y);
-        layout.put(position);
-    }
-
-    private void addEdge(JSONArray edges, String from, String output, String to) throws Exception {
-        JSONObject edge = new JSONObject();
-        edge.put("from", from);
-        edge.put("output", output);
-        edge.put("to", to);
-        edges.put(edge);
+    private void applyProject(FastProject project) {
+        projectNameField.setText(project.projectName);
+        welcomeField.setText(project.welcomeText);
+        fallbackField.setText(project.fallbackText);
+        buttons.clear();
+        for (FastProject.ButtonReply item : project.buttons) {
+            ButtonDraft draft = new ButtonDraft();
+            draft.label = item.label;
+            draft.response = item.response;
+            buttons.add(draft);
+        }
+        renderButtonCards();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != SAVE_PROJECT || resultCode != RESULT_OK || data == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (uri == null) return;
+
+        if (requestCode == OPEN_PROJECT) {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("خواندن فایل پروژه ممکن نیست.");
+                byte[] bytes = readLimited(input, MAX_PROJECT_BYTES);
+                JSONObject root = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+                FastProject project = FastProjectCompiler.fromProjectJson(root);
+                applyProject(project);
+                toast("پروژهٔ Fast باز شد.");
+            } catch (Exception error) {
+                toast("بازکردن پروژه انجام نشد: " + error.getMessage());
+            }
+            return;
+        }
+
+        if (requestCode != SAVE_PROJECT) return;
         try (OutputStream output = getContentResolver().openOutputStream(uri)) {
             if (output == null) throw new IllegalStateException("امکان نوشتن فایل پروژه وجود ندارد.");
             output.write(pendingProjectJson.getBytes(StandardCharsets.UTF_8));
             output.flush();
-            toast("پروژهٔ Fast با فرمت استاندارد Nexora ذخیره شد.");
+            toast("پروژه ذخیره شد.");
         } catch (Exception error) {
             toast("ذخیره پروژه انجام نشد: " + error.getMessage());
         } finally {
             pendingProjectJson = "";
         }
+    }
+
+    private byte[] readLimited(InputStream input, int maximum) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > maximum) throw new IllegalArgumentException("حجم پروژه از حد مجاز بیشتر است.");
+            bytes.write(buffer, 0, count);
+        }
+        return bytes.toByteArray();
     }
 
     private String safeFileName(String raw) {
