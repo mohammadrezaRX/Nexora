@@ -10,8 +10,11 @@ import org.json.JSONObject;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Adapter between Fast's compact menu/reply model and Nexora's shared
@@ -39,6 +42,7 @@ public final class FastProjectCompiler {
         JSONArray rows = new JSONArray();
         JSONArray buttonIds = new JSONArray();
         List<String> codes = new ArrayList<>();
+        Set<String> uniqueLabels = new HashSet<>();
 
         for (int start = 0; start < project.buttons.size(); start += 4) {
             JSONArray row = new JSONArray();
@@ -47,6 +51,9 @@ public final class FastProjectCompiler {
                 FastProject.ButtonReply item = project.buttons.get(i);
                 if (item == null) throw new IllegalArgumentException("یکی از گزینه‌ها معتبر نیست.");
                 String label = required(item.label, "عنوان گزینهٔ " + (i + 1) + " را وارد کن.", MAX_LABEL);
+                if (!uniqueLabels.add(label.toLowerCase(Locale.ROOT))) {
+                    throw new IllegalArgumentException("عنوان گزینه‌ها نباید تکراری باشد: «" + label + "»");
+                }
                 String response = required(item.response,
                         "پاسخ گزینهٔ «" + label + "» را وارد کن.", MAX_TEXT);
                 String id = "fast_choice_" + (i + 1);
@@ -138,7 +145,8 @@ public final class FastProjectCompiler {
         GraphDocument.fromProjectJson(root);
 
         JSONArray rawNodes = root.optJSONArray("nodes");
-        if (rawNodes == null) throw new IllegalArgumentException("ساختار پروژه معتبر نیست.");
+        JSONArray rawEdges = root.optJSONArray("edges");
+        if (rawNodes == null || rawEdges == null) throw new IllegalArgumentException("ساختار پروژه معتبر نیست.");
         Map<String, JSONObject> nodes = new HashMap<>();
         for (int i = 0; i < rawNodes.length(); i++) {
             JSONObject node = rawNodes.optJSONObject(i);
@@ -168,6 +176,7 @@ public final class FastProjectCompiler {
         }
 
         List<FastProject.ButtonReply> buttons = new ArrayList<>();
+        Set<String> uniqueLabels = new HashSet<>();
         for (int row = 0; row < rows.length(); row++) {
             JSONArray labels = rows.optJSONArray(row);
             JSONArray rowIds = ids.optJSONArray(row);
@@ -189,13 +198,58 @@ public final class FastProjectCompiler {
                 }
                 JSONObject replyConfig = replyNode.optJSONObject("config");
                 if (replyConfig == null) throw new IllegalArgumentException("پاسخ یکی از گزینه‌ها ناقص است.");
+                String label = labels.optString(column, "");
+                if (!uniqueLabels.add(label.trim().toLowerCase(Locale.ROOT))) {
+                    throw new IllegalArgumentException("عنوان گزینه‌ها نباید تکراری باشد.");
+                }
                 buttons.add(new FastProject.ButtonReply(
-                        labels.optString(column, ""), replyConfig.optString("text", "")));
+                        label, replyConfig.optString("text", "")));
             }
         }
 
-        return new FastProject(root.optString("projectName", "ربات سریع من"),
+        if (buttons.isEmpty() || rawNodes.length() != 2 * buttons.size() + 3
+                || rawEdges.length() != 3 * buttons.size() + 2) {
+            throw new IllegalArgumentException("ساختار این پروژه با الگوی Fast مطابقت ندارد.");
+        }
+
+        for (int i = 1; i <= buttons.size(); i++) {
+            JSONObject conditionNode = nodes.get("fast_condition_" + i);
+            JSONObject replyNode = nodes.get("fast_reply_" + i);
+            if (conditionNode == null || replyNode == null
+                    || !"logic.condition".equals(conditionNode.optString("kind"))) {
+                throw new IllegalArgumentException("منطق یکی از گزینه‌ها معتبر نیست.");
+            }
+            JSONObject condition = conditionNode.optJSONObject("config");
+            if (condition == null || !"button_id".equals(condition.optString("variable"))
+                    || !"eq".equals(condition.optString("operator"))
+                    || !("fast_choice_" + i).equals(condition.optString("value"))) {
+                throw new IllegalArgumentException("اتصال یکی از گزینه‌ها با پاسخ آن هماهنگ نیست.");
+            }
+            String nextCondition = i < buttons.size()
+                    ? "fast_condition_" + (i + 1) : "fast_fallback";
+            requireEdge(rawEdges, "fast_condition_" + i, "true", "fast_reply_" + i);
+            requireEdge(rawEdges, "fast_condition_" + i, "false", nextCondition);
+            requireEdge(rawEdges, "fast_reply_" + i, "next", "fast_menu_keypad");
+        }
+        requireEdge(rawEdges, "trigger_message", "next", "fast_condition_1");
+        requireEdge(rawEdges, "fast_fallback", "next", "fast_menu_keypad");
+
+        FastProject project = new FastProject(root.optString("projectName", "ربات سریع من"),
                 welcome, fallback, buttons);
+        // Re-run Fast-specific limits and duplicate-label checks before editing.
+        toProjectJson(project);
+        return project;
+    }
+
+    private static void requireEdge(JSONArray edges, String from, String output, String to)
+            throws Exception {
+        for (int i = 0; i < edges.length(); i++) {
+            JSONObject edge = edges.optJSONObject(i);
+            if (edge != null && from.equals(edge.optString("from"))
+                    && output.equals(edge.optString("output"))
+                    && to.equals(edge.optString("to"))) return;
+        }
+        throw new IllegalArgumentException("مسیر یکی از پاسخ‌های ربات خراب یا ناقص است.");
     }
 
     private static String required(String value, String message, int maximum) {
