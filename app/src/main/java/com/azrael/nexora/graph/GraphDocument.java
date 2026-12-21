@@ -1495,27 +1495,28 @@ public final class GraphDocument {
 
         graph.addNode("trigger_message", "trigger.message", new JSONObject(), 520, 30);
 
-        graph.addNode("check_rules", "logic.condition",
-                config("variable", "message_text", "operator", "eq", "value", "/rules"),
-                520, 180);
-        graph.addNode("reply_rules", "message.send_text", messageConfig(
-                "📌 قوانین گروه\n\n"
-                + "۱. احترام به اعضا الزامی است.\n"
-                + "۲. ارسال لینک تبلیغاتی و ناشناس مجاز نیست.\n"
-                + "۳. از ارسال پیام تکراری و مزاحمت خودداری کن.\n\n"
-                + "برای راهنما، دستور /help را بفرست."
-        ), 170, 360);
+        boolean rulesEnabled = moderationConfig == null
+                || moderationConfig.optBoolean("rules_enabled", true);
+        if (rulesEnabled) {
+            String rulesCommand = moderationConfig.optString("rules_command", "/rules");
+            String rulesText = moderationConfig.optString("rules_text",
+                    "📌 قوانین گروه\\n\\n۱. احترام به اعضا الزامی است.\\n۲. ارسال اسپم و تبلیغات بدون اجازه ممنوع است.");
+            graph.addNode("check_rules", "logic.condition",
+                    config("variable", "message_text", "operator", "eq", "value", rulesCommand),
+                    520, 180);
+            graph.addNode("reply_rules", "message.send_text", messageConfig(rulesText),
+                    170, 360);
+            graph.addNode("end_rules", "flow.end", new JSONObject(), 170, 550);
+        }
         graph.addNode("check_help", "logic.condition",
                 config("variable", "message_text", "operator", "eq", "value", "/help"),
                 520, 390);
         graph.addNode("reply_help", "message.send_text", messageConfig(
-                "🤖 ربات مدیریت گروه فعال است.\n\n"
-                + "/rules — مشاهده قوانین گروه\n"
-                + "/help — راهنمای ربات\n\n"
-                + "پیام‌های دارای لینک توسط ربات بررسی می‌شوند. "
-                + "پیام‌های متخلف به‌صورت خودکار حذف می‌شوند."
+                "🤖 ربات مدیریت گروه فعال است.\\n\\n"
+                + (rulesEnabled ? "/rules — مشاهده قوانین گروه\\n" : "")
+                + "/help — راهنمای ربات\\n\\n"
+                + "پیام‌های متخلف به‌صورت خودکار بررسی و در صورت نیاز حذف می‌شوند."
         ), 170, 570);
-        graph.addNode("end_rules", "flow.end", new JSONObject(), 170, 550);
         graph.addNode("end_help", "flow.end", new JSONObject(), 170, 750);
         graph.addNode("end_default", "flow.end", new JSONObject(), 1180, 750);
 
@@ -1524,10 +1525,14 @@ public final class GraphDocument {
                 moderationConfig == null ? new JSONObject() : copyConfig(moderationConfig),
                 900, 180);
         connect(graph, "trigger_message", "next", "moderate_messages");
-        connect(graph, "moderate_messages", "next", "check_rules");
-        connect(graph, "check_rules", "true", "reply_rules");
-        connect(graph, "check_rules", "false", "check_help");
-        connect(graph, "reply_rules", "next", "end_rules");
+        if (rulesEnabled) {
+            connect(graph, "moderate_messages", "next", "check_rules");
+            connect(graph, "check_rules", "true", "reply_rules");
+            connect(graph, "check_rules", "false", "check_help");
+            connect(graph, "reply_rules", "next", "end_rules");
+        } else {
+            connect(graph, "moderate_messages", "next", "check_help");
+        }
 
         connect(graph, "check_help", "true", "reply_help");
         connect(graph, "check_help", "false", "end_default");
