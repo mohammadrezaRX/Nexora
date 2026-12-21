@@ -143,10 +143,8 @@ public final class GroupManagerActivity extends Activity {
         } else if("duplicate".equals(key)) {
             addField(form,fields,fieldKeys,old,"window_seconds","بازه تشخیص (ثانیه)","30",InputType.TYPE_CLASS_NUMBER);
             addField(form,fields,fieldKeys,old,"max_repeats","حداکثر تکرار مجاز","3",InputType.TYPE_CLASS_NUMBER);
-            addCheck(form,checks,checkKeys,old,"delete_message","حذف پیام تکراری",true);
         } else if("keyword_filter".equals(key)) {
             addField(form,fields,fieldKeys,old,"keywords","کلمات ممنوع (هر خط یک مورد)","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            addCheck(form,checks,checkKeys,old,"delete_message","حذف پیام دارای کلمه ممنوع",true);
         } else if("warnings".equals(key)) {
             addField(form,fields,fieldKeys,old,"warning_limit","حد اخطار پیش از اقدام","3",InputType.TYPE_CLASS_NUMBER);
             addField(form,fields,fieldKeys,old,"action","اقدام نهایی (delete/ban)","ban",InputType.TYPE_CLASS_TEXT);
@@ -157,8 +155,6 @@ public final class GroupManagerActivity extends Activity {
         } else if("reports".equals(key)) {
             addField(form,fields,fieldKeys,old,"retention_days","مدت نگهداری گزارش (روز)","30",InputType.TYPE_CLASS_NUMBER);
             addCheck(form,checks,checkKeys,old,"log_activity","ثبت پیام‌ها و تخلفات",true);
-        } else if("link_filter".equals(key)) {
-            addCheck(form,checks,checkKeys,old,"warn_user","پس از حذف پیام اخطار بده",true);
         }
         new AlertDialog.Builder(this).setTitle("تنظیمات: "+m[1]).setView(form)
             .setNegativeButton("انصراف",null).setPositiveButton("ذخیره",(d,w)->{
@@ -206,7 +202,10 @@ public final class GroupManagerActivity extends Activity {
             return null;
         }
         if("reports".equals(key)) return range(value.optString("retention_days"),1,365,"نگهداری گزارش باید بین ۱ تا ۳۶۵ روز باشد.");
-        if("rules".equals(key) && value.optString("rules_text").trim().isEmpty()) return "متن قوانین نمی‌تواند خالی باشد.";
+        if("rules".equals(key)) {
+            if(!value.optString("command","/rules").trim().startsWith("/")) return "دستور قوانین باید با / شروع شود.";
+            if(value.optString("rules_text").trim().isEmpty()) return "متن قوانین نمی‌تواند خالی باشد.";
+        }
         if("keyword_filter".equals(key) && value.optString("keywords").trim().isEmpty()) return "حداقل یک کلمه ممنوع وارد کن.";
         return null;
     }
@@ -244,6 +243,10 @@ public final class GroupManagerActivity extends Activity {
             JSONObject words = item("keyword_filter");
             JSONObject warnings = item("warnings");
             JSONObject reports = item("reports");
+            JSONObject rules = item("rules");
+            moderation.put("rules_enabled", enabled("rules"));
+            moderation.put("rules_command", rules.optString("command", "/rules"));
+            moderation.put("rules_text", rules.optString("rules_text", "۱. احترام به اعضا الزامی است."));
             moderation.put("link_filter", enabled("link_filter"));
             moderation.put("keyword_filter", enabled("keyword_filter"));
             moderation.put("keywords", words.optString("keywords", ""));
