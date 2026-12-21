@@ -168,6 +168,10 @@ def build_builtin_registry() -> BlockRegistry:
         required_outputs=frozenset({"sent", "unconfigured"}),
     ))
     registry.register(BlockSpec(
+        kind="group.moderate_message", required_config=frozenset(),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
         kind="group.slow_mode", required_config=frozenset({"seconds"}),
         outputs=frozenset({"allowed", "limited"}),
         required_outputs=frozenset({"allowed", "limited"}),
