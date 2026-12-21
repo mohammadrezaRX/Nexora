@@ -595,9 +595,9 @@ def _validate_node_config(node) -> None:
             if not isinstance(config.get(key, key in {"exempt_admins", "log_activity"}), bool):
                 raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
         for key, maximum in (("slow_mode_seconds", 3600), ("duplicate_window_seconds", 3600),
-                             ("max_repeats", 100), ("warning_limit", 100)):
+                             ("max_repeats", 100), ("warning_limit", 100), ("report_retention_days", 365)):
             value = config.get(key, 0 if key != "max_repeats" else 3)
-            minimum = 1 if key in {"max_repeats"} else 0
+            minimum = 1 if key in {"max_repeats", "report_retention_days"} else 0
             if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
                 raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
         keywords = config.get("keywords", "")
