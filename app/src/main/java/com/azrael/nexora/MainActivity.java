@@ -618,20 +618,8 @@ public final class MainActivity extends Activity {
         addDrawerSection(items, "مدیریت گروه");
         addDrawerItem(items, "محدودیت سرعت پیام", "برای هر عضو فاصلهٔ زمانی بین پیام‌ها تعیین می‌کند و پیام‌های زودتر را حذف می‌کند.",
                 () -> addGroupSlowMode());
-        addDrawerItem(items, "بررسی مدیر گروه", "بررسی می‌کند فرستندهٔ پیام مدیر گروه است یا عضو عادی.",
-                () -> addGroupAdminCheck());
         addDrawerItem(items, "حذف پیام جاری", "پیامی را که همین رویداد را ایجاد کرده حذف می‌کند.",
                 () -> addGroupAction("group.delete_message", new JSONObject(), "بلوک حذف پیام گروه اضافه شد."));
-        addDrawerItem(items, "مسدودسازی عضو", "عضو مشخص‌شده را از گروه مسدود می‌کند؛ ربات باید مجوز مدیریت اعضا داشته باشد.",
-                () -> addGroupUserAction("group.ban_member", "مسدودسازی عضو"));
-        addDrawerItem(items, "آزادسازی عضو", "مسدودیت عضو مشخص‌شده را برمی‌دارد.",
-                () -> addGroupUserAction("group.unban_member", "آزادسازی عضو"));
-        addDrawerItem(items, "اطلاعات عضو", "اطلاعات عضو و نقش او را در یک متغیر ذخیره می‌کند.",
-                () -> addGroupMemberLookup());
-        addDrawerItem(items, "تعداد اعضای گروه", "تعداد فعلی اعضای گروه را در متغیر ذخیره می‌کند.",
-                () -> addGroupValueAction("group.member_count", "group_member_count", "تعداد اعضای گروه"));
-        addDrawerItem(items, "فهرست مدیران گروه", "فهرست مدیران گروه را در یک متغیر ذخیره می‌کند.",
-                () -> addGroupValueAction("group.get_administrators", "group_admins", "فهرست مدیران گروه"));
         addDrawerSection(items, "تصمیم‌گیری");
         addDrawerItem(items, "بررسی یک شرط", "مقایسه متغیر یا بررسی Permission اکانت فعلی.",
                 () -> addCondition());
@@ -3021,16 +3009,11 @@ public final class MainActivity extends Activity {
     private void addGroupSlowMode() {
         LinearLayout fields = formContainer();
         EditText seconds = addField(fields, "فاصلهٔ مجاز بین پیام‌ها (ثانیه، ۱ تا ۳۶۰۰)", "3");
-        android.widget.CheckBox exempt = new android.widget.CheckBox(this);
-        exempt.setText("مدیران از محدودیت معاف باشند");
-        exempt.setChecked(true);
-        fields.addView(exempt);
         fields.addView(text("پیام‌های زودتر از موعد حذف می‌شوند؛ برای هر پیام هشدار جداگانه ارسال نمی‌شود.", 10, colorMuted(), false));
         showFormDialog("محدودیت سرعت پیام", fields, () -> {
             int value = Integer.parseInt(seconds.getText().toString().trim());
             JSONObject config = new JSONObject();
             config.put("seconds", value);
-            config.put("exempt_admins", exempt.isChecked());
             graph.addBranchAction("group.slow_mode", config, new String[] {"allowed", "limited"});
             GraphValidator.validate(graph);
             changed("بلوک محدودیت سرعت پیام با دو مسیر مجاز و محدود اضافه شد.");
