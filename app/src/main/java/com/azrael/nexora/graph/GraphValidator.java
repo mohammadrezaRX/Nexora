@@ -27,7 +27,9 @@ public final class GraphValidator {
             "file.receive", "file.project", "file.send", "file.inspect",
             "file.exists", "file.delete", "file.list",
             "support.ticket_create", "support.ticket_lookup",
-            "support.ticket_update", "support.handoff", "time.now", "time.format", "time.diff",
+            "support.ticket_update", "support.handoff", "group.check_admin", "group.delete_message",
+            "group.ban_member", "group.unban_member", "group.get_member", "group.member_count",
+            "group.get_administrators", "time.now", "time.format", "time.diff",
             "value.generate", "data.store", "template.form_field", "template.output", "flow.end"
     );
     private static final Set<String> OPERATORS = values(
@@ -585,6 +587,35 @@ public final class GraphValidator {
         }
 
         for (GraphDocument.Node node : nodes.values()) {
+            JSONObject config = node.config;
+            if ("group.check_admin".equals(node.kind)) {
+                String userId = config.optString("user_id", "");
+                if (!userId.isEmpty() && userId.length() > 256)
+                    throw new IllegalStateException("شناسه کاربر برای بررسی مدیر گروه معتبر نیست.");
+            } else if ("group.delete_message".equals(node.kind)) {
+                String messageId = config.optString("message_id", "");
+                if (!messageId.isEmpty() && messageId.length() > 256)
+                    throw new IllegalStateException("شناسه پیام برای حذف معتبر نیست.");
+            } else if ("group.ban_member".equals(node.kind)
+                    || "group.unban_member".equals(node.kind)) {
+                String userId = config.optString("user_id", "").trim();
+                if (userId.isEmpty() || userId.length() > 256)
+                    throw new IllegalStateException("شناسه عضو گروه برای مسدودسازی یا آزادسازی معتبر نیست.");
+            } else if ("group.get_member".equals(node.kind)) {
+                String userId = config.optString("user_id", "").trim();
+                String result = config.optString("result_variable", "").trim();
+                if (userId.isEmpty() || userId.length() > 256
+                        || !identifier(result) || result.length() > 64 || RESERVED.contains(result))
+                    throw new IllegalStateException("تنظیمات دریافت اطلاعات عضو گروه معتبر نیست.");
+            } else if ("group.member_count".equals(node.kind)
+                    || "group.get_administrators".equals(node.kind)) {
+                String result = config.optString("result_variable", "").trim();
+                if (!identifier(result) || result.length() > 64 || RESERVED.contains(result))
+                    throw new IllegalStateException("نام متغیر نتیجه اطلاعات گروه معتبر نیست.");
+            }
+        }
+
+        for (GraphDocument.Node node : nodes.values()) {
             if (!"file.project".equals(node.kind)) continue;
             String assetId = node.config.optString("asset_id");
             boolean found = false;
@@ -642,6 +673,7 @@ public final class GraphValidator {
             else if ("support.ticket_lookup".equals(source.kind)) allowed = values("found", "not_found");
             else if ("support.ticket_update".equals(source.kind)) allowed = values("updated", "not_found");
             else if ("support.handoff".equals(source.kind)) allowed = values("sent", "unconfigured");
+            else if ("group.check_admin".equals(source.kind)) allowed = values("true", "false");
             else if ("data.record".equals(source.kind)) allowed = values("success", "not_found");
             else if ("data.store".equals(source.kind)) allowed = values("success", "not_found");
             else allowed = "flow.end".equals(source.kind)
