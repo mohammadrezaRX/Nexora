@@ -1477,6 +1477,80 @@ public final class GraphDocument {
         return graph;
     }
 
+    /**
+     * Ready-to-edit starter for a small group moderation bot.
+     * It answers help/rules commands, then removes links posted by non-admins.
+     * More advanced moderation actions are available as individual blocks.
+     */
+    public static GraphDocument createGroupManagementBlueprint() {
+        GraphDocument graph = new GraphDocument();
+        graph.nodes.clear();
+        graph.edges.clear();
+
+        graph.addNode("trigger_message", "trigger.message", new JSONObject(), 520, 30);
+
+        graph.addNode("check_rules", "logic.condition",
+                config("variable", "message_text", "operator", "eq", "value", "/rules"),
+                520, 180);
+        graph.addNode("reply_rules", "message.send_text", messageConfig(
+                "📌 قوانین گروه\n\n"
+                + "۱. احترام به اعضا الزامی است.\n"
+                + "۲. ارسال لینک تبلیغاتی و ناشناس مجاز نیست.\n"
+                + "۳. از ارسال پیام تکراری و مزاحمت خودداری کن.\n\n"
+                + "برای راهنما، دستور /help را بفرست."
+        ), 170, 360);
+        graph.addNode("check_help", "logic.condition",
+                config("variable", "message_text", "operator", "eq", "value", "/help"),
+                520, 390);
+        graph.addNode("reply_help", "message.send_text", messageConfig(
+                "🤖 ربات مدیریت گروه فعال است.\n\n"
+                + "/rules — مشاهده قوانین گروه\n"
+                + "/help — راهنمای ربات\n\n"
+                + "پیام‌های دارای لینک توسط ربات بررسی می‌شوند. "
+                + "مدیران گروه از این فیلتر مستثنا هستند."
+        ), 170, 570);
+        graph.addNode("check_admin", "group.check_admin", new JSONObject(), 520, 610);
+        graph.addNode("check_https", "logic.condition",
+                config("variable", "message_text", "operator", "contains", "value", "https://"),
+                520, 830);
+        graph.addNode("check_http", "logic.condition",
+                config("variable", "message_text", "operator", "contains", "value", "http://"),
+                850, 1020);
+        graph.addNode("delete_link", "group.delete_message", new JSONObject(), 520, 1230);
+        graph.addNode("warn_link", "message.send_text", messageConfig(
+                "⚠️ پیام شما به دلیل وجود لینک حذف شد.\n"
+                + "لطفاً قوانین گروه را رعایت کن. برای مشاهده قوانین /rules را بفرست."
+        ), 520, 1430);
+
+        graph.addNode("end_rules", "flow.end", new JSONObject(), 170, 550);
+        graph.addNode("end_help", "flow.end", new JSONObject(), 170, 750);
+        graph.addNode("end_admin", "flow.end", new JSONObject(), 850, 820);
+        graph.addNode("end_clean", "flow.end", new JSONObject(), 1180, 1230);
+        graph.addNode("end_warning", "flow.end", new JSONObject(), 520, 1640);
+
+        connect(graph, "trigger_message", "next", "check_rules");
+        connect(graph, "check_rules", "true", "reply_rules");
+        connect(graph, "check_rules", "false", "check_help");
+        connect(graph, "reply_rules", "next", "end_rules");
+
+        connect(graph, "check_help", "true", "reply_help");
+        connect(graph, "check_help", "false", "check_admin");
+        connect(graph, "reply_help", "next", "end_help");
+
+        // Administrators are never moderated by this automatic link filter.
+        connect(graph, "check_admin", "true", "end_admin");
+        connect(graph, "check_admin", "false", "check_https");
+        connect(graph, "check_https", "true", "delete_link");
+        connect(graph, "check_https", "false", "check_http");
+        connect(graph, "check_http", "true", "delete_link");
+        connect(graph, "check_http", "false", "end_clean");
+        connect(graph, "delete_link", "next", "warn_link");
+        connect(graph, "warn_link", "next", "end_warning");
+
+        GraphValidator.validate(graph);
+        return graph;
+    }
+
     public static GraphDocument fromProjectJson(JSONObject root) throws Exception {
         if (!"NEXORA".equals(root.optString("format"))
                 || root.optInt("schemaVersion", -1) != 1
