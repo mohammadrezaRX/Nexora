@@ -3020,53 +3020,6 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void addGroupAdminCheck() {
-        LinearLayout fields = formContainer();
-        EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)", "");
-        fields.addView(text("در صورت خالی‌بودن، مدیر بودن همان شخصی بررسی می‌شود که پیام را فرستاده است.", 10, colorMuted(), false));
-        showFormDialog("بررسی مدیر گروه", fields, () -> {
-            JSONObject config = new JSONObject();
-            String id = userId.getText().toString().trim();
-            if (!id.isEmpty()) config.put("user_id", id);
-            graph.addBranchAction("group.check_admin", config, new String[] {"true", "false"});
-            GraphValidator.validate(graph);
-            changed("بلوک بررسی مدیر گروه با دو شاخهٔ مدیر و عضو اضافه شد.");
-        });
-    }
-
-    private void addGroupUserAction(String kind, String title) {
-        LinearLayout fields = formContainer();
-        EditText userId = addField(fields, "شناسه کاربر برای مسدودسازی یا آزادسازی", "");
-        fields.addView(text("شناسهٔ عضو هدف را وارد کن؛ این عملیات نباید به‌طور پیش‌فرض روی فرستنده اجرا شود.", 10, colorMuted(), false));
-        showFormDialog(title, fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("user_id", userId.getText().toString().trim());
-            addGroupAction(kind, config, title + " اضافه شد.");
-        });
-    }
-
-    private void addGroupMemberLookup() {
-        LinearLayout fields = formContainer();
-        EditText userId = addField(fields, "شناسه کاربر", "{{sender_id}}");
-        EditText result = addField(fields, "نام متغیر نتیجه", "group_member");
-        showFormDialog("اطلاعات عضو گروه", fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("user_id", userId.getText().toString().trim());
-            config.put("result_variable", result.getText().toString().trim());
-            addGroupAction("group.get_member", config, "بلوک دریافت اطلاعات عضو اضافه شد.");
-        });
-    }
-
-    private void addGroupValueAction(String kind, String defaultName, String title) {
-        LinearLayout fields = formContainer();
-        EditText result = addField(fields, "نام متغیر نتیجه", defaultName);
-        showFormDialog(title, fields, () -> {
-            JSONObject config = new JSONObject();
-            config.put("result_variable", result.getText().toString().trim());
-            addGroupAction(kind, config, title + " اضافه شد.");
-        });
-    }
-
     private void addAction(String kind, JSONObject config, String message) {
         try {
             graph.addAction(kind, config);
