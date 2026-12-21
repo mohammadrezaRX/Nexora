@@ -83,6 +83,7 @@ public final class GroupManagerActivity extends Activity {
                 reports.remove("log_members");
                 reports.remove("log_moderation");
             }
+            persist();
         } catch(Exception e) { config=new JSONObject(); }
     }
 
