@@ -597,7 +597,7 @@ public final class GraphValidator {
                 String[] numericKeys = {"slow_mode_seconds", "duplicate_window_seconds", "max_repeats", "warning_limit", "report_retention_days"};
                 int[] limits = {3600, 3600, 100, 100, 365};
                 for (int i = 0; i < numericKeys.length; i++) {
-                    int value = config.optInt(numericKeys[i], i == 2 ? 3 : 0);
+                    int value = config.optInt(numericKeys[i], i == 2 ? 3 : i == 4 ? 30 : 0);
                     if (value < (i == 2 || i == 4 ? 1 : 0) || value > limits[i])
                         throw new IllegalStateException("مقدار «" + numericKeys[i] + "» معتبر نیست.");
                 }
