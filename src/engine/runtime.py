@@ -754,6 +754,122 @@ class BotEngine:
                 raise BlockTimeoutError from None
             return "next"
 
+        if node.kind == "group.moderate_message":
+            # Composite moderation module used by the dedicated Group Manager editor.
+            # State is scoped by bot + sender; each key includes the current chat ID.
+            if not context.sender_id:
+                return "next"
+            if bool(config.get("exempt_admins", True)):
+                admin_method = getattr(self.sender, "is_chat_admin", None)
+                if admin_method is not None:
+                    try:
+                        is_admin = await asyncio.wait_for(
+                            admin_method(context.bot_id, context.chat_id, context.sender_id),
+                            timeout=self.send_timeout_seconds,
+                        )
+                    except TimeoutError:
+                        raise BlockTimeoutError from None
+                    except Exception as exc:
+                        logger.warning("Group moderation admin lookup unavailable for bot %s (%s)", context.bot_id, type(exc).__name__)
+                        # Never apply automatic penalties when role lookup is uncertain.
+                        return "next"
+                    if is_admin is True:
+                        return "next"
+
+            text = unicodedata.normalize("NFKC", str(context.message_text or "")).casefold()
+            violations: list[str] = []
+            if bool(config.get("link_filter", False)) and re.search(r"(?:https?://|www\\.)\\S+", text):
+                violations.append("link")
+
+            raw_keywords = config.get("keywords", "")
+            if bool(config.get("keyword_filter", False)) and isinstance(raw_keywords, str):
+                keywords = [unicodedata.normalize("NFKC", item).strip().casefold()
+                            for item in raw_keywords.splitlines() if item.strip()]
+                if any(word in text for word in keywords):
+                    violations.append("keyword")
+
+            now = time.time()
+            state_key = "__nx_group_state_" + context.chat_id
+            state = context.user_variables.get(state_key)
+            if not isinstance(state, dict):
+                state = {}
+
+            slow_seconds = int(config.get("slow_mode_seconds", 0) or 0)
+            last_at = float(state.get("last_message_at", 0) or 0)
+            if slow_seconds and last_at and now - last_at < slow_seconds:
+                violations.append("slow_mode")
+            state["last_message_at"] = now
+
+            duplicate_window = int(config.get("duplicate_window_seconds", 0) or 0)
+            max_repeats = int(config.get("max_repeats", 3) or 3)
+            normalized_text = " ".join(text.split())
+            previous_text = str(state.get("last_message_text", ""))
+            previous_at = float(state.get("last_message_at_for_duplicate", 0) or 0)
+            repeats = int(state.get("repeat_count", 0) or 0)
+            if duplicate_window and normalized_text and normalized_text == previous_text and now - previous_at <= duplicate_window:
+                repeats += 1
+                if repeats >= max_repeats:
+                    violations.append("duplicate")
+            else:
+                repeats = 1
+            state["last_message_text"] = normalized_text[:2048]
+            state["last_message_at_for_duplicate"] = now
+            state["repeat_count"] = repeats
+
+            warning_limit = int(config.get("warning_limit", 0) or 0)
+            warning_key = "__nx_group_warnings_" + context.chat_id
+            warnings = int(context.user_variables.get(warning_key, 0) or 0)
+            if violations:
+                warnings += 1
+                await self._set_variable_value(context, state_key, state, "user", 2_592_000)
+                if context.message_id:
+                    delete_method = getattr(self.sender, "delete_message", None)
+                    if delete_method is not None:
+                        try:
+                            await asyncio.wait_for(
+                                delete_method(context.bot_id, context.chat_id, context.message_id),
+                                timeout=self.send_timeout_seconds,
+                            )
+                        except TimeoutError:
+                            raise BlockTimeoutError from None
+                if warning_limit:
+                    await self._set_variable_value(context, warning_key, warnings, "user", 2_592_000)
+                    if warnings >= warning_limit and str(config.get("warning_action", "warn")) == "ban":
+                        ban_method = getattr(self.sender, "ban_chat_member", None)
+                        if ban_method is not None:
+                            try:
+                                await asyncio.wait_for(
+                                    ban_method(context.bot_id, context.chat_id, context.sender_id),
+                                    timeout=self.send_timeout_seconds,
+                                )
+                            except TimeoutError:
+                                raise BlockTimeoutError from None
+                    if warnings == warning_limit:
+                        warning_text = str(config.get("warning_text", "")).strip()
+                        if warning_text:
+                            try:
+                                await asyncio.wait_for(
+                                    self.sender.send_text(context.bot_id, context.chat_id, warning_text),
+                                    timeout=self.send_timeout_seconds,
+                                )
+                            except TimeoutError:
+                                raise BlockTimeoutError from None
+            else:
+                await self._set_variable_value(context, state_key, state, "user", 2_592_000)
+
+            if self.generic_record_store is not None and bool(config.get("log_activity", True)):
+                try:
+                    record_id = uuid.uuid4().hex
+                    await asyncio.to_thread(
+                        self.generic_record_store.upsert,
+                        context.bot_id, context.chat_id, "group_activity", record_id,
+                        {"sender_id": context.sender_id, "event": "moderation" if violations else "message",
+                         "violations": ",".join(violations), "created_at": int(now)},
+                    )
+                except Exception as exc:
+                    logger.warning("Could not persist group activity record (%s)", type(exc).__name__)
+            return "next"
+
         if node.kind == "group.slow_mode":
             if not context.sender_id:
                 return "allowed"
