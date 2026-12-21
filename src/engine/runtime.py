@@ -96,6 +96,14 @@ class TextSender(Protocol):
     async def send_text(self, bot_id: str, chat_id: str, text: str) -> str:
         """Send a text message and return the platform message ID."""
 
+    async def is_chat_admin(self, bot_id: str, chat_id: str, user_id: str) -> bool: ...
+    async def delete_message(self, bot_id: str, chat_id: str, message_id: str) -> None: ...
+    async def ban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None: ...
+    async def unban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None: ...
+    async def get_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> dict[str, Any]: ...
+    async def get_chat_member_count(self, bot_id: str, chat_id: str) -> int: ...
+    async def get_chat_administrators(self, bot_id: str, chat_id: str) -> list[dict[str, Any]]: ...
+
 
 class BlockTimeoutError(TimeoutError):
     """A single block exceeded its own I/O timeout."""
@@ -744,6 +752,119 @@ class BotEngine:
                 )
             except TimeoutError:
                 raise BlockTimeoutError from None
+            return "next"
+
+        if node.kind == "group.check_admin":
+            user_id = self._render(
+                str(config.get("user_id", "{{sender_id}}")), context
+            ).strip() or str(context.sender_id or "")
+            sender_method = getattr(self.sender, "is_chat_admin", None)
+            if not user_id or sender_method is None:
+                return "false"
+            try:
+                is_admin = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, user_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            except Exception as exc:
+                # A failed role lookup must never grant administrative access.
+                logger.warning(
+                    "Group admin check failed closed for bot %s (%s)",
+                    context.bot_id, type(exc).__name__,
+                )
+                return "false"
+            return "true" if is_admin is True else "false"
+
+        if node.kind == "group.delete_message":
+            message_id = self._render(
+                str(config.get("message_id", "{{message_id}}")), context
+            ).strip() or str(context.message_id or "")
+            if not message_id:
+                raise ValueError("برای حذف پیام، شناسهٔ پیام در دسترس نیست.")
+            sender_method = getattr(self.sender, "delete_message", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group message deletion.")
+            try:
+                await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, message_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            return "next"
+
+        if node.kind in {"group.ban_member", "group.unban_member"}:
+            user_id = self._render(str(config["user_id"]), context).strip()
+            if not user_id:
+                raise ValueError("شناسهٔ عضو گروه خالی است.")
+            method_name = "ban_chat_member" if node.kind == "group.ban_member" else "unban_chat_member"
+            sender_method = getattr(self.sender, method_name, None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group member moderation.")
+            try:
+                await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, user_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            return "next"
+
+        if node.kind == "group.get_member":
+            user_id = self._render(str(config["user_id"]), context).strip()
+            if not user_id:
+                raise ValueError("شناسهٔ عضو گروه خالی است.")
+            sender_method = getattr(self.sender, "get_chat_member", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group member lookup.")
+            try:
+                member = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, user_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            if not isinstance(member, dict):
+                raise ValueError("اطلاعات عضو گروه معتبر نیست.")
+            context.variables[str(config["result_variable"])] = json.dumps(
+                member, ensure_ascii=False, separators=(",", ":"), default=str,
+            )
+            return "next"
+
+        if node.kind == "group.member_count":
+            sender_method = getattr(self.sender, "get_chat_member_count", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group member counts.")
+            try:
+                count = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError("تعداد اعضای گروه معتبر نیست.")
+            context.variables[str(config["result_variable"])] = count
+            return "next"
+
+        if node.kind == "group.get_administrators":
+            sender_method = getattr(self.sender, "get_chat_administrators", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group administrator lookup.")
+            try:
+                admins = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            if not isinstance(admins, list):
+                raise ValueError("فهرست مدیران گروه معتبر نیست.")
+            context.variables[str(config["result_variable"])] = json.dumps(
+                admins, ensure_ascii=False, separators=(",", ":"), default=str,
+            )
             return "next"
 
         if node.kind == "data.record":
