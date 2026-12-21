@@ -62,7 +62,7 @@ def build_builtin_capability_registry() -> CapabilityRegistry:
         registry.bind_block(kind, "support_tickets")
     for kind in ("file.receive", "file.project", "file.send", "file.inspect", "file.exists", "file.delete", "file.list"):
         registry.bind_block(kind, "files")
-    for kind in ("group.slow_mode", "group.check_admin", "group.delete_message", "group.ban_member", "group.unban_member", "group.get_member", "group.member_count", "group.get_administrators"):
+    for kind in ("group.moderate_message", "group.slow_mode", "group.check_admin", "group.delete_message", "group.ban_member", "group.unban_member", "group.get_member", "group.member_count", "group.get_administrators"):
         registry.bind_block(kind, "group_moderation")
     return registry
 
