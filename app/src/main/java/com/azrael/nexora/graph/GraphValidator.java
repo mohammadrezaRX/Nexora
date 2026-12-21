@@ -589,7 +589,7 @@ public final class GraphValidator {
         for (GraphDocument.Node node : nodes.values()) {
             JSONObject config = node.config;
             if ("group.moderate_message".equals(node.kind)) {
-                String[] booleanKeys = {"link_filter", "keyword_filter", "exempt_admins", "log_activity", "allow_member_lookup", "allow_admin_list", "allow_member_count", "allow_ban", "allow_unban"};
+                String[] booleanKeys = {"link_filter", "keyword_filter", "exempt_admins", "log_activity", "allow_member_lookup", "allow_admin_list", "allow_member_count", "allow_ban", "allow_unban", "allow_delete"};
                 for (String key : booleanKeys) {
                     if (config.has(key) && !(config.opt(key) instanceof Boolean))
                         throw new IllegalStateException("تنظیم «" + key + "» معتبر نیست.");
