@@ -16,6 +16,15 @@ public final class GraphCapabilityRegistry {
                 continue;
             switch (node.kind) {
                 case "logic.condition":
+                case "group.check_admin":
+                case "group.delete_message":
+                case "group.ban_member":
+                case "group.unban_member":
+                case "group.get_member":
+                case "group.member_count":
+                case "group.get_administrators":
+                    capabilities.add("group_moderation");
+                    break;
                     if ("permission".equals(node.config.optString("condition_type", "variable")))
                         capabilities.add("access_control");
                     break;
@@ -52,6 +61,7 @@ public final class GraphCapabilityRegistry {
             case "data_records": return "داده‌های ربات";
             case "support_tickets": return "درخواست‌های پشتیبانی";
             case "files": return "فایل‌های ربات";
+            case "group_moderation": return "مدیریت گروه";
             default: return "قابلیت‌های ربات";
         }
     }
