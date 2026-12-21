@@ -34,6 +34,13 @@ logger = logging.getLogger(__name__)
 _PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template|form)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
 
 
+def _normalize_group_text(value: Any) -> str:
+    """Normalize Persian/Arabic letter variants and diacritics for moderation."""
+    normalized = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    normalized = normalized.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
+    return re.sub(r"[\u064B-\u065F\u0670\u0640]", "", normalized)
+
+
 def _coerce_data_store_fields(fields: dict[str, Any], field_types: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(fields, dict):
         raise ValueError("فیلدهای مخزن داده باید یک مجموعه اطلاعات معتبر باشند.")
@@ -760,14 +767,14 @@ class BotEngine:
             if not context.sender_id:
                 return "next"
 
-            text = unicodedata.normalize("NFKC", str(context.message_text or "")).casefold()
+            text = _normalize_group_text(context.message_text)
             violations: list[str] = []
             if bool(config.get("link_filter", False)) and re.search(r"(?:https?://|www\.)\S+", text):
                 violations.append("link")
 
             raw_keywords = config.get("keywords", "")
             if bool(config.get("keyword_filter", False)) and isinstance(raw_keywords, str):
-                keywords = [unicodedata.normalize("NFKC", item).strip().casefold()
+                keywords = [_normalize_group_text(item).strip()
                             for item in raw_keywords.splitlines() if item.strip()]
                 if any(word in text for word in keywords):
                     violations.append("keyword")
