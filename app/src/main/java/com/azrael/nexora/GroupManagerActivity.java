@@ -144,8 +144,10 @@ public final class GroupManagerActivity extends Activity {
         toggle.setOnCheckedChangeListener((b,on)->{setEnabled(key,on);});
         row.addView(toggle); card.addView(row);
         TextView desc=text(m[2],11,MUTED,false); LinearLayout.LayoutParams dpv=params(-1,-2); dpv.topMargin=dp(4); card.addView(desc,dpv);
-        TextView edit=text("تنظیمات ماژول  ›",11,ACCENT,true); LinearLayout.LayoutParams ep=params(-1,dp(34)); ep.topMargin=dp(5);
-        card.addView(edit,ep); edit.setOnClickListener(v->editModule(m));
+        if(!"link_filter".equals(key)) {
+            TextView edit=text("تنظیمات ماژول  ›",11,ACCENT,true); LinearLayout.LayoutParams ep=params(-1,dp(34)); ep.topMargin=dp(5);
+            card.addView(edit,ep); edit.setOnClickListener(v->editModule(m));
+        }
     }
 
     private void editModule(String[] m) {
