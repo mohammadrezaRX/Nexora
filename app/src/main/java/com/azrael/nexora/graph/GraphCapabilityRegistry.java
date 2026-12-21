@@ -19,6 +19,7 @@ public final class GraphCapabilityRegistry {
                     if ("permission".equals(node.config.optString("condition_type", "variable")))
                         capabilities.add("access_control");
                     break;
+                case "group.slow_mode":
                 case "group.check_admin":
                 case "group.delete_message":
                 case "group.ban_member":
