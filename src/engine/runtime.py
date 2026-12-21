@@ -840,6 +840,7 @@ class BotEngine:
                             raise BlockTimeoutError from None
                 if warning_limit:
                     await self._set_variable_value(context, warning_key, warnings, "user", 2_592_000)
+                    # Escalate exactly once when the configured threshold is reached.
                     if warnings == warning_limit and str(config.get("warning_action", "warn")) == "ban":
                         ban_method = getattr(self.sender, "ban_chat_member", None)
                         if ban_method is not None:
