@@ -594,10 +594,11 @@ def _validate_node_config(node) -> None:
         for key in ("link_filter", "keyword_filter", "exempt_admins", "log_activity", "allow_member_lookup", "allow_admin_list", "allow_member_count", "allow_ban", "allow_unban", "allow_delete"):
             if not isinstance(config.get(key, key in {"exempt_admins", "log_activity"}), bool):
                 raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
-        for key, maximum in (("slow_mode_seconds", 3600), ("duplicate_window_seconds", 3600),
+        for key, maximum in (("slow_mode_seconds", 3600), ("flood_window_seconds", 120),
+                             ("flood_max_messages", 100), ("duplicate_window_seconds", 3600),
                              ("max_repeats", 100), ("warning_limit", 100), ("report_retention_days", 365)):
-            value = config.get(key, 3 if key == "max_repeats" else 30 if key == "report_retention_days" else 0)
-            minimum = 1 if key in {"max_repeats", "report_retention_days"} else 0
+            value = config.get(key, 5 if key == "flood_max_messages" else 3 if key == "max_repeats" else 30 if key == "report_retention_days" else 0)
+            minimum = 2 if key == "flood_max_messages" else 1 if key in {"max_repeats", "report_retention_days"} else 0
             if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
                 raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
         keywords = config.get("keywords", "")
