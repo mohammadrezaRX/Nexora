@@ -96,6 +96,7 @@ public final class GraphDocument {
     private static String[] outputsFor(String kind) {
         switch (kind) {
             case "logic.condition": return new String[] {"true", "false"};
+            case "group.slow_mode": return new String[] {"allowed", "limited"};
             case "input.capture": return new String[] {"captured", "waiting", "invalid", "exhausted"};
             case "flow.repeat":
             case "flow.while": return new String[] {"body", "done"};
