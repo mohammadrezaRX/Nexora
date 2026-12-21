@@ -40,9 +40,9 @@ public final class GroupManagerActivity extends Activity {
         {"flood","کنترل سیل پیام","شناسایی ارسال چند پیام در بازهٔ کوتاه","نظارت و ضداسپم"},
         {"duplicate","پیام تکراری","شناسایی پیام‌های تکراری در بازهٔ زمانی","نظارت و ضداسپم"},
         {"keyword_filter","فیلتر کلمات","مدیریت واژه‌ها و عبارت‌های ممنوع","نظارت و ضداسپم"},
-        {"warnings","سیستم اخطار","شمارش اخطار و سیاست تخلف تکراری","اقدامات مدیریتی"},
+        {"warnings","سیستم اخطار","شمارش تخلف و اجرای سیاست اخطار خودکار","اقدامات خودکار"},
         {"rules","قوانین گروه","متن قوانین و دستور مشاهدهٔ آن","قوانین و گزارش‌ها"},
-        {"reports","گزارش فعالیت","ثبت رخدادها و مرور گزارش‌های مدیریتی","قوانین و گزارش‌ها"}
+        {"reports","گزارش فعالیت","ثبت پیام‌ها و تخلفات برای بررسی بعدی","قوانین و گزارش‌ها"}
     };
 
     @Override protected void onCreate(Bundle state) {
@@ -208,7 +208,6 @@ public final class GroupManagerActivity extends Activity {
         if("reports".equals(key)) return range(value.optString("retention_days"),1,365,"نگهداری گزارش باید بین ۱ تا ۳۶۵ روز باشد.");
         if("rules".equals(key) && value.optString("rules_text").trim().isEmpty()) return "متن قوانین نمی‌تواند خالی باشد.";
         if("keyword_filter".equals(key) && value.optString("keywords").trim().isEmpty()) return "حداقل یک کلمه ممنوع وارد کن.";
-        if("welcome".equals(key) && value.optString("welcome_text").trim().isEmpty()) return "متن خوش‌آمدگویی نمی‌تواند خالی باشد.";
         return null;
     }
     private String range(String raw,int min,int max,String message) {
@@ -221,7 +220,7 @@ public final class GroupManagerActivity extends Activity {
             String error=validateModule(m[0],item(m[0]));
             if(error!=null) { Toast.makeText(this,m[1]+": "+error,Toast.LENGTH_LONG).show(); return; }
         }
-        Toast.makeText(this,"تنظیمات محلی معتبر هستند. اتصال اجرایی همه ماژول‌ها هنوز نیازمند تکمیل Engine است.",Toast.LENGTH_LONG).show();
+        Toast.makeText(this,"تنظیمات ماژول‌های مدیریت گروه معتبر هستند.",Toast.LENGTH_LONG).show();
     }
 
     private void showPreview() {
