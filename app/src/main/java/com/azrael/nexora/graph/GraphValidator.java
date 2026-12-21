@@ -594,11 +594,11 @@ public final class GraphValidator {
                     if (config.has(key) && !(config.opt(key) instanceof Boolean))
                         throw new IllegalStateException("تنظیم «" + key + "» معتبر نیست.");
                 }
-                String[] numericKeys = {"slow_mode_seconds", "duplicate_window_seconds", "max_repeats", "warning_limit"};
-                int[] limits = {3600, 3600, 100, 100};
+                String[] numericKeys = {"slow_mode_seconds", "duplicate_window_seconds", "max_repeats", "warning_limit", "report_retention_days"};
+                int[] limits = {3600, 3600, 100, 100, 365};
                 for (int i = 0; i < numericKeys.length; i++) {
                     int value = config.optInt(numericKeys[i], i == 2 ? 3 : 0);
-                    if (value < (i == 2 ? 1 : 0) || value > limits[i])
+                    if (value < (i == 2 || i == 4 ? 1 : 0) || value > limits[i])
                         throw new IllegalStateException("مقدار «" + numericKeys[i] + "» معتبر نیست.");
                 }
                 String action = config.optString("warning_action", "warn");
