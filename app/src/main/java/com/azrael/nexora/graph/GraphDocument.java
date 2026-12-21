@@ -1480,8 +1480,7 @@ public final class GraphDocument {
 
     /**
      * Ready-to-edit starter for a small group moderation bot.
-     * It answers help/rules commands, then removes links posted by non-admins.
-     * More advanced moderation actions are available as individual blocks.
+     * It answers help/rules commands and delegates automatic moderation to the Engine.
      */
     public static GraphDocument createGroupManagementBlueprint() {
         return createGroupManagementBlueprint(new JSONObject());
@@ -1514,7 +1513,7 @@ public final class GraphDocument {
                 + "/rules — مشاهده قوانین گروه\n"
                 + "/help — راهنمای ربات\n\n"
                 + "پیام‌های دارای لینک توسط ربات بررسی می‌شوند. "
-                + "مدیران گروه از این فیلتر مستثنا هستند."
+                + "پیام‌های متخلف به‌صورت خودکار حذف می‌شوند."
         ), 170, 570);
         graph.addNode("check_admin", "group.check_admin", new JSONObject(), 520, 610);
         graph.addNode("check_https", "logic.condition",
@@ -1536,7 +1535,7 @@ public final class GraphDocument {
         graph.addNode("end_warning", "flow.end", new JSONObject(), 520, 1640);
         graph.addNode("end_default", "flow.end", new JSONObject(), 1180, 750);
 
-        // Run the configured moderation module before command handling.
+        // Run automatic moderation before the help/rules responses.
         graph.addNode("moderate_messages", "group.moderate_message",
                 moderationConfig == null ? new JSONObject() : copyConfig(moderationConfig),
                 900, 180);
@@ -1549,25 +1548,6 @@ public final class GraphDocument {
         connect(graph, "check_help", "true", "reply_help");
         connect(graph, "check_help", "false", "end_default");
         connect(graph, "reply_help", "next", "end_help");
-
-        // Administrators are never moderated by this automatic link filter.
-        connect(graph, "check_admin", "true", "end_admin");
-        connect(graph, "check_admin", "false", "check_https");
-        connect(graph, "check_https", "true", "delete_link");
-        connect(graph, "check_https", "false", "check_http");
-        connect(graph, "check_http", "true", "delete_link");
-        connect(graph, "check_http", "false", "end_clean");
-        connect(graph, "delete_link", "next", "warn_link");
-        connect(graph, "warn_link", "next", "end_warning");
-
-        // The composite Engine module now owns link/keyword/duplicate/slow-mode
-        // moderation. Remove the legacy link-filter chain to prevent double deletion.
-        java.util.Set<String> legacyModerationNodes = new java.util.HashSet<>(
-                java.util.Arrays.asList("check_admin", "check_https", "check_http",
-                        "delete_link", "warn_link", "end_admin", "end_clean", "end_warning"));
-        graph.nodes.removeIf(node -> legacyModerationNodes.contains(node.id));
-        graph.edges.removeIf(edge -> legacyModerationNodes.contains(edge.from)
-                || legacyModerationNodes.contains(edge.to));
 
         GraphValidator.validate(graph);
         return graph;
