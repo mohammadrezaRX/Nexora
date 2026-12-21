@@ -439,6 +439,7 @@ public final class GraphCanvasView extends View {
         switch (node.kind) {
             case "logic.condition": return new String[] {"true", "false"};
             case "group.check_admin": return new String[] {"true", "false"};
+            case "group.slow_mode": return new String[] {"allowed", "limited"};
             case "input.capture": return new String[] {"captured", "waiting", "invalid", "exhausted"};
             case "flow.repeat": return new String[] {"body", "done"};
             case "flow.while": return new String[] {"body", "done"};
@@ -990,6 +991,7 @@ public final class GraphCanvasView extends View {
             case "support.ticket_lookup": return 0xFF99A8FF;
             case "support.ticket_update": return 0xFFFF9A78;
             case "support.handoff": return 0xFFFF87BD;
+            case "group.slow_mode": return 0xFFFFB86B;
             case "group.check_admin": return 0xFFB18CFF;
             case "group.delete_message": return 0xFFFF829C;
             case "group.ban_member": return 0xFFFF9A78;
@@ -1044,6 +1046,7 @@ public final class GraphCanvasView extends View {
             case "support.ticket_lookup": return "پیگیری درخواست";
             case "support.ticket_update": return "تغییر وضعیت درخواست";
             case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            case "group.slow_mode": return "محدودیت سرعت پیام";
             case "group.check_admin": return "بررسی مدیر گروه";
             case "group.delete_message": return "حذف پیام گروه";
             case "group.ban_member": return "مسدودسازی عضو";
