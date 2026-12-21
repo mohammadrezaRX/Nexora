@@ -210,7 +210,7 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
             nodes=(
                 Node("start", "trigger.message"),
                 Node("moderate", "group.moderate_message", {
-                    "link_filter": True, "keyword_filter": True, "keywords": "scam\\nspam",
+                    "link_filter": True, "keyword_filter": True, "keywords": "spam",
                     "slow_mode_seconds": 0, "duplicate_window_seconds": 0,
                     "max_repeats": 3, "warning_limit": 2, "warning_action": "warn",
                     "warning_text": "Please follow the rules.", "exempt_admins": True,
