@@ -168,6 +168,36 @@ def build_builtin_registry() -> BlockRegistry:
         required_outputs=frozenset({"sent", "unconfigured"}),
     ))
     registry.register(BlockSpec(
+        kind="group.check_admin", required_config=frozenset(),
+        outputs=frozenset({"true", "false"}),
+        required_outputs=frozenset({"true", "false"}),
+    ))
+    registry.register(BlockSpec(
+        kind="group.delete_message", required_config=frozenset(),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="group.ban_member", required_config=frozenset({"user_id"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="group.unban_member", required_config=frozenset({"user_id"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="group.get_member",
+        required_config=frozenset({"user_id", "result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="group.member_count", required_config=frozenset({"result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
+        kind="group.get_administrators", required_config=frozenset({"result_variable"}),
+        outputs=frozenset({"next"}), required_outputs=frozenset({"next"}),
+    ))
+    registry.register(BlockSpec(
         kind="flow.repeat", required_config=frozenset({"iterations"}),
         outputs=frozenset({"body", "done"}),
     ))
