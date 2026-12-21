@@ -268,6 +268,7 @@ public final class GroupManagerActivity extends Activity {
                     && (!enabled("slow_mode") || slow.optBoolean("exempt_admins", true));
             moderation.put("exempt_admins", exemptAdmins);
             moderation.put("log_activity", enabled("reports"));
+            moderation.put("report_retention_days", reports.optInt("retention_days", 30));
             JSONObject memberTools = item("member_tools");
             JSONObject moderationTools = item("moderation");
             moderation.put("allow_member_lookup", enabled("member_tools") && memberTools.optBoolean("allow_member_lookup", true));
