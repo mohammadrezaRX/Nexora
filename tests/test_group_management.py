@@ -228,7 +228,7 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("delete", "group-1", "message-77"), sender.calls)
         self.assertEqual(store.users[("group-manager", "member-7")]["__nx_group_warnings_group-1"], 1)
 
-    async def test_member_moderation_command_is_admin_only_and_calls_rubika(self) -> None:
+    async def test_manual_admin_commands_are_not_handled_by_group_manager(self) -> None:
         sender = GroupSender(admin=True)
         engine = BotEngine(sender, conversation_store=MemoryConversationStore())
         graph = BotDefinition(
@@ -237,11 +237,10 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 Node("start", "trigger.message"),
                 Node("moderate", "group.moderate_message", {
                     "link_filter": False, "keyword_filter": False, "keywords": "",
-                    "slow_mode_seconds": 0, "duplicate_window_seconds": 0,
+                    "slow_mode_seconds": 0, "flood_window_seconds": 0,
+                    "flood_max_messages": 5, "duplicate_window_seconds": 0,
                     "max_repeats": 3, "warning_limit": 0, "warning_action": "warn",
-                    "warning_text": "", "exempt_admins": True, "log_activity": False,
-                    "allow_member_lookup": False, "allow_admin_list": False,
-                    "allow_member_count": False, "allow_ban": True, "allow_unban": True,
+                    "warning_text": "", "log_activity": False,
                 }),
                 Node("end", "flow.end"),
             ),
@@ -252,11 +251,36 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
             message_id="message-80", message_text="/ban member-9",
         )
         self.assertEqual(result.status, "succeeded")
-        self.assertIn(("is_admin", "group-1", "admin-1"), sender.calls)
-        self.assertIn(("ban", "group-1", "member-9"), sender.calls)
-        self.assertEqual(sender.messages[-1][2], "عضو مسدود شد.")
+        self.assertEqual(sender.calls, [])
+        self.assertEqual(sender.messages, [])
 
-    async def test_composite_moderation_exempts_admins(self) -> None:
+    async def test_flood_detection_deletes_messages_over_sliding_window_limit(self) -> None:
+        sender = GroupSender(admin=False)
+        engine = BotEngine(sender, conversation_store=MemoryConversationStore())
+        graph = BotDefinition(
+            bot_id="group-manager", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("moderate", "group.moderate_message", {
+                    "link_filter": False, "keyword_filter": False, "keywords": "",
+                    "slow_mode_seconds": 0, "flood_window_seconds": 10,
+                    "flood_max_messages": 2, "duplicate_window_seconds": 0,
+                    "max_repeats": 3, "warning_limit": 0, "warning_action": "warn",
+                    "warning_text": "", "log_activity": False,
+                }),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "moderate"), Edge("moderate", "next", "end")),
+        )
+        for index in range(3):
+            result = await engine.execute(
+                graph, chat_id="group-1", sender_id="member-7",
+                message_id=f"message-{index}", message_text=f"different message {index}",
+            )
+            self.assertEqual(result.status, "succeeded")
+        self.assertEqual(sender.calls, [("delete", "group-1", "message-2")])
+
+    async def test_composite_moderation_does_not_query_admin_roles(self) -> None:
         sender = GroupSender(admin=True)
         engine = BotEngine(sender, conversation_store=MemoryConversationStore())
         graph = BotDefinition(
@@ -278,7 +302,8 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
             message_id="message-78", message_text="https://example.test",
         )
         self.assertEqual(result.status, "succeeded")
-        self.assertNotIn(("delete", "group-1", "message-78"), sender.calls)
+        self.assertIn(("delete", "group-1", "message-78"), sender.calls)
+        self.assertNotIn(("is_admin", "group-1", "admin-1"), sender.calls)
 
 
 class RubikaGroupApiTests(unittest.IsolatedAsyncioTestCase):
