@@ -760,108 +760,6 @@ class BotEngine:
             if not context.sender_id:
                 return "next"
 
-            # Built-in group-owner commands are enabled only by their editor modules.
-            command = str(context.message_text or "").strip().split()
-            command_name = command[0].casefold() if command else ""
-            member_commands = {
-                "/count": bool(config.get("allow_member_count", False)),
-                "/admins": bool(config.get("allow_admin_list", False)),
-                "/member": bool(config.get("allow_member_lookup", False)),
-                "/ban": bool(config.get("allow_ban", False)),
-                "/unban": bool(config.get("allow_unban", False)),
-                "/delete": bool(config.get("allow_delete", False)),
-            }
-            if command_name in member_commands and member_commands[command_name]:
-                admin_method = getattr(self.sender, "is_chat_admin", None)
-                try:
-                    is_admin = bool(admin_method) and await asyncio.wait_for(
-                        admin_method(context.bot_id, context.chat_id, context.sender_id),
-                        timeout=self.send_timeout_seconds,
-                    )
-                except TimeoutError:
-                    raise BlockTimeoutError from None
-                except Exception as exc:
-                    logger.warning("Group command permission lookup failed (%s)", type(exc).__name__)
-                    is_admin = False
-                if not is_admin:
-                    await asyncio.wait_for(
-                        self.sender.send_text(context.bot_id, context.chat_id, "این دستور فقط برای مدیران گروه فعال است."),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    return "next"
-                target_id = command[1].strip() if len(command) > 1 else ""
-                if command_name in {"/member", "/ban", "/unban"} and (not target_id or len(target_id) > 256):
-                    await asyncio.wait_for(
-                        self.sender.send_text(context.bot_id, context.chat_id, "شناسه عضو را پس از دستور وارد کن."),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    return "next"
-                if command_name == "/count":
-                    value = await asyncio.wait_for(
-                        self.sender.get_chat_member_count(context.bot_id, context.chat_id),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    response_text = f"تعداد اعضای گروه: {value}"
-                elif command_name == "/admins":
-                    values = await asyncio.wait_for(
-                        self.sender.get_chat_administrators(context.bot_id, context.chat_id),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    names = [str(item.get("user_id") or item.get("username") or "مدیر")
-                             for item in values[:20] if isinstance(item, dict)]
-                    response_text = "مدیران گروه:\n" + ("\n".join(names) if names else "فهرست خالی است.")
-                elif command_name == "/member":
-                    value = await asyncio.wait_for(
-                        self.sender.get_chat_member(context.bot_id, context.chat_id, target_id),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    safe_fields = ("user_id", "status", "role", "username", "first_name")
-                    safe_member = {key: value[key] for key in safe_fields if key in value}
-                    response_text = "اطلاعات عضو:\\n" + json.dumps(safe_member, ensure_ascii=False, default=str)[:1200]
-                elif command_name == "/ban":
-                    await asyncio.wait_for(
-                        self.sender.ban_chat_member(context.bot_id, context.chat_id, target_id),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    response_text = "عضو مسدود شد."
-                elif command_name == "/unban":
-                    await asyncio.wait_for(
-                        self.sender.unban_chat_member(context.bot_id, context.chat_id, target_id),
-                        timeout=self.send_timeout_seconds,
-                    )
-                    response_text = "مسدودیت عضو برداشته شد."
-                else:
-                    if not context.message_id:
-                        response_text = "شناسه پیام برای حذف در دسترس نیست."
-                    else:
-                        await asyncio.wait_for(
-                            self.sender.delete_message(context.bot_id, context.chat_id, context.message_id),
-                            timeout=self.send_timeout_seconds,
-                        )
-                        response_text = "پیام حذف شد."
-                await asyncio.wait_for(
-                    self.sender.send_text(context.bot_id, context.chat_id, response_text),
-                    timeout=self.send_timeout_seconds,
-                )
-                return "next"
-
-            if bool(config.get("exempt_admins", True)):
-                admin_method = getattr(self.sender, "is_chat_admin", None)
-                if admin_method is not None:
-                    try:
-                        is_admin = await asyncio.wait_for(
-                            admin_method(context.bot_id, context.chat_id, context.sender_id),
-                            timeout=self.send_timeout_seconds,
-                        )
-                    except TimeoutError:
-                        raise BlockTimeoutError from None
-                    except Exception as exc:
-                        logger.warning("Group moderation admin lookup unavailable for bot %s (%s)", context.bot_id, type(exc).__name__)
-                        # Never apply automatic penalties when role lookup is uncertain.
-                        return "next"
-                    if is_admin is True:
-                        return "next"
-
             text = unicodedata.normalize("NFKC", str(context.message_text or "")).casefold()
             violations: list[str] = []
             if bool(config.get("link_filter", False)) and re.search(r"(?:https?://|www\.)\S+", text):
@@ -966,21 +864,6 @@ class BotEngine:
             if not context.sender_id:
                 return "allowed"
             seconds = int(config["seconds"])
-            if bool(config.get("exempt_admins", True)):
-                admin_method = getattr(self.sender, "is_chat_admin", None)
-                if admin_method is not None:
-                    try:
-                        is_admin = await asyncio.wait_for(
-                            admin_method(context.bot_id, context.chat_id, context.sender_id),
-                            timeout=self.send_timeout_seconds,
-                        )
-                    except TimeoutError:
-                        raise BlockTimeoutError from None
-                    except Exception as exc:
-                        logger.warning("Slow-mode admin lookup failed closed for bot %s (%s)", context.bot_id, type(exc).__name__)
-                        is_admin = False
-                    if is_admin is True:
-                        return "allowed"
             key = "__nexora_slow_mode_until_" + context.chat_id
             now = time.time()
             try:
