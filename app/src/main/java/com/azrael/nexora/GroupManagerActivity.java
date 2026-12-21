@@ -242,7 +242,25 @@ public final class GroupManagerActivity extends Activity {
 
     private void openGraph() {
         try {
-            GraphDocument graph=GraphDocument.createGroupManagementBlueprint();
+            JSONObject moderation = new JSONObject();
+            JSONObject links = item("link_filter");
+            JSONObject slow = item("slow_mode");
+            JSONObject duplicate = item("duplicate");
+            JSONObject words = item("keyword_filter");
+            JSONObject warnings = item("warnings");
+            JSONObject reports = item("reports");
+            moderation.put("link_filter", enabled("link_filter"));
+            moderation.put("keyword_filter", enabled("keyword_filter"));
+            moderation.put("keywords", words.optString("keywords", ""));
+            moderation.put("slow_mode_seconds", enabled("slow_mode") ? slow.optInt("seconds", 10) : 0);
+            moderation.put("duplicate_window_seconds", enabled("duplicate") ? duplicate.optInt("window_seconds", 30) : 0);
+            moderation.put("max_repeats", duplicate.optInt("max_repeats", 3));
+            moderation.put("warning_limit", enabled("warnings") ? warnings.optInt("warning_limit", 3) : 0);
+            moderation.put("warning_action", warnings.optString("action", "warn"));
+            moderation.put("warning_text", warnings.optString("warning_text", "لطفاً قوانین گروه را رعایت کن."));
+            moderation.put("exempt_admins", links.optBoolean("exempt_admins", true));
+            moderation.put("log_activity", enabled("reports"));
+            GraphDocument graph=GraphDocument.createGroupManagementBlueprint(moderation);
             Intent intent=new Intent(this,MainActivity.class);
             intent.putExtra(MainActivity.EXTRA_PROJECT_JSON,graph.toProjectJson().toString());
             intent.putExtra(MainActivity.EXTRA_PROJECT_NAME,"مدیریت گروه");
