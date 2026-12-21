@@ -773,7 +773,7 @@ class BotEngine:
                         is_admin = False
                     if is_admin is True:
                         return "allowed"
-            key = "__nexora_slow_mode_until"
+            key = "__nexora_slow_mode_until_" + context.chat_id
             now = time.time()
             try:
                 until = float(context.user_variables.get(key, 0) or 0)
