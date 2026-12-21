@@ -438,6 +438,7 @@ public final class GraphCanvasView extends View {
     private String[] outputKeys(GraphDocument.Node node) {
         switch (node.kind) {
             case "logic.condition": return new String[] {"true", "false"};
+            case "group.check_admin": return new String[] {"true", "false"};
             case "input.capture": return new String[] {"captured", "waiting", "invalid", "exhausted"};
             case "flow.repeat": return new String[] {"body", "done"};
             case "flow.while": return new String[] {"body", "done"};
@@ -989,6 +990,13 @@ public final class GraphCanvasView extends View {
             case "support.ticket_lookup": return 0xFF99A8FF;
             case "support.ticket_update": return 0xFFFF9A78;
             case "support.handoff": return 0xFFFF87BD;
+            case "group.check_admin": return 0xFFB18CFF;
+            case "group.delete_message": return 0xFFFF829C;
+            case "group.ban_member": return 0xFFFF9A78;
+            case "group.unban_member": return 0xFF72CDA7;
+            case "group.get_member":
+            case "group.member_count":
+            case "group.get_administrators": return 0xFF70C7FF;
             default: return 0xFF63E7FF;
         }
     }
@@ -1036,6 +1044,13 @@ public final class GraphCanvasView extends View {
             case "support.ticket_lookup": return "پیگیری درخواست";
             case "support.ticket_update": return "تغییر وضعیت درخواست";
             case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            case "group.check_admin": return "بررسی مدیر گروه";
+            case "group.delete_message": return "حذف پیام گروه";
+            case "group.ban_member": return "مسدودسازی عضو";
+            case "group.unban_member": return "آزادسازی عضو";
+            case "group.get_member": return "اطلاعات عضو گروه";
+            case "group.member_count": return "تعداد اعضای گروه";
+            case "group.get_administrators": return "فهرست مدیران گروه";
             default: return "پایان مسیر";
         }
     }
