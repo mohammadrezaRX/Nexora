@@ -53,6 +53,7 @@ def build_builtin_capability_registry() -> CapabilityRegistry:
         CapabilitySpec("data_records", "داده‌های ربات", "مدیریت رکوردهای ساختاریافته‌ای که گراف ذخیره می‌کند."),
         CapabilitySpec("support_tickets", "درخواست‌های پشتیبانی", "مشاهده و مدیریت داده‌های جریان پشتیبانی."),
         CapabilitySpec("files", "فایل‌های ربات", "مدیریت فایل‌هایی که بلوک‌های ربات دریافت یا نگهداری می‌کنند."),
+        CapabilitySpec("group_moderation", "مدیریت گروه", "عملیات نظارت بر اعضا، پیام‌ها و مدیران گروه."),
     ):
         registry.register(spec)
     registry.bind_condition("permission", "access_control")
@@ -61,6 +62,8 @@ def build_builtin_capability_registry() -> CapabilityRegistry:
         registry.bind_block(kind, "support_tickets")
     for kind in ("file.receive", "file.project", "file.send", "file.inspect", "file.exists", "file.delete", "file.list"):
         registry.bind_block(kind, "files")
+    for kind in ("group.check_admin", "group.delete_message", "group.ban_member", "group.unban_member", "group.get_member", "group.member_count", "group.get_administrators"):
+        registry.bind_block(kind, "group_moderation")
     return registry
 
 def detect_capabilities(definition: BotDefinition) -> tuple[str, ...]:
