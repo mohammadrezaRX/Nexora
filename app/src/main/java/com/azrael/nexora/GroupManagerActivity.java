@@ -64,6 +64,25 @@ public final class GroupManagerActivity extends Activity {
                 JSONObject item=config.optJSONObject(m[0]);
                 if(item==null) { item=new JSONObject(); item.put("enabled",defaultEnabled(m[0])); config.put(m[0],item); }
             }
+            // Remove obsolete manual-administration and unsupported membership modules
+            // from configurations created by earlier Group Manager builds.
+            config.remove("welcome");
+            config.remove("member_tools");
+            config.remove("moderation");
+            JSONObject slow = config.optJSONObject("slow_mode");
+            if(slow!=null) slow.remove("exempt_admins");
+            JSONObject links = config.optJSONObject("link_filter");
+            if(links!=null) { links.remove("exempt_admins"); links.remove("warn_user"); }
+            JSONObject duplicate = config.optJSONObject("duplicate");
+            if(duplicate!=null) duplicate.remove("delete_message");
+            JSONObject keywords = config.optJSONObject("keyword_filter");
+            if(keywords!=null) keywords.remove("delete_message");
+            JSONObject reports = config.optJSONObject("reports");
+            if(reports!=null) {
+                reports.remove("log_deletions");
+                reports.remove("log_members");
+                reports.remove("log_moderation");
+            }
         } catch(Exception e) { config=new JSONObject(); }
     }
 
