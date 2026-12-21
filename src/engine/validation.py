@@ -590,6 +590,13 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or authorized sender list.")
 
 
+    elif node.kind == "group.slow_mode":
+        seconds = config.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid slow-mode duration.")
+        if not isinstance(config.get("exempt_admins", True), bool):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid admin exemption setting.")
+
     elif node.kind == "group.check_admin":
         user_id = config.get("user_id")
         if user_id is not None and (
