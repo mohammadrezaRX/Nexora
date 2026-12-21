@@ -35,7 +35,7 @@ public final class GroupManagerActivity extends Activity {
     private LinearLayout content;
 
     private static final String[][] MODULES = {
-        {"link_filter","فیلتر لینک","حذف پیام‌های دارای لینک از اعضای عادی","نظارت و ضداسپم"},
+        {"link_filter","فیلتر لینک","حذف پیام‌های دارای لینک","نظارت و ضداسپم"},
         {"slow_mode","Slow Mode","محدودکردن فاصلهٔ ارسال پیام هر عضو","نظارت و ضداسپم"},
         {"flood","کنترل سیل پیام","شناسایی ارسال چند پیام در بازهٔ کوتاه","نظارت و ضداسپم"},
         {"duplicate","پیام تکراری","شناسایی پیام‌های تکراری در بازهٔ زمانی","نظارت و ضداسپم"},
@@ -156,9 +156,7 @@ public final class GroupManagerActivity extends Activity {
             addField(form,fields,fieldKeys,old,"rules_text","متن قوانین","۱. احترام به اعضا\n۲. ارسال اسپم ممنوع\n۳. تبلیغات بدون اجازه ممنوع",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("reports".equals(key)) {
             addField(form,fields,fieldKeys,old,"retention_days","مدت نگهداری گزارش (روز)","30",InputType.TYPE_CLASS_NUMBER);
-            addCheck(form,checks,checkKeys,old,"log_deletions","ثبت حذف پیام",true);
-            addCheck(form,checks,checkKeys,old,"log_members","ثبت رویداد اعضا",true);
-            addCheck(form,checks,checkKeys,old,"log_moderation","ثبت اقدامات مدیریتی",true);
+            addCheck(form,checks,checkKeys,old,"log_activity","ثبت پیام‌ها و تخلفات",true);
         } else if("link_filter".equals(key)) {
             addCheck(form,checks,checkKeys,old,"warn_user","پس از حذف پیام اخطار بده",true);
         }
@@ -258,7 +256,7 @@ public final class GroupManagerActivity extends Activity {
             moderation.put("warning_limit", enabled("warnings") ? warnings.optInt("warning_limit", 3) : 0);
             moderation.put("warning_action", warnings.optString("action", "warn"));
             moderation.put("warning_text", warnings.optString("warning_text", "لطفاً قوانین گروه را رعایت کن."));
-            moderation.put("log_activity", enabled("reports"));
+            moderation.put("log_activity", enabled("reports") && reports.optBoolean("log_activity", true));
             moderation.put("report_retention_days", reports.optInt("retention_days", 30));
             GraphDocument graph=GraphDocument.createGroupManagementBlueprint(moderation);
             Intent intent=new Intent(this,MainActivity.class);
