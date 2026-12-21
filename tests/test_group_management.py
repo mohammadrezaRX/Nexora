@@ -254,6 +254,31 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sender.calls, [])
         self.assertEqual(sender.messages, [])
 
+    async def test_keyword_filter_normalizes_persian_arabic_variants(self) -> None:
+        sender = GroupSender(admin=False)
+        engine = BotEngine(sender, conversation_store=MemoryConversationStore())
+        graph = BotDefinition(
+            bot_id="group-manager", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("moderate", "group.moderate_message", {
+                    "link_filter": False, "keyword_filter": True, "keywords": "کلاه",
+                    "slow_mode_seconds": 0, "flood_window_seconds": 0,
+                    "flood_max_messages": 5, "duplicate_window_seconds": 0,
+                    "max_repeats": 3, "warning_limit": 0, "warning_action": "warn",
+                    "warning_text": "", "log_activity": False,
+                }),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "moderate"), Edge("moderate", "next", "end")),
+        )
+        result = await engine.execute(
+            graph, chat_id="group-1", sender_id="member-7",
+            message_id="message-persian", message_text="كِلاه",
+        )
+        self.assertEqual(result.status, "succeeded")
+        self.assertIn(("delete", "group-1", "message-persian"), sender.calls)
+
     async def test_flood_detection_deletes_messages_over_sliding_window_limit(self) -> None:
         sender = GroupSender(admin=False)
         engine = BotEngine(sender, conversation_store=MemoryConversationStore())
