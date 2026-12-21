@@ -754,6 +754,46 @@ class BotEngine:
                 raise BlockTimeoutError from None
             return "next"
 
+        if node.kind == "group.slow_mode":
+            if not context.sender_id:
+                return "allowed"
+            seconds = int(config["seconds"])
+            if bool(config.get("exempt_admins", True)):
+                admin_method = getattr(self.sender, "is_chat_admin", None)
+                if admin_method is not None:
+                    try:
+                        is_admin = await asyncio.wait_for(
+                            admin_method(context.bot_id, context.chat_id, context.sender_id),
+                            timeout=self.send_timeout_seconds,
+                        )
+                    except TimeoutError:
+                        raise BlockTimeoutError from None
+                    except Exception as exc:
+                        logger.warning("Slow-mode admin lookup failed closed for bot %s (%s)", context.bot_id, type(exc).__name__)
+                        is_admin = False
+                    if is_admin is True:
+                        return "allowed"
+            key = "__nexora_slow_mode_until"
+            now = time.time()
+            try:
+                until = float(context.user_variables.get(key, 0) or 0)
+            except (TypeError, ValueError):
+                until = 0
+            if now < until:
+                if context.message_id:
+                    delete_method = getattr(self.sender, "delete_message", None)
+                    if delete_method is not None:
+                        try:
+                            await asyncio.wait_for(
+                                delete_method(context.bot_id, context.chat_id, context.message_id),
+                                timeout=self.send_timeout_seconds,
+                            )
+                        except TimeoutError:
+                            raise BlockTimeoutError from None
+                return "limited"
+            await self._set_variable_value(context, key, now + seconds, "user", seconds + 2)
+            return "allowed"
+
         if node.kind == "group.check_admin":
             user_id = self._render(
                 str(config.get("user_id", "{{sender_id}}")), context
