@@ -49,6 +49,20 @@ class GenericRecordStoreTests(unittest.TestCase):
         with self.assertRaises(GenericRecordError):
             self.store.upsert("bot-a", "chat-a", "items", "1", {"x": "x" * 17000})
 
+    def test_prune_older_than_days_removes_expired_group_activity(self):
+        self.store.upsert("bot-a", "chat-a", "group_activity", "old", {"event": "message"})
+        self.store.upsert("bot-a", "chat-a", "group_activity", "new", {"event": "message"})
+        with transaction(self.db) as con:
+            con.execute(
+                """UPDATE generic_records SET created_at=datetime('now', '-40 days')
+                   WHERE bot_id='bot-a' AND chat_id='chat-a'
+                     AND collection='group_activity' AND record_id='old'"""
+            )
+        removed = self.store.prune_older_than_days("bot-a", "chat-a", "group_activity", 30)
+        self.assertEqual(removed, 1)
+        self.assertIsNone(self.store.get("bot-a", "chat-a", "group_activity", "old"))
+        self.assertIsNotNone(self.store.get("bot-a", "chat-a", "group_activity", "new"))
+
     def test_update_missing_record_returns_none(self):
         self.assertIsNone(self.store.update("bot-a", "chat-a", "orders", "missing", {"status": "x"}))
 
