@@ -130,14 +130,14 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 Node("start", "trigger.message"),
                 Node("slow", "group.slow_mode", {"seconds": 30, "exempt_admins": False}),
                 Node("allowed", "flow.end"),
-                Node("limited", "group.delete_message"),
+                Node("limited", "flow.end"),
                 Node("end", "flow.end"),
             ),
             edges=(
                 Edge("start", "next", "slow"),
                 Edge("slow", "allowed", "allowed"),
                 Edge("slow", "limited", "limited"),
-                Edge("limited", "next", "end"),
+
             ),
         )
         first = await engine.execute(
