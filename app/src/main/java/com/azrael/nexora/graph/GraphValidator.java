@@ -27,7 +27,7 @@ public final class GraphValidator {
             "file.receive", "file.project", "file.send", "file.inspect",
             "file.exists", "file.delete", "file.list",
             "support.ticket_create", "support.ticket_lookup",
-            "support.ticket_update", "support.handoff", "group.slow_mode", "group.check_admin", "group.delete_message",
+            "support.ticket_update", "support.handoff", "group.moderate_message", "group.slow_mode", "group.check_admin", "group.delete_message",
             "group.ban_member", "group.unban_member", "group.get_member", "group.member_count",
             "group.get_administrators", "time.now", "time.format", "time.diff",
             "value.generate", "data.store", "template.form_field", "template.output", "flow.end"
@@ -588,7 +588,26 @@ public final class GraphValidator {
 
         for (GraphDocument.Node node : nodes.values()) {
             JSONObject config = node.config;
-            if ("group.slow_mode".equals(node.kind)) {
+            if ("group.moderate_message".equals(node.kind)) {
+                String[] booleanKeys = {"link_filter", "keyword_filter", "exempt_admins", "log_activity"};
+                for (String key : booleanKeys) {
+                    if (config.has(key) && !(config.opt(key) instanceof Boolean))
+                        throw new IllegalStateException("تنظیم «" + key + "» معتبر نیست.");
+                }
+                String[] numericKeys = {"slow_mode_seconds", "duplicate_window_seconds", "max_repeats", "warning_limit"};
+                int[] limits = {3600, 3600, 100, 100};
+                for (int i = 0; i < numericKeys.length; i++) {
+                    int value = config.optInt(numericKeys[i], i == 2 ? 3 : 0);
+                    if (value < (i == 2 ? 1 : 0) || value > limits[i])
+                        throw new IllegalStateException("مقدار «" + numericKeys[i] + "» معتبر نیست.");
+                }
+                String action = config.optString("warning_action", "warn");
+                if (!"warn".equals(action) && !"ban".equals(action))
+                    throw new IllegalStateException("اقدام سیستم اخطار معتبر نیست.");
+                if (config.optString("keywords", "").length() > 8000
+                        || config.optString("warning_text", "").length() > MAX_MESSAGE_CHARS)
+                    throw new IllegalStateException("متن تنظیمات مدیریت گروه بیش از حد طولانی است.");
+            } else if ("group.slow_mode".equals(node.kind)) {
                 int seconds = config.optInt("seconds", -1);
                 if (seconds < 1 || seconds > 3600)
                     throw new IllegalStateException("مدت محدودیت سرعت باید بین ۱ تا ۳۶۰۰ ثانیه باشد.");
