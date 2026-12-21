@@ -135,6 +135,22 @@ class SQLiteGenericRecordStore:
             )
         return cursor.rowcount == 1
 
+    def prune_older_than_days(
+        self, bot_id: str, chat_id: str, collection: str, days: int,
+    ) -> int:
+        """Delete records older than a bounded retention period."""
+        self._scope(bot_id, chat_id, collection)
+        if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 365:
+            raise GenericRecordError("Retention must be between 1 and 365 days.")
+        with transaction(self.database_path) as connection:
+            cursor = connection.execute(
+                """DELETE FROM generic_records
+                   WHERE bot_id=? AND chat_id=? AND collection=?
+                     AND datetime(created_at) < datetime('now', ?)""",
+                (bot_id, chat_id, collection, f"-{days} days"),
+            )
+        return int(cursor.rowcount)
+
     def list(self, bot_id: str, chat_id: str, collection: str, limit: int = 50) -> list[dict]:
         self._scope(bot_id, chat_id, collection)
         if isinstance(limit, bool) or not isinstance(limit, int):
