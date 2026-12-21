@@ -3032,8 +3032,8 @@ public final class MainActivity extends Activity {
 
     private void addGroupUserAction(String kind, String title) {
         LinearLayout fields = formContainer();
-        EditText userId = addField(fields, "شناسه کاربر", "{{sender_id}}");
-        fields.addView(text("می‌توانی از شناسه فرستندهٔ پیام یا یک شناسهٔ مشخص استفاده کنی.", 10, colorMuted(), false));
+        EditText userId = addField(fields, "شناسه کاربر برای مسدودسازی یا آزادسازی", "");
+        fields.addView(text("شناسهٔ عضو هدف را وارد کن؛ این عملیات نباید به‌طور پیش‌فرض روی فرستنده اجرا شود.", 10, colorMuted(), false));
         showFormDialog(title, fields, () -> {
             JSONObject config = new JSONObject();
             config.put("user_id", userId.getText().toString().trim());
@@ -3278,7 +3278,7 @@ public final class MainActivity extends Activity {
             }));
         } else if ("group.ban_member".equals(node.kind)
                 || "group.unban_member".equals(node.kind)) {
-            EditText userId = addField(fields, "شناسه عضو گروه", node.config.optString("user_id", "{{sender_id}}"));
+            EditText userId = addField(fields, "شناسه عضو گروه", node.config.optString("user_id", ""));
             showFormDialog("ویرایش عملیات عضو", fields, () -> updateConfig(node, () -> {
                 node.config.put("user_id", userId.getText().toString().trim());
             }));
