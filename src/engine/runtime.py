@@ -808,13 +808,13 @@ class BotEngine:
                     )
                     names = [str(item.get("user_id") or item.get("username") or "مدیر")
                              for item in values[:20] if isinstance(item, dict)]
-                    response_text = "مدیران گروه:\\n" + ("\\n".join(names) if names else "فهرست خالی است.")
+                    response_text = "مدیران گروه:\n" + ("\n".join(names) if names else "فهرست خالی است.")
                 elif command_name == "/member":
                     value = await asyncio.wait_for(
                         self.sender.get_chat_member(context.bot_id, context.chat_id, target_id),
                         timeout=self.send_timeout_seconds,
                     )
-                    response_text = "اطلاعات عضو:\\n" + json.dumps(value, ensure_ascii=False, default=str)[:3000]
+                    response_text = "اطلاعات عضو:\n" + json.dumps(value, ensure_ascii=False, default=str)[:3000]
                 elif command_name == "/ban":
                     await asyncio.wait_for(
                         self.sender.ban_chat_member(context.bot_id, context.chat_id, target_id),
