@@ -615,6 +615,21 @@ public final class MainActivity extends Activity {
                 () -> addAction("message.remove_keypad", new JSONObject(), "بلوک حذف صفحه‌کلید اضافه شد."));
         addDrawerItem(items, "دریافت پاسخ کاربر", "سؤال می‌پرسد، منتظر پاسخ می‌ماند و مقدار را در متغیر ذخیره می‌کند.",
                 () -> addInputCapture());
+        addDrawerSection(items, "مدیریت گروه");
+        addDrawerItem(items, "بررسی مدیر گروه", "بررسی می‌کند فرستندهٔ پیام مدیر گروه است یا عضو عادی.",
+                () -> addGroupAdminCheck());
+        addDrawerItem(items, "حذف پیام جاری", "پیامی را که همین رویداد را ایجاد کرده حذف می‌کند.",
+                () -> addGroupAction("group.delete_message", new JSONObject(), "بلوک حذف پیام گروه اضافه شد."));
+        addDrawerItem(items, "مسدودسازی عضو", "عضو مشخص‌شده را از گروه مسدود می‌کند؛ ربات باید مجوز مدیریت اعضا داشته باشد.",
+                () -> addGroupUserAction("group.ban_member", "مسدودسازی عضو"));
+        addDrawerItem(items, "آزادسازی عضو", "مسدودیت عضو مشخص‌شده را برمی‌دارد.",
+                () -> addGroupUserAction("group.unban_member", "آزادسازی عضو"));
+        addDrawerItem(items, "اطلاعات عضو", "اطلاعات عضو و نقش او را در یک متغیر ذخیره می‌کند.",
+                () -> addGroupMemberLookup());
+        addDrawerItem(items, "تعداد اعضای گروه", "تعداد فعلی اعضای گروه را در متغیر ذخیره می‌کند.",
+                () -> addGroupValueAction("group.member_count", "group_member_count", "تعداد اعضای گروه"));
+        addDrawerItem(items, "فهرست مدیران گروه", "فهرست مدیران گروه را در یک متغیر ذخیره می‌کند.",
+                () -> addGroupValueAction("group.get_administrators", "group_admins", "فهرست مدیران گروه"));
         addDrawerSection(items, "تصمیم‌گیری");
         addDrawerItem(items, "بررسی یک شرط", "مقایسه متغیر یا بررسی Permission اکانت فعلی.",
                 () -> addCondition());
@@ -2988,6 +3003,63 @@ public final class MainActivity extends Activity {
             graph.addBranchAction("support.handoff", config,
                     new String[] {"sent", "unconfigured"});
             changed("اتصال به گفت‌وگوی پشتیبانی اضافه شد.");
+        });
+    }
+
+    private void addGroupAction(String kind, JSONObject config, String message) {
+        try {
+            graph.addAction(kind, config);
+            GraphValidator.validate(graph);
+            changed(message);
+        } catch (Exception error) {
+            toast("افزودن عملیات مدیریت گروه انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private void addGroupAdminCheck() {
+        LinearLayout fields = formContainer();
+        EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)", "");
+        fields.addView(text("در صورت خالی‌بودن، مدیر بودن همان شخصی بررسی می‌شود که پیام را فرستاده است.", 10, colorMuted(), false));
+        showFormDialog("بررسی مدیر گروه", fields, () -> {
+            JSONObject config = new JSONObject();
+            String id = userId.getText().toString().trim();
+            if (!id.isEmpty()) config.put("user_id", id);
+            graph.addBranchAction("group.check_admin", config, new String[] {"true", "false"});
+            GraphValidator.validate(graph);
+            changed("بلوک بررسی مدیر گروه با دو شاخهٔ مدیر و عضو اضافه شد.");
+        });
+    }
+
+    private void addGroupUserAction(String kind, String title) {
+        LinearLayout fields = formContainer();
+        EditText userId = addField(fields, "شناسه کاربر", "{{sender_id}}");
+        fields.addView(text("می‌توانی از شناسه فرستندهٔ پیام یا یک شناسهٔ مشخص استفاده کنی.", 10, colorMuted(), false));
+        showFormDialog(title, fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("user_id", userId.getText().toString().trim());
+            addGroupAction(kind, config, title + " اضافه شد.");
+        });
+    }
+
+    private void addGroupMemberLookup() {
+        LinearLayout fields = formContainer();
+        EditText userId = addField(fields, "شناسه کاربر", "{{sender_id}}");
+        EditText result = addField(fields, "نام متغیر نتیجه", "group_member");
+        showFormDialog("اطلاعات عضو گروه", fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("user_id", userId.getText().toString().trim());
+            config.put("result_variable", result.getText().toString().trim());
+            addGroupAction("group.get_member", config, "بلوک دریافت اطلاعات عضو اضافه شد.");
+        });
+    }
+
+    private void addGroupValueAction(String kind, String defaultName, String title) {
+        LinearLayout fields = formContainer();
+        EditText result = addField(fields, "نام متغیر نتیجه", defaultName);
+        showFormDialog(title, fields, () -> {
+            JSONObject config = new JSONObject();
+            config.put("result_variable", result.getText().toString().trim());
+            addGroupAction(kind, config, title + " اضافه شد.");
         });
     }
 
