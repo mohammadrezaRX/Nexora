@@ -590,6 +590,46 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or authorized sender list.")
 
 
+    elif node.kind == "group.check_admin":
+        user_id = config.get("user_id")
+        if user_id is not None and (
+            not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 256
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid group-admin user ID.")
+
+    elif node.kind == "group.delete_message":
+        message_id = config.get("message_id")
+        if message_id is not None and (
+            not isinstance(message_id, str) or not message_id.strip() or len(message_id) > 256
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid message ID.")
+
+    elif node.kind in {"group.ban_member", "group.unban_member"}:
+        user_id = config.get("user_id")
+        if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 256:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid group member ID.")
+
+    elif node.kind == "group.get_member":
+        user_id = config.get("user_id")
+        result_variable = config.get("result_variable")
+        if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 256:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid group member ID.")
+        if (
+            not isinstance(result_variable, str) or not result_variable.isidentifier()
+            or len(result_variable) > 64
+            or result_variable in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
+
+    elif node.kind in {"group.member_count", "group.get_administrators"}:
+        result_variable = config.get("result_variable")
+        if (
+            not isinstance(result_variable, str) or not result_variable.isidentifier()
+            or len(result_variable) > 64
+            or result_variable in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
+
     elif node.kind == "flow.repeat":
         iterations = config.get("iterations")
         if isinstance(iterations, bool) or not isinstance(iterations, int) or not 1 <= iterations <= 100:
