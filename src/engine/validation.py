@@ -590,6 +590,25 @@ def _validate_node_config(node) -> None:
             raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or authorized sender list.")
 
 
+    elif node.kind == "group.moderate_message":
+        for key in ("link_filter", "keyword_filter", "exempt_admins", "log_activity"):
+            if not isinstance(config.get(key, key in {"exempt_admins", "log_activity"}), bool):
+                raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
+        for key, maximum in (("slow_mode_seconds", 3600), ("duplicate_window_seconds", 3600),
+                             ("max_repeats", 100), ("warning_limit", 100)):
+            value = config.get(key, 0 if key != "max_repeats" else 3)
+            minimum = 1 if key in {"max_repeats"} else 0
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
+        keywords = config.get("keywords", "")
+        if not isinstance(keywords, str) or len(keywords) > 8000:
+            raise GraphValidationError(f"Node {node.node_id} has invalid keyword list.")
+        warning_text = config.get("warning_text", "")
+        if not isinstance(warning_text, str) or len(warning_text) > MAX_MESSAGE_CHARS:
+            raise GraphValidationError(f"Node {node.node_id} has invalid warning text.")
+        if config.get("warning_action", "warn") not in {"warn", "ban"}:
+            raise GraphValidationError(f"Node {node.node_id} has invalid warning action.")
+
     elif node.kind == "group.slow_mode":
         seconds = config.get("seconds")
         if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600:
