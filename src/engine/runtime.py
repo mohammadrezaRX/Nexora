@@ -778,7 +778,7 @@ class BotEngine:
 
             text = unicodedata.normalize("NFKC", str(context.message_text or "")).casefold()
             violations: list[str] = []
-            if bool(config.get("link_filter", False)) and re.search(r"(?:https?://|www\\.)\\S+", text):
+            if bool(config.get("link_filter", False)) and re.search(r"(?:https?://|www\.)\S+", text):
                 violations.append("link")
 
             raw_keywords = config.get("keywords", "")
