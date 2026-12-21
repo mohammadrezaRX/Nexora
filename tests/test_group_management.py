@@ -131,7 +131,6 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 Node("slow", "group.slow_mode", {"seconds": 30, "exempt_admins": False}),
                 Node("allowed", "flow.end"),
                 Node("limited", "flow.end"),
-                Node("end", "flow.end"),
             ),
             edges=(
                 Edge("start", "next", "slow"),
@@ -146,7 +145,7 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
         second = await engine.execute(
             graph, chat_id="group-1", sender_id="member-7", message_id="message-2", message_text="two",
         )
-        self.assertEqual(first.status, "succeeded")
+        self.assertEqual(first.status, "succeeded", f"{first.error_code} at {first.failed_node_id}")
         self.assertEqual(second.status, "succeeded")
         self.assertEqual(sender.calls, [("delete", "group-1", "message-2")])
 
