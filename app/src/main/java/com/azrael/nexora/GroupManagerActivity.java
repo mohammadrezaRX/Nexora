@@ -147,7 +147,7 @@ public final class GroupManagerActivity extends Activity {
             addField(form,fields,fieldKeys,old,"keywords","کلمات ممنوع (هر خط یک مورد)","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("warnings".equals(key)) {
             addField(form,fields,fieldKeys,old,"warning_limit","حد اخطار پیش از اقدام","3",InputType.TYPE_CLASS_NUMBER);
-            addField(form,fields,fieldKeys,old,"action","اقدام نهایی (delete/ban)","ban",InputType.TYPE_CLASS_TEXT);
+            addField(form,fields,fieldKeys,old,"action","اقدام خودکار (warn/ban)","ban",InputType.TYPE_CLASS_TEXT);
             addField(form,fields,fieldKeys,old,"warning_text","متن اخطار","لطفاً قوانین گروه را رعایت کن.",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("rules".equals(key)) {
             addField(form,fields,fieldKeys,old,"command","دستور نمایش قوانین","/rules",InputType.TYPE_CLASS_TEXT);
