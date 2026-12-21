@@ -202,6 +202,58 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("is_admin", "group-1", "moderator-2"), sender.calls)
 
 
+    async def test_composite_moderation_deletes_keyword_and_persists_warning(self) -> None:
+        sender = GroupSender(admin=False)
+        store = MemoryConversationStore()
+        engine = BotEngine(sender, conversation_store=store)
+        graph = BotDefinition(
+            bot_id="group-manager", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("moderate", "group.moderate_message", {
+                    "link_filter": True, "keyword_filter": True, "keywords": "scam\\nspam",
+                    "slow_mode_seconds": 0, "duplicate_window_seconds": 0,
+                    "max_repeats": 3, "warning_limit": 2, "warning_action": "warn",
+                    "warning_text": "Please follow the rules.", "exempt_admins": True,
+                    "log_activity": False,
+                }),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "moderate"), Edge("moderate", "next", "end")),
+        )
+        result = await engine.execute(
+            graph, chat_id="group-1", sender_id="member-7",
+            message_id="message-77", message_text="This is spam",
+        )
+        self.assertEqual(result.status, "succeeded")
+        self.assertIn(("delete", "group-1", "message-77"), sender.calls)
+        self.assertEqual(store.users[("group-manager", "member-7")]["__nx_group_warnings_group-1"], 1)
+
+    async def test_composite_moderation_exempts_admins(self) -> None:
+        sender = GroupSender(admin=True)
+        engine = BotEngine(sender, conversation_store=MemoryConversationStore())
+        graph = BotDefinition(
+            bot_id="group-manager", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("moderate", "group.moderate_message", {
+                    "link_filter": True, "keyword_filter": False, "keywords": "",
+                    "slow_mode_seconds": 0, "duplicate_window_seconds": 0,
+                    "max_repeats": 3, "warning_limit": 0, "warning_action": "warn",
+                    "warning_text": "", "exempt_admins": True, "log_activity": False,
+                }),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "moderate"), Edge("moderate", "next", "end")),
+        )
+        result = await engine.execute(
+            graph, chat_id="group-1", sender_id="admin-1",
+            message_id="message-78", message_text="https://example.test",
+        )
+        self.assertEqual(result.status, "succeeded")
+        self.assertNotIn(("delete", "group-1", "message-78"), sender.calls)
+
+
 class RubikaGroupApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_member_and_admin_api_response_is_normalized(self) -> None:
         client = RubikaClient("test-token")
