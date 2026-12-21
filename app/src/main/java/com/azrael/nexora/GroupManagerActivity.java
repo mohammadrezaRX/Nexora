@@ -268,6 +268,13 @@ public final class GroupManagerActivity extends Activity {
                     && (!enabled("slow_mode") || slow.optBoolean("exempt_admins", true));
             moderation.put("exempt_admins", exemptAdmins);
             moderation.put("log_activity", enabled("reports"));
+            JSONObject memberTools = item("member_tools");
+            JSONObject moderationTools = item("moderation");
+            moderation.put("allow_member_lookup", enabled("member_tools") && memberTools.optBoolean("allow_member_lookup", true));
+            moderation.put("allow_admin_list", enabled("member_tools") && memberTools.optBoolean("allow_admin_list", true));
+            moderation.put("allow_member_count", enabled("member_tools") && memberTools.optBoolean("allow_member_count", true));
+            moderation.put("allow_ban", enabled("moderation") && moderationTools.optBoolean("ban_member", true));
+            moderation.put("allow_unban", enabled("moderation") && moderationTools.optBoolean("unban_member", true));
             GraphDocument graph=GraphDocument.createGroupManagementBlueprint(moderation);
             Intent intent=new Intent(this,MainActivity.class);
             intent.putExtra(MainActivity.EXTRA_PROJECT_JSON,graph.toProjectJson().toString());
