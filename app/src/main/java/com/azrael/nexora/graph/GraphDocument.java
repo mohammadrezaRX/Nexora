@@ -1534,6 +1534,7 @@ public final class GraphDocument {
         graph.addNode("end_admin", "flow.end", new JSONObject(), 850, 820);
         graph.addNode("end_clean", "flow.end", new JSONObject(), 1180, 1230);
         graph.addNode("end_warning", "flow.end", new JSONObject(), 520, 1640);
+        graph.addNode("end_default", "flow.end", new JSONObject(), 1180, 750);
 
         // Run the configured moderation module before command handling.
         graph.addNode("moderate_messages", "group.moderate_message",
@@ -1546,7 +1547,7 @@ public final class GraphDocument {
         connect(graph, "reply_rules", "next", "end_rules");
 
         connect(graph, "check_help", "true", "reply_help");
-        connect(graph, "check_help", "false", "check_admin");
+        connect(graph, "check_help", "false", "end_default");
         connect(graph, "reply_help", "next", "end_help");
 
         // Administrators are never moderated by this automatic link filter.
@@ -1558,6 +1559,15 @@ public final class GraphDocument {
         connect(graph, "check_http", "false", "end_clean");
         connect(graph, "delete_link", "next", "warn_link");
         connect(graph, "warn_link", "next", "end_warning");
+
+        // The composite Engine module now owns link/keyword/duplicate/slow-mode
+        // moderation. Remove the legacy link-filter chain to prevent double deletion.
+        java.util.Set<String> legacyModerationNodes = new java.util.HashSet<>(
+                java.util.Arrays.asList("check_admin", "check_https", "check_http",
+                        "delete_link", "warn_link", "end_admin", "end_clean", "end_warning"));
+        graph.nodes.removeIf(node -> legacyModerationNodes.contains(node.id));
+        graph.edges.removeIf(edge -> legacyModerationNodes.contains(edge.from)
+                || legacyModerationNodes.contains(edge.to));
 
         GraphValidator.validate(graph);
         return graph;
