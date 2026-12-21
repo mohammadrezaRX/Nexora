@@ -276,6 +276,7 @@ public final class GroupManagerActivity extends Activity {
             moderation.put("allow_member_count", enabled("member_tools") && memberTools.optBoolean("allow_member_count", true));
             moderation.put("allow_ban", enabled("moderation") && moderationTools.optBoolean("ban_member", true));
             moderation.put("allow_unban", enabled("moderation") && moderationTools.optBoolean("unban_member", true));
+            moderation.put("allow_delete", enabled("moderation") && moderationTools.optBoolean("delete_message", true));
             GraphDocument graph=GraphDocument.createGroupManagementBlueprint(moderation);
             Intent intent=new Intent(this,MainActivity.class);
             intent.putExtra(MainActivity.EXTRA_PROJECT_JSON,graph.toProjectJson().toString());
