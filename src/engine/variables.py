@@ -153,6 +153,18 @@ class VariableRegistry:
                 mode = str(config.get("mode", "uuid"))
                 value_type = "number" if mode in {"random_integer", "random_decimal"} else "text"
                 registry.add(result_name, value_type, "temporary", node_id)
+            elif kind == "group.get_member":
+                registry.add(
+                    str(config.get("result_variable", "")).strip(), "any", "temporary", node_id,
+                )
+            elif kind == "group.member_count":
+                registry.add(
+                    str(config.get("result_variable", "")).strip(), "number", "temporary", node_id,
+                )
+            elif kind == "group.get_administrators":
+                registry.add(
+                    str(config.get("result_variable", "")).strip(), "any", "temporary", node_id,
+                )
             elif kind == "template.customization":
                 from src.engine.template_customization import (
                     validate_schema, customization_graph_from_nodes,
