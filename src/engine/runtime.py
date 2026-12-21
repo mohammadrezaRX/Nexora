@@ -784,6 +784,21 @@ class BotEngine:
                 violations.append("slow_mode")
             state["last_message_at"] = now
 
+            # Sliding-window flood protection catches bursts of different messages,
+            # complementing Slow Mode (minimum spacing) and duplicate detection.
+            flood_window = int(config.get("flood_window_seconds", 0) or 0)
+            flood_limit = int(config.get("flood_max_messages", 5) or 5)
+            if flood_window:
+                recent = state.get("recent_message_times", [])
+                if not isinstance(recent, list):
+                    recent = []
+                recent = [float(stamp) for stamp in recent
+                          if isinstance(stamp, (int, float)) and now - float(stamp) <= flood_window]
+                recent.append(now)
+                if len(recent) > flood_limit:
+                    violations.append("flood")
+                state["recent_message_times"] = recent[-flood_limit:]
+
             duplicate_window = int(config.get("duplicate_window_seconds", 0) or 0)
             max_repeats = int(config.get("max_repeats", 3) or 3)
             normalized_text = " ".join(text.split())
