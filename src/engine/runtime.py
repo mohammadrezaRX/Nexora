@@ -814,7 +814,9 @@ class BotEngine:
                         self.sender.get_chat_member(context.bot_id, context.chat_id, target_id),
                         timeout=self.send_timeout_seconds,
                     )
-                    response_text = "اطلاعات عضو:\n" + json.dumps(value, ensure_ascii=False, default=str)[:3000]
+                    safe_fields = ("user_id", "status", "role", "username", "first_name")
+                    safe_member = {key: value[key] for key in safe_fields if key in value}
+                    response_text = "اطلاعات عضو:\\n" + json.dumps(safe_member, ensure_ascii=False, default=str)[:1200]
                 elif command_name == "/ban":
                     await asyncio.wait_for(
                         self.sender.ban_chat_member(context.bot_id, context.chat_id, target_id),
