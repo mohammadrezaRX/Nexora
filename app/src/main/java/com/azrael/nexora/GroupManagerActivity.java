@@ -37,12 +37,10 @@ public final class GroupManagerActivity extends Activity {
     private static final String[][] MODULES = {
         {"link_filter","فیلتر لینک","حذف پیام‌های دارای لینک از اعضای عادی","نظارت و ضداسپم"},
         {"slow_mode","Slow Mode","محدودکردن فاصلهٔ ارسال پیام هر عضو","نظارت و ضداسپم"},
+        {"flood","کنترل سیل پیام","شناسایی ارسال چند پیام در بازهٔ کوتاه","نظارت و ضداسپم"},
         {"duplicate","پیام تکراری","شناسایی پیام‌های تکراری در بازهٔ زمانی","نظارت و ضداسپم"},
         {"keyword_filter","فیلتر کلمات","مدیریت واژه‌ها و عبارت‌های ممنوع","نظارت و ضداسپم"},
-        {"welcome","ورود و خروج اعضا","پیام خوش‌آمدگویی و ثبت رویداد خروج","اعضا و دسترسی"},
-        {"member_tools","اطلاعات اعضا","اطلاعات عضو، تعداد اعضا و مدیران","اعضا و دسترسی"},
         {"warnings","سیستم اخطار","شمارش اخطار و سیاست تخلف تکراری","اقدامات مدیریتی"},
-        {"moderation","اقدامات مدیریتی","حذف پیام، مسدودسازی و رفع مسدودیت","اقدامات مدیریتی"},
         {"rules","قوانین گروه","متن قوانین و دستور مشاهدهٔ آن","قوانین و گزارش‌ها"},
         {"reports","گزارش فعالیت","ثبت رخدادها و مرور گزارش‌های مدیریتی","قوانین و گزارش‌ها"}
     };
@@ -139,7 +137,9 @@ public final class GroupManagerActivity extends Activity {
         java.util.ArrayList<String> checkKeys=new java.util.ArrayList<>();
         if("slow_mode".equals(key)) {
             addField(form,fields,fieldKeys,old,"seconds","فاصله ارسال (ثانیه)", "10",InputType.TYPE_CLASS_NUMBER);
-            addCheck(form,checks,checkKeys,old,"exempt_admins","مدیران از محدودیت مستثنا باشند",true);
+        } else if("flood".equals(key)) {
+            addField(form,fields,fieldKeys,old,"window_seconds","بازه بررسی (ثانیه)","10",InputType.TYPE_CLASS_NUMBER);
+            addField(form,fields,fieldKeys,old,"max_messages","حداکثر پیام مجاز در بازه","5",InputType.TYPE_CLASS_NUMBER);
         } else if("duplicate".equals(key)) {
             addField(form,fields,fieldKeys,old,"window_seconds","بازه تشخیص (ثانیه)","30",InputType.TYPE_CLASS_NUMBER);
             addField(form,fields,fieldKeys,old,"max_repeats","حداکثر تکرار مجاز","3",InputType.TYPE_CLASS_NUMBER);
@@ -147,9 +147,6 @@ public final class GroupManagerActivity extends Activity {
         } else if("keyword_filter".equals(key)) {
             addField(form,fields,fieldKeys,old,"keywords","کلمات ممنوع (هر خط یک مورد)","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             addCheck(form,checks,checkKeys,old,"delete_message","حذف پیام دارای کلمه ممنوع",true);
-        } else if("welcome".equals(key)) {
-            addField(form,fields,fieldKeys,old,"welcome_text","متن خوش‌آمدگویی","به گروه خوش آمدی!",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            addField(form,fields,fieldKeys,old,"leave_text","متن خروج عضو","یکی از اعضا گروه را ترک کرد.",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("warnings".equals(key)) {
             addField(form,fields,fieldKeys,old,"warning_limit","حد اخطار پیش از اقدام","3",InputType.TYPE_CLASS_NUMBER);
             addField(form,fields,fieldKeys,old,"action","اقدام نهایی (delete/ban)","ban",InputType.TYPE_CLASS_TEXT);
@@ -163,17 +160,7 @@ public final class GroupManagerActivity extends Activity {
             addCheck(form,checks,checkKeys,old,"log_members","ثبت رویداد اعضا",true);
             addCheck(form,checks,checkKeys,old,"log_moderation","ثبت اقدامات مدیریتی",true);
         } else if("link_filter".equals(key)) {
-            addCheck(form,checks,checkKeys,old,"exempt_admins","مدیران از فیلتر مستثنا باشند",true);
             addCheck(form,checks,checkKeys,old,"warn_user","پس از حذف پیام اخطار بده",true);
-        } else if("member_tools".equals(key)) {
-            addCheck(form,checks,checkKeys,old,"allow_member_lookup","اطلاعات عضو",true);
-            addCheck(form,checks,checkKeys,old,"allow_admin_list","فهرست مدیران",true);
-            addCheck(form,checks,checkKeys,old,"allow_member_count","تعداد اعضا",true);
-        } else if("moderation".equals(key)) {
-            addCheck(form,checks,checkKeys,old,"delete_message","حذف پیام",true);
-            addCheck(form,checks,checkKeys,old,"ban_member","مسدودسازی عضو",true);
-            addCheck(form,checks,checkKeys,old,"unban_member","رفع مسدودیت عضو",true);
-            addCheck(form,checks,checkKeys,old,"admin_only", "فقط مدیران مجاز به اجرای دستورات باشند",true);
         }
         new AlertDialog.Builder(this).setTitle("تنظیمات: "+m[1]).setView(form)
             .setNegativeButton("انصراف",null).setPositiveButton("ذخیره",(d,w)->{
@@ -205,6 +192,10 @@ public final class GroupManagerActivity extends Activity {
 
     private String validateModule(String key,JSONObject value) {
         if("slow_mode".equals(key)) return range(value.optString("seconds"),1,3600,"فاصله ارسال باید بین ۱ تا ۳۶۰۰ ثانیه باشد.");
+        if("flood".equals(key)) {
+            String a=range(value.optString("window_seconds"),2,120,"بازه سیل پیام باید بین ۲ تا ۱۲۰ ثانیه باشد.");
+            return a!=null?a:range(value.optString("max_messages"),2,100,"حد پیام باید بین ۲ تا ۱۰۰ باشد.");
+        }
         if("duplicate".equals(key)) {
             String a=range(value.optString("window_seconds"),1,3600,"بازه تشخیص باید بین ۱ تا ۳۶۰۰ ثانیه باشد.");
             return a!=null?a:range(value.optString("max_repeats"),2,100,"حد تکرار باید بین ۲ تا ۱۰۰ باشد.");
@@ -241,6 +232,7 @@ public final class GroupManagerActivity extends Activity {
             JSONObject value=item(m[0]); out.append(enabled(m[0])?"● ":"○ ").append(m[1]);
             if("slow_mode".equals(m[0])&&enabled(m[0])) out.append(" — هر ").append(value.optString("seconds","10")).append(" ثانیه");
             if("duplicate".equals(m[0])&&enabled(m[0])) out.append(" — بازه ").append(value.optString("window_seconds","30")).append(" ثانیه");
+            if("flood".equals(m[0])&&enabled(m[0])) out.append(" — ").append(value.optString("max_messages","5")).append(" پیام در ").append(value.optString("window_seconds","10")).append(" ثانیه");
             out.append("\n");
         }
         new AlertDialog.Builder(this).setTitle("پیش‌نمایش").setMessage(out.toString()).setPositiveButton("بستن",null).show();
@@ -249,8 +241,8 @@ public final class GroupManagerActivity extends Activity {
     private void openGraph() {
         try {
             JSONObject moderation = new JSONObject();
-            JSONObject links = item("link_filter");
             JSONObject slow = item("slow_mode");
+            JSONObject flood = item("flood");
             JSONObject duplicate = item("duplicate");
             JSONObject words = item("keyword_filter");
             JSONObject warnings = item("warnings");
@@ -259,24 +251,15 @@ public final class GroupManagerActivity extends Activity {
             moderation.put("keyword_filter", enabled("keyword_filter"));
             moderation.put("keywords", words.optString("keywords", ""));
             moderation.put("slow_mode_seconds", enabled("slow_mode") ? slow.optInt("seconds", 10) : 0);
+            moderation.put("flood_window_seconds", enabled("flood") ? flood.optInt("window_seconds", 10) : 0);
+            moderation.put("flood_max_messages", flood.optInt("max_messages", 5));
             moderation.put("duplicate_window_seconds", enabled("duplicate") ? duplicate.optInt("window_seconds", 30) : 0);
             moderation.put("max_repeats", duplicate.optInt("max_repeats", 3));
             moderation.put("warning_limit", enabled("warnings") ? warnings.optInt("warning_limit", 3) : 0);
             moderation.put("warning_action", warnings.optString("action", "warn"));
             moderation.put("warning_text", warnings.optString("warning_text", "لطفاً قوانین گروه را رعایت کن."));
-            boolean exemptAdmins = (!enabled("link_filter") || links.optBoolean("exempt_admins", true))
-                    && (!enabled("slow_mode") || slow.optBoolean("exempt_admins", true));
-            moderation.put("exempt_admins", exemptAdmins);
             moderation.put("log_activity", enabled("reports"));
             moderation.put("report_retention_days", reports.optInt("retention_days", 30));
-            JSONObject memberTools = item("member_tools");
-            JSONObject moderationTools = item("moderation");
-            moderation.put("allow_member_lookup", enabled("member_tools") && memberTools.optBoolean("allow_member_lookup", true));
-            moderation.put("allow_admin_list", enabled("member_tools") && memberTools.optBoolean("allow_admin_list", true));
-            moderation.put("allow_member_count", enabled("member_tools") && memberTools.optBoolean("allow_member_count", true));
-            moderation.put("allow_ban", enabled("moderation") && moderationTools.optBoolean("ban_member", true));
-            moderation.put("allow_unban", enabled("moderation") && moderationTools.optBoolean("unban_member", true));
-            moderation.put("allow_delete", enabled("moderation") && moderationTools.optBoolean("delete_message", true));
             GraphDocument graph=GraphDocument.createGroupManagementBlueprint(moderation);
             Intent intent=new Intent(this,MainActivity.class);
             intent.putExtra(MainActivity.EXTRA_PROJECT_JSON,graph.toProjectJson().toString());
