@@ -98,6 +98,48 @@ class RubikaTextSender:
             raise RuntimeError("No API client is registered for this bot.")
         await client.remove_chat_keypad(chat_id)
 
+    async def is_chat_admin(self, bot_id: str, chat_id: str, user_id: str) -> bool:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.is_chat_admin(chat_id, user_id)
+
+    async def delete_message(self, bot_id: str, chat_id: str, message_id: str) -> None:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        await client.delete_message(chat_id, message_id)
+
+    async def ban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        await client.ban_chat_member(chat_id, user_id)
+
+    async def unban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        await client.unban_chat_member(chat_id, user_id)
+
+    async def get_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> dict:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.get_chat_member(chat_id, user_id)
+
+    async def get_chat_member_count(self, bot_id: str, chat_id: str) -> int:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.get_chat_member_count(chat_id)
+
+    async def get_chat_administrators(self, bot_id: str, chat_id: str) -> list[dict]:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.get_chat_administrators(chat_id)
+
 
 class ActiveBotRuntime:
     """A validated, published bot definition paired with its own API client."""
