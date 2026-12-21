@@ -21,13 +21,7 @@ public final class GraphCapabilityRegistry {
                     break;
                 case "group.moderate_message":
                 case "group.slow_mode":
-                case "group.check_admin":
                 case "group.delete_message":
-                case "group.ban_member":
-                case "group.unban_member":
-                case "group.get_member":
-                case "group.member_count":
-                case "group.get_administrators":
                     capabilities.add("group_moderation");
                     break;
                 case "data.store":
