@@ -1,0 +1,193 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import AsyncMock
+
+from src.engine.models import BotDefinition, Edge, Node
+from src.engine.runtime import BotEngine
+from src.rubika.client import RubikaClient
+
+
+class GroupSender:
+    def __init__(self, *, admin: bool = False, admin_error: bool = False) -> None:
+        self.admin = admin
+        self.admin_error = admin_error
+        self.calls: list[tuple] = []
+        self.messages: list[tuple[str, str, str]] = []
+
+    async def send_text(self, bot_id: str, chat_id: str, text: str) -> str:
+        self.messages.append((bot_id, chat_id, text))
+        return "message-sent"
+
+    async def is_chat_admin(self, bot_id: str, chat_id: str, user_id: str) -> bool:
+        self.calls.append(("is_admin", chat_id, user_id))
+        if self.admin_error:
+            raise RuntimeError("private API detail")
+        return self.admin
+
+    async def delete_message(self, bot_id: str, chat_id: str, message_id: str) -> None:
+        self.calls.append(("delete", chat_id, message_id))
+
+    async def ban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None:
+        self.calls.append(("ban", chat_id, user_id))
+
+    async def unban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None:
+        self.calls.append(("unban", chat_id, user_id))
+
+    async def get_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> dict:
+        self.calls.append(("member", chat_id, user_id))
+        return {"status": "member", "user_id": user_id}
+
+    async def get_chat_member_count(self, bot_id: str, chat_id: str) -> int:
+        self.calls.append(("count", chat_id))
+        return 42
+
+    async def get_chat_administrators(self, bot_id: str, chat_id: str) -> list[dict]:
+        self.calls.append(("admins", chat_id))
+        return [{"user_id": "owner", "status": "creator"}]
+
+
+def management_definition() -> BotDefinition:
+    return BotDefinition(
+        bot_id="group-manager",
+        version=1,
+        entry_node_id="start",
+        nodes=(
+            Node("start", "trigger.message"),
+            Node("admin", "group.check_admin"),
+            Node("delete", "group.delete_message"),
+            Node("ban", "group.ban_member", {"user_id": "{{sender_id}}"}),
+            Node("member", "group.get_member", {
+                "user_id": "{{sender_id}}", "result_variable": "member_info",
+            }),
+            Node("count", "group.member_count", {"result_variable": "member_count"}),
+            Node("admins", "group.get_administrators", {"result_variable": "admin_list"}),
+            Node("unban", "group.unban_member", {"user_id": "previously-banned-user"}),
+            Node("end", "flow.end"),
+        ),
+        edges=(
+            Edge("start", "next", "admin"),
+            Edge("admin", "true", "end"),
+            Edge("admin", "false", "delete"),
+            Edge("delete", "next", "ban"),
+            Edge("ban", "next", "member"),
+            Edge("member", "next", "count"),
+            Edge("count", "next", "admins"),
+            Edge("admins", "next", "unban"),
+            Edge("unban", "next", "end"),
+        ),
+    )
+
+
+class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_non_admin_runs_group_actions_using_current_message_and_sender(self) -> None:
+        sender = GroupSender(admin=False)
+        engine = BotEngine(sender)
+        result = await engine.execute(
+            management_definition(),
+            chat_id="group-1",
+            sender_id="member-7",
+            message_id="message-23",
+            message_text="spam link",
+        )
+
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(sender.calls, [
+            ("is_admin", "group-1", "member-7"),
+            ("delete", "group-1", "message-23"),
+            ("ban", "group-1", "member-7"),
+            ("member", "group-1", "member-7"),
+            ("count", "group-1"),
+            ("admins", "group-1"),
+            ("unban", "group-1", "previously-banned-user"),
+        ])
+        values = engine.last_variable_snapshot["execution"]
+        self.assertEqual(values["member_count"], 42)
+        self.assertIn('"status":"member"', values["member_info"])
+        self.assertIn('"status":"creator"', values["admin_list"])
+
+    async def test_admin_check_is_fail_closed(self) -> None:
+        sender = GroupSender(admin_error=True)
+        graph = BotDefinition(
+            bot_id="group-manager",
+            version=1,
+            entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("check", "group.check_admin"),
+                Node("denied", "message.send_text", {"text": "اجازه دسترسی نداری."}),
+                Node("allowed", "message.send_text", {"text": "مدیر گروه هستی."}),
+                Node("end", "flow.end"),
+            ),
+            edges=(
+                Edge("start", "next", "check"),
+                Edge("check", "true", "allowed"),
+                Edge("check", "false", "denied"),
+                Edge("allowed", "next", "end"),
+                Edge("denied", "next", "end"),
+            ),
+        )
+        result = await BotEngine(sender).execute(
+            graph, chat_id="group-1", sender_id="member-7", message_text="/ban"
+        )
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(sender.messages[0][2], "اجازه دسترسی نداری.")
+
+    async def test_admin_check_uses_configured_user_id_when_supplied(self) -> None:
+        sender = GroupSender(admin=True)
+        graph = BotDefinition(
+            bot_id="group-manager",
+            version=1,
+            entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("check", "group.check_admin", {"user_id": "moderator-2"}),
+                Node("end", "flow.end"),
+                Node("denied", "flow.end"),
+            ),
+            edges=(
+                Edge("start", "next", "check"),
+                Edge("check", "true", "end"),
+                Edge("check", "false", "denied"),
+            ),
+        )
+        result = await BotEngine(sender).execute(
+            graph, chat_id="group-1", sender_id="member-7", message_text="hello"
+        )
+        self.assertEqual(result.status, "succeeded")
+        self.assertIn(("is_admin", "group-1", "moderator-2"), sender.calls)
+
+
+class RubikaGroupApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_member_and_admin_api_response_is_normalized(self) -> None:
+        client = RubikaClient("test-token")
+        client.call = AsyncMock(return_value={
+            "status": "OK",
+            "data": {"chat_member": {"status": "administrator", "user_id": "admin-1"}},
+        })
+
+        self.assertTrue(await client.is_chat_admin("group-1", "admin-1"))
+        client.call.assert_awaited_once_with("getChatMember", {
+            "chat_id": "group-1", "user_id": "admin-1",
+        })
+
+    async def test_group_action_methods_use_documented_api_names(self) -> None:
+        client = RubikaClient("test-token")
+        client.call = AsyncMock(return_value={"status": "OK", "data": {}})
+
+        await client.delete_message("group-1", "message-2")
+        await client.ban_chat_member("group-1", "member-3")
+        await client.unban_chat_member("group-1", "member-4")
+
+        self.assertEqual(
+            [call.args for call in client.call.await_args_list],
+            [
+                ("deleteMessage", {"chat_id": "group-1", "message_id": "message-2"}),
+                ("banChatMember", {"chat_id": "group-1", "user_id": "member-3"}),
+                ("unbanChatMember", {"chat_id": "group-1", "user_id": "member-4"}),
+            ],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
