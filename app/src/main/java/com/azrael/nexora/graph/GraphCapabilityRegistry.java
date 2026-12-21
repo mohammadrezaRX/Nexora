@@ -16,6 +16,9 @@ public final class GraphCapabilityRegistry {
                 continue;
             switch (node.kind) {
                 case "logic.condition":
+                    if ("permission".equals(node.config.optString("condition_type", "variable")))
+                        capabilities.add("access_control");
+                    break;
                 case "group.check_admin":
                 case "group.delete_message":
                 case "group.ban_member":
@@ -24,9 +27,6 @@ public final class GraphCapabilityRegistry {
                 case "group.member_count":
                 case "group.get_administrators":
                     capabilities.add("group_moderation");
-                    break;
-                    if ("permission".equals(node.config.optString("condition_type", "variable")))
-                        capabilities.add("access_control");
                     break;
                 case "data.store":
                 case "data.record":
