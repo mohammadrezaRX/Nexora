@@ -1,5 +1,7 @@
 package com.azrael.nexora;
 
+import com.azrael.nexora.graph.GraphDocument;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
@@ -90,7 +92,20 @@ public final class EditorModeActivity extends Activity {
                 "ورود به Professional", PURPLE, true,
                 v -> startActivity(new Intent(this, MainActivity.class))), proParams);
 
-        TextView footer = text("هر سه ویرایشگر داخل همین برنامه هستند و از موتور اجرایی مشترک Nexora استفاده می‌کنند.", 11, MUTED, false);
+        LinearLayout sampleParams = new LinearLayout(this);
+        TextView sampleHeading = text("نمونهٔ آماده", 16, TEXT, true);
+        LinearLayout.LayoutParams sampleHeadingParams = new LinearLayout.LayoutParams(-1, -2);
+        sampleHeadingParams.topMargin = dp(26);
+        sampleHeadingParams.bottomMargin = dp(10);
+        content.addView(sampleHeading, sampleHeadingParams);
+
+        content.addView(editorCard(
+                "GROUP MANAGEMENT", "مدیریت گروه", "نمونهٔ آماده برای گروه‌های روبیکا",
+                "نمایش قوانین و راهنما، تشخیص مدیر گروه و حذف خودکار پیام‌های دارای لینک از اعضای عادی. بلوک‌های مسدودسازی و اطلاعات اعضا هم در کتابخانه موجودند.",
+                "ساخت ربات مدیریت گروه", 0xFFFF9A78, true,
+                v -> openGroupManagementSample()), new LinearLayout.LayoutParams(-1, -2));
+
+        TextView footer = text("هر سه ویرایشگر از موتور اجرایی مشترک Nexora استفاده می‌کنند.", 11, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
@@ -98,6 +113,19 @@ public final class EditorModeActivity extends Activity {
         content.addView(footer, footerParams);
 
         setContentView(root);
+    }
+
+    private void openGroupManagementSample() {
+        try {
+            GraphDocument graph = GraphDocument.createGroupManagementBlueprint();
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.putExtra(MainActivity.EXTRA_PROJECT_JSON, graph.toProjectJson().toString());
+            intent.putExtra(MainActivity.EXTRA_PROJECT_NAME, "مدیریت گروه");
+            startActivity(intent);
+        } catch (Exception error) {
+            Toast.makeText(this, "ساخت نمونهٔ مدیریت گروه انجام نشد: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private View editorCard(String eyebrow, String title, String subtitle, String description,
