@@ -93,17 +93,17 @@ public final class EditorModeActivity extends Activity {
                 v -> startActivity(new Intent(this, MainActivity.class))), proParams);
 
         LinearLayout sampleParams = new LinearLayout(this);
-        TextView sampleHeading = text("نمونهٔ آماده", 16, TEXT, true);
+        TextView sampleHeading = text("ابزارهای تخصصی", 16, TEXT, true);
         LinearLayout.LayoutParams sampleHeadingParams = new LinearLayout.LayoutParams(-1, -2);
         sampleHeadingParams.topMargin = dp(26);
         sampleHeadingParams.bottomMargin = dp(10);
         content.addView(sampleHeading, sampleHeadingParams);
 
         content.addView(editorCard(
-                "GROUP MANAGEMENT", "مدیریت گروه", "نمونهٔ آماده برای گروه‌های روبیکا",
-                "نمایش قوانین و راهنما، تشخیص مدیر گروه و حذف خودکار پیام‌های دارای لینک از اعضای عادی. بلوک‌های مسدودسازی و اطلاعات اعضا هم در کتابخانه موجودند.",
+                "GROUP MANAGEMENT", "مدیریت گروه", "ویرایشگر مستقل برای قوانین و نظارت گروه",
+                "محیط اختصاصی ماژول‌محور برای ضداسپم، اعضا، اقدامات مدیریتی، قوانین و گزارش‌ها؛ گراف حرفه‌ای فقط برای منطق سفارشی.",
                 "ساخت ربات مدیریت گروه", 0xFFFF9A78, true,
-                v -> openGroupManagementSample()), new LinearLayout.LayoutParams(-1, -2));
+                v -> startActivity(new Intent(this, GroupManagerActivity.class))), new LinearLayout.LayoutParams(-1, -2));
 
         TextView footer = text("هر سه ویرایشگر از موتور اجرایی مشترک Nexora استفاده می‌کنند.", 11, MUTED, false);
         footer.setGravity(Gravity.CENTER);
