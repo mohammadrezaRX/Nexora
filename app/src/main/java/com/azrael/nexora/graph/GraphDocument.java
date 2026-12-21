@@ -1484,6 +1484,12 @@ public final class GraphDocument {
      * More advanced moderation actions are available as individual blocks.
      */
     public static GraphDocument createGroupManagementBlueprint() {
+        return createGroupManagementBlueprint(new JSONObject());
+    }
+
+    /** Creates the group starter graph with the dedicated editor's saved moderation settings. */
+    public static GraphDocument createGroupManagementBlueprint(JSONObject moderationConfig) {
+
         GraphDocument graph = new GraphDocument();
         graph.nodes.clear();
         graph.edges.clear();
@@ -1529,7 +1535,12 @@ public final class GraphDocument {
         graph.addNode("end_clean", "flow.end", new JSONObject(), 1180, 1230);
         graph.addNode("end_warning", "flow.end", new JSONObject(), 520, 1640);
 
-        connect(graph, "trigger_message", "next", "check_rules");
+        // Run the configured moderation module before command handling.
+        graph.addNode("moderate_messages", "group.moderate_message",
+                moderationConfig == null ? new JSONObject() : copyConfig(moderationConfig),
+                900, 180);
+        connect(graph, "trigger_message", "next", "moderate_messages");
+        connect(graph, "moderate_messages", "next", "check_rules");
         connect(graph, "check_rules", "true", "reply_rules");
         connect(graph, "check_rules", "false", "check_help");
         connect(graph, "reply_rules", "next", "end_rules");
