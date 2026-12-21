@@ -1515,24 +1515,8 @@ public final class GraphDocument {
                 + "پیام‌های دارای لینک توسط ربات بررسی می‌شوند. "
                 + "پیام‌های متخلف به‌صورت خودکار حذف می‌شوند."
         ), 170, 570);
-        graph.addNode("check_admin", "group.check_admin", new JSONObject(), 520, 610);
-        graph.addNode("check_https", "logic.condition",
-                config("variable", "message_text", "operator", "contains", "value", "https://"),
-                520, 830);
-        graph.addNode("check_http", "logic.condition",
-                config("variable", "message_text", "operator", "contains", "value", "http://"),
-                850, 1020);
-        graph.addNode("delete_link", "group.delete_message", new JSONObject(), 520, 1230);
-        graph.addNode("warn_link", "message.send_text", messageConfig(
-                "⚠️ پیام شما به دلیل وجود لینک حذف شد.\n"
-                + "لطفاً قوانین گروه را رعایت کن. برای مشاهده قوانین /rules را بفرست."
-        ), 520, 1430);
-
         graph.addNode("end_rules", "flow.end", new JSONObject(), 170, 550);
         graph.addNode("end_help", "flow.end", new JSONObject(), 170, 750);
-        graph.addNode("end_admin", "flow.end", new JSONObject(), 850, 820);
-        graph.addNode("end_clean", "flow.end", new JSONObject(), 1180, 1230);
-        graph.addNode("end_warning", "flow.end", new JSONObject(), 520, 1640);
         graph.addNode("end_default", "flow.end", new JSONObject(), 1180, 750);
 
         // Run automatic moderation before the help/rules responses.
