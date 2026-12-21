@@ -1497,8 +1497,9 @@ public final class GraphDocument {
 
         boolean rulesEnabled = moderationConfig == null
                 || moderationConfig.optBoolean("rules_enabled", true);
+        String rulesCommand = moderationConfig == null
+                ? "/rules" : moderationConfig.optString("rules_command", "/rules");
         if (rulesEnabled) {
-            String rulesCommand = moderationConfig.optString("rules_command", "/rules");
             String rulesText = moderationConfig.optString("rules_text",
                     "📌 قوانین گروه\n\n۱. احترام به اعضا الزامی است.\n۲. ارسال اسپم و تبلیغات بدون اجازه ممنوع است.");
             graph.addNode("check_rules", "logic.condition",
@@ -1513,7 +1514,7 @@ public final class GraphDocument {
                 520, 390);
         graph.addNode("reply_help", "message.send_text", messageConfig(
                 "🤖 ربات مدیریت گروه فعال است.\n\n"
-                + (rulesEnabled ? "/rules — مشاهده قوانین گروه\n" : "")
+                + (rulesEnabled ? rulesCommand + " — مشاهده قوانین گروه\n" : "")
                 + "/help — راهنمای ربات\n\n"
                 + "پیام‌های متخلف به‌صورت خودکار بررسی و در صورت نیاز حذف می‌شوند."
         ), 170, 570);
