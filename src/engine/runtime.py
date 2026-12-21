@@ -769,6 +769,7 @@ class BotEngine:
                 "/member": bool(config.get("allow_member_lookup", False)),
                 "/ban": bool(config.get("allow_ban", False)),
                 "/unban": bool(config.get("allow_unban", False)),
+                "/delete": bool(config.get("allow_delete", False)),
             }
             if command_name in member_commands and member_commands[command_name]:
                 admin_method = getattr(self.sender, "is_chat_admin", None)
@@ -823,12 +824,21 @@ class BotEngine:
                         timeout=self.send_timeout_seconds,
                     )
                     response_text = "عضو مسدود شد."
-                else:
+                elif command_name == "/unban":
                     await asyncio.wait_for(
                         self.sender.unban_chat_member(context.bot_id, context.chat_id, target_id),
                         timeout=self.send_timeout_seconds,
                     )
                     response_text = "مسدودیت عضو برداشته شد."
+                else:
+                    if not context.message_id:
+                        response_text = "شناسه پیام برای حذف در دسترس نیست."
+                    else:
+                        await asyncio.wait_for(
+                            self.sender.delete_message(context.bot_id, context.chat_id, context.message_id),
+                            timeout=self.send_timeout_seconds,
+                        )
+                        response_text = "پیام حذف شد."
                 await asyncio.wait_for(
                     self.sender.send_text(context.bot_id, context.chat_id, response_text),
                     timeout=self.send_timeout_seconds,
