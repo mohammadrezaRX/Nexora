@@ -209,7 +209,13 @@ public final class GroupManagerActivity extends Activity {
             String a=range(value.optString("window_seconds"),1,3600,"بازه تشخیص باید بین ۱ تا ۳۶۰۰ ثانیه باشد.");
             return a!=null?a:range(value.optString("max_repeats"),2,100,"حد تکرار باید بین ۲ تا ۱۰۰ باشد.");
         }
-        if("warnings".equals(key)) return range(value.optString("warning_limit"),1,100,"حد اخطار باید بین ۱ تا ۱۰۰ باشد.");
+        if("warnings".equals(key)) {
+            String error=range(value.optString("warning_limit"),1,100,"حد اخطار باید بین ۱ تا ۱۰۰ باشد.");
+            if(error!=null) return error;
+            String action=value.optString("action","ban");
+            if(!"warn".equals(action) && !"ban".equals(action)) return "اقدام نهایی باید warn یا ban باشد.";
+            return null;
+        }
         if("reports".equals(key)) return range(value.optString("retention_days"),1,365,"نگهداری گزارش باید بین ۱ تا ۳۶۵ روز باشد.");
         if("rules".equals(key) && value.optString("rules_text").trim().isEmpty()) return "متن قوانین نمی‌تواند خالی باشد.";
         if("keyword_filter".equals(key) && value.optString("keywords").trim().isEmpty()) return "حداقل یک کلمه ممنوع وارد کن.";
