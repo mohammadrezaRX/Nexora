@@ -27,7 +27,7 @@ public final class GraphValidator {
             "file.receive", "file.project", "file.send", "file.inspect",
             "file.exists", "file.delete", "file.list",
             "support.ticket_create", "support.ticket_lookup",
-            "support.ticket_update", "support.handoff", "group.check_admin", "group.delete_message",
+            "support.ticket_update", "support.handoff", "group.slow_mode", "group.check_admin", "group.delete_message",
             "group.ban_member", "group.unban_member", "group.get_member", "group.member_count",
             "group.get_administrators", "time.now", "time.format", "time.diff",
             "value.generate", "data.store", "template.form_field", "template.output", "flow.end"
@@ -588,7 +588,11 @@ public final class GraphValidator {
 
         for (GraphDocument.Node node : nodes.values()) {
             JSONObject config = node.config;
-            if ("group.check_admin".equals(node.kind)) {
+            if ("group.slow_mode".equals(node.kind)) {
+                int seconds = config.optInt("seconds", -1);
+                if (seconds < 1 || seconds > 3600)
+                    throw new IllegalStateException("مدت محدودیت سرعت باید بین ۱ تا ۳۶۰۰ ثانیه باشد.");
+            } else if ("group.check_admin".equals(node.kind)) {
                 String userId = config.optString("user_id", "");
                 if (!userId.isEmpty() && userId.length() > 256)
                     throw new IllegalStateException("شناسه کاربر برای بررسی مدیر گروه معتبر نیست.");
@@ -674,6 +678,7 @@ public final class GraphValidator {
             else if ("support.ticket_update".equals(source.kind)) allowed = values("updated", "not_found");
             else if ("support.handoff".equals(source.kind)) allowed = values("sent", "unconfigured");
             else if ("group.check_admin".equals(source.kind)) allowed = values("true", "false");
+            else if ("group.slow_mode".equals(source.kind)) allowed = values("allowed", "limited");
             else if ("data.record".equals(source.kind)) allowed = values("success", "not_found");
             else if ("data.store".equals(source.kind)) allowed = values("success", "not_found");
             else allowed = "flow.end".equals(source.kind)
