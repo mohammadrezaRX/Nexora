@@ -591,8 +591,8 @@ def _validate_node_config(node) -> None:
 
 
     elif node.kind == "group.moderate_message":
-        for key in ("link_filter", "keyword_filter", "exempt_admins", "log_activity", "allow_member_lookup", "allow_admin_list", "allow_member_count", "allow_ban", "allow_unban", "allow_delete"):
-            if not isinstance(config.get(key, key in {"exempt_admins", "log_activity"}), bool):
+        for key in ("link_filter", "keyword_filter", "log_activity"):
+            if not isinstance(config.get(key, key == "log_activity"), bool):
                 raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
         for key, maximum in (("slow_mode_seconds", 3600), ("flood_window_seconds", 120),
                              ("flood_max_messages", 100), ("duplicate_window_seconds", 3600),
@@ -614,9 +614,6 @@ def _validate_node_config(node) -> None:
         seconds = config.get("seconds")
         if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600:
             raise GraphValidationError(f"Node {node.node_id} has an invalid slow-mode duration.")
-        if not isinstance(config.get("exempt_admins", True), bool):
-            raise GraphValidationError(f"Node {node.node_id} has an invalid admin exemption setting.")
-
     elif node.kind == "group.check_admin":
         user_id = config.get("user_id")
         if user_id is not None and (
