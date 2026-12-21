@@ -254,6 +254,41 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sender.calls, [])
         self.assertEqual(sender.messages, [])
 
+    async def test_warning_escalation_bans_only_once_at_threshold(self) -> None:
+        sender = GroupSender(admin=False)
+        engine = BotEngine(sender, conversation_store=MemoryConversationStore())
+        graph = BotDefinition(
+            bot_id="group-manager", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("moderate", "group.moderate_message", {
+                    "link_filter": False, "keyword_filter": True, "keywords": "bad",
+                    "slow_mode_seconds": 0, "flood_window_seconds": 0,
+                    "flood_max_messages": 5, "duplicate_window_seconds": 0,
+                    "max_repeats": 3, "warning_limit": 2, "warning_action": "ban",
+                    "warning_text": "Warning threshold reached.", "log_activity": False,
+                }),
+                Node("end", "flow.end"),
+            ),
+            edges=(Edge("start", "next", "moderate"), Edge("moderate", "next", "end")),
+        )
+        for index in range(3):
+            result = await engine.execute(
+                graph, chat_id="group-1", sender_id="member-7",
+                message_id=f"bad-{index}", message_text="bad message",
+            )
+            self.assertEqual(result.status, "succeeded")
+        self.assertEqual(
+            sender.calls,
+            [
+                ("delete", "group-1", "bad-0"),
+                ("delete", "group-1", "bad-1"),
+                ("ban", "group-1", "member-7"),
+                ("delete", "group-1", "bad-2"),
+            ],
+        )
+        self.assertEqual(sender.messages, [("group-manager", "group-1", "Warning threshold reached.")])
+
     async def test_keyword_filter_normalizes_persian_arabic_variants(self) -> None:
         sender = GroupSender(admin=False)
         engine = BotEngine(sender, conversation_store=MemoryConversationStore())
