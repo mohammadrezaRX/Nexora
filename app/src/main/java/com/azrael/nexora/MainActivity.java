@@ -3265,13 +3265,9 @@ public final class MainActivity extends Activity {
 
         if ("group.slow_mode".equals(node.kind)) {
             EditText seconds = addField(fields, "فاصلهٔ مجاز بین پیام‌ها (ثانیه)", String.valueOf(node.config.optInt("seconds", 3)));
-            android.widget.CheckBox exempt = new android.widget.CheckBox(this);
-            exempt.setText("معافیت مدیران");
-            exempt.setChecked(node.config.optBoolean("exempt_admins", true));
-            fields.addView(exempt);
             showFormDialog("ویرایش محدودیت سرعت پیام", fields, () -> updateConfig(node, () -> {
                 node.config.put("seconds", Integer.parseInt(seconds.getText().toString().trim()));
-                node.config.put("exempt_admins", exempt.isChecked());
+                node.config.remove("exempt_admins");
             }));
         } else if ("group.check_admin".equals(node.kind)) {
             EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)",
