@@ -3259,7 +3259,46 @@ public final class MainActivity extends Activity {
         if (node == null || "trigger.message".equals(node.kind)) return;
         LinearLayout fields = formContainer();
 
-        if ("message.send_text".equals(node.kind)) {
+        if ("group.check_admin".equals(node.kind)) {
+            EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)",
+                    node.config.optString("user_id", ""));
+            fields.addView(text("در حالت پیش‌فرض نقش فرستندهٔ همین پیام بررسی می‌شود.", 10, colorMuted(), false));
+            showFormDialog("ویرایش بررسی مدیر گروه", fields, () -> updateConfig(node, () -> {
+                String id = userId.getText().toString().trim();
+                if (id.isEmpty()) node.config.remove("user_id");
+                else node.config.put("user_id", id);
+            }));
+        } else if ("group.delete_message".equals(node.kind)) {
+            EditText messageId = addField(fields, "شناسه پیام (خالی = پیام جاری)",
+                    node.config.optString("message_id", ""));
+            showFormDialog("ویرایش حذف پیام گروه", fields, () -> updateConfig(node, () -> {
+                String id = messageId.getText().toString().trim();
+                if (id.isEmpty()) node.config.remove("message_id");
+                else node.config.put("message_id", id);
+            }));
+        } else if ("group.ban_member".equals(node.kind)
+                || "group.unban_member".equals(node.kind)) {
+            EditText userId = addField(fields, "شناسه عضو گروه", node.config.optString("user_id", "{{sender_id}}"));
+            showFormDialog("ویرایش عملیات عضو", fields, () -> updateConfig(node, () -> {
+                node.config.put("user_id", userId.getText().toString().trim());
+            }));
+        } else if ("group.get_member".equals(node.kind)) {
+            EditText userId = addField(fields, "شناسه عضو گروه", node.config.optString("user_id", "{{sender_id}}"));
+            EditText result = addField(fields, "نام متغیر نتیجه",
+                    node.config.optString("result_variable", "group_member"));
+            showFormDialog("ویرایش اطلاعات عضو", fields, () -> updateConfig(node, () -> {
+                node.config.put("user_id", userId.getText().toString().trim());
+                node.config.put("result_variable", result.getText().toString().trim());
+            }));
+        } else if ("group.member_count".equals(node.kind)
+                || "group.get_administrators".equals(node.kind)) {
+            EditText result = addField(fields, "نام متغیر نتیجه",
+                    node.config.optString("result_variable",
+                            "group.member_count".equals(node.kind) ? "group_member_count" : "group_admins"));
+            showFormDialog("ویرایش اطلاعات گروه", fields, () -> updateConfig(node, () -> {
+                node.config.put("result_variable", result.getText().toString().trim());
+            }));
+        } else if ("message.send_text".equals(node.kind)) {
             EditText input = addMultilineField(fields, "متن پیام", node.config.optString("text"));
             addVariableInsertionRow(fields, input);
             showFormDialog("ویرایش پیام", fields, () -> updateConfig(node, () -> {
