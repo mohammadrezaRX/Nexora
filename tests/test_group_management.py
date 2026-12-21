@@ -79,6 +79,20 @@ def management_definition() -> BotDefinition:
     )
 
 
+class MemoryConversationStore:
+    def __init__(self) -> None:
+        self.users: dict[tuple[str, str], dict] = {}
+
+    def load(self, bot_id: str, chat_id: str) -> dict:
+        return {}
+
+    def load_user(self, bot_id: str, user_id: str) -> dict:
+        return dict(self.users.get((bot_id, user_id), {}))
+
+    def set_user(self, bot_id: str, user_id: str, key: str, value, ttl_seconds=None) -> None:
+        self.users.setdefault((bot_id, user_id), {})[key] = value
+
+
 class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_non_admin_runs_group_actions_using_current_message_and_sender(self) -> None:
         sender = GroupSender(admin=False)
@@ -105,6 +119,36 @@ class GroupManagementRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(values["member_count"], 42)
         self.assertIn('"status":"member"', values["member_info"])
         self.assertIn('"status":"creator"', values["admin_list"])
+
+    async def test_slow_mode_allows_first_message_and_deletes_early_followup(self) -> None:
+        sender = GroupSender(admin=False)
+        store = MemoryConversationStore()
+        engine = BotEngine(sender, conversation_store=store)
+        graph = BotDefinition(
+            bot_id="group-manager", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("slow", "group.slow_mode", {"seconds": 30, "exempt_admins": False}),
+                Node("allowed", "flow.end"),
+                Node("limited", "group.delete_message"),
+                Node("end", "flow.end"),
+            ),
+            edges=(
+                Edge("start", "next", "slow"),
+                Edge("slow", "allowed", "allowed"),
+                Edge("slow", "limited", "limited"),
+                Edge("limited", "next", "end"),
+            ),
+        )
+        first = await engine.execute(
+            graph, chat_id="group-1", sender_id="member-7", message_id="message-1", message_text="one",
+        )
+        second = await engine.execute(
+            graph, chat_id="group-1", sender_id="member-7", message_id="message-2", message_text="two",
+        )
+        self.assertEqual(first.status, "succeeded")
+        self.assertEqual(second.status, "succeeded")
+        self.assertEqual(sender.calls, [("delete", "group-1", "message-2")])
 
     async def test_admin_check_is_fail_closed(self) -> None:
         sender = GroupSender(admin_error=True)
