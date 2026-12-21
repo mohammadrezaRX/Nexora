@@ -940,6 +940,12 @@ class BotEngine:
                         {"sender_id": context.sender_id, "event": "moderation" if violations else "message",
                          "violations": ",".join(violations), "created_at": int(now)},
                     )
+                    prune = getattr(self.generic_record_store, "prune_older_than_days", None)
+                    if prune is not None:
+                        await asyncio.to_thread(
+                            prune, context.bot_id, context.chat_id, "group_activity",
+                            int(config.get("report_retention_days", 30)),
+                        )
                 except Exception as exc:
                     logger.warning("Could not persist group activity record (%s)", type(exc).__name__)
             return "next"
