@@ -591,7 +591,7 @@ def _validate_node_config(node) -> None:
 
 
     elif node.kind == "group.moderate_message":
-        for key in ("link_filter", "keyword_filter", "exempt_admins", "log_activity"):
+        for key in ("link_filter", "keyword_filter", "exempt_admins", "log_activity", "allow_member_lookup", "allow_admin_list", "allow_member_count", "allow_ban", "allow_unban"):
             if not isinstance(config.get(key, key in {"exempt_admins", "log_activity"}), bool):
                 raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
         for key, maximum in (("slow_mode_seconds", 3600), ("duplicate_window_seconds", 3600),
