@@ -258,7 +258,9 @@ public final class GroupManagerActivity extends Activity {
             moderation.put("warning_limit", enabled("warnings") ? warnings.optInt("warning_limit", 3) : 0);
             moderation.put("warning_action", warnings.optString("action", "warn"));
             moderation.put("warning_text", warnings.optString("warning_text", "لطفاً قوانین گروه را رعایت کن."));
-            moderation.put("exempt_admins", links.optBoolean("exempt_admins", true));
+            boolean exemptAdmins = (!enabled("link_filter") || links.optBoolean("exempt_admins", true))
+                    && (!enabled("slow_mode") || slow.optBoolean("exempt_admins", true));
+            moderation.put("exempt_admins", exemptAdmins);
             moderation.put("log_activity", enabled("reports"));
             GraphDocument graph=GraphDocument.createGroupManagementBlueprint(moderation);
             Intent intent=new Intent(this,MainActivity.class);
