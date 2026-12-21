@@ -616,6 +616,8 @@ public final class MainActivity extends Activity {
         addDrawerItem(items, "دریافت پاسخ کاربر", "سؤال می‌پرسد، منتظر پاسخ می‌ماند و مقدار را در متغیر ذخیره می‌کند.",
                 () -> addInputCapture());
         addDrawerSection(items, "مدیریت گروه");
+        addDrawerItem(items, "محدودیت سرعت پیام", "برای هر عضو فاصلهٔ زمانی بین پیام‌ها تعیین می‌کند و پیام‌های زودتر را حذف می‌کند.",
+                () -> addGroupSlowMode());
         addDrawerItem(items, "بررسی مدیر گروه", "بررسی می‌کند فرستندهٔ پیام مدیر گروه است یا عضو عادی.",
                 () -> addGroupAdminCheck());
         addDrawerItem(items, "حذف پیام جاری", "پیامی را که همین رویداد را ایجاد کرده حذف می‌کند.",
@@ -3016,6 +3018,25 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void addGroupSlowMode() {
+        LinearLayout fields = formContainer();
+        EditText seconds = addField(fields, "فاصلهٔ مجاز بین پیام‌ها (ثانیه، ۱ تا ۳۶۰۰)", "3");
+        android.widget.CheckBox exempt = new android.widget.CheckBox(this);
+        exempt.setText("مدیران از محدودیت معاف باشند");
+        exempt.setChecked(true);
+        fields.addView(exempt);
+        fields.addView(text("پیام‌های زودتر از موعد حذف می‌شوند؛ برای هر پیام هشدار جداگانه ارسال نمی‌شود.", 10, colorMuted(), false));
+        showFormDialog("محدودیت سرعت پیام", fields, () -> {
+            int value = Integer.parseInt(seconds.getText().toString().trim());
+            JSONObject config = new JSONObject();
+            config.put("seconds", value);
+            config.put("exempt_admins", exempt.isChecked());
+            graph.addBranchAction("group.slow_mode", config, new String[] {"allowed", "limited"});
+            GraphValidator.validate(graph);
+            changed("بلوک محدودیت سرعت پیام با دو مسیر مجاز و محدود اضافه شد.");
+        });
+    }
+
     private void addGroupAdminCheck() {
         LinearLayout fields = formContainer();
         EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)", "");
@@ -3259,7 +3280,17 @@ public final class MainActivity extends Activity {
         if (node == null || "trigger.message".equals(node.kind)) return;
         LinearLayout fields = formContainer();
 
-        if ("group.check_admin".equals(node.kind)) {
+        if ("group.slow_mode".equals(node.kind)) {
+            EditText seconds = addField(fields, "فاصلهٔ مجاز بین پیام‌ها (ثانیه)", String.valueOf(node.config.optInt("seconds", 3)));
+            android.widget.CheckBox exempt = new android.widget.CheckBox(this);
+            exempt.setText("معافیت مدیران");
+            exempt.setChecked(node.config.optBoolean("exempt_admins", true));
+            fields.addView(exempt);
+            showFormDialog("ویرایش محدودیت سرعت پیام", fields, () -> updateConfig(node, () -> {
+                node.config.put("seconds", Integer.parseInt(seconds.getText().toString().trim()));
+                node.config.put("exempt_admins", exempt.isChecked());
+            }));
+        } else if ("group.check_admin".equals(node.kind)) {
             EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)",
                     node.config.optString("user_id", ""));
             fields.addView(text("در حالت پیش‌فرض نقش فرستندهٔ همین پیام بررسی می‌شود.", 10, colorMuted(), false));
