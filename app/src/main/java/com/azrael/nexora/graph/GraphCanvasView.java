@@ -1679,6 +1679,18 @@ public final class GraphCanvasView extends View {
                 multiTouch = false;
                 hasScaleFocus = false;
                 panning = false;
+                suppressClickAfterMultitouch = false;
+                if (action == MotionEvent.ACTION_CANCEL) {
+                    connectingFrom = null;
+                    connectingOutput = null;
+                    pendingEdgeSelection = null;
+                    selectionRect = null;
+                    selectingRegion = false;
+                    longPressSelecting = false;
+                    draggingNode = false;
+                    dragStartPositions.clear();
+                    clearSelectedEdge();
+                }
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             }
             invalidate();
