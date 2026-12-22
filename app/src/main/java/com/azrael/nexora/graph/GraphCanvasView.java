@@ -66,8 +66,24 @@ public final class GraphCanvasView extends View {
     private GraphDocument graph;
     private final Map<String, GraphDocument.Node> nodeLookup = new HashMap<>();
     private long nodeLookupSignature = Long.MIN_VALUE;
+    private final Map<String, Set<String>> connectedOutputsByNode = new HashMap<>();
+    private long edgeLookupSignature = Long.MIN_VALUE;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path edgePath = new Path();
+    private final Path iconPath = new Path();
+    private final Path connectionPreviewPath = new Path();
+    private final RectF scratchRect = new RectF();
+    private final RectF nodeBoundsScratch = new RectF();
+    private final RectF edgeLabelScratch = new RectF();
+    private static final float[] EDGE_DASH_INTERVALS = {3f, 12f};
+    private static final float[] SELECTION_DASH_INTERVALS = {7f, 4f};
+    private static final float[] UNREACHABLE_DASH_INTERVALS = {7f, 4f};
+    private static final DashPathEffect SELECTION_DASH =
+            new DashPathEffect(SELECTION_DASH_INTERVALS, 0f);
+    private static final DashPathEffect UNREACHABLE_DASH =
+            new DashPathEffect(UNREACHABLE_DASH_INTERVALS, 0f);
+    private DashPathEffect animatedEdgeDash =
+            new DashPathEffect(EDGE_DASH_INTERVALS, 0f);
     private final LinkedHashMap<String, StaticLayout> textLayoutCache =
             new LinkedHashMap<String, StaticLayout>(96, 0.75f, true) {
                 @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, StaticLayout> eldest) {
@@ -141,6 +157,7 @@ public final class GraphCanvasView extends View {
         super(context);
         this.graph = graph;
         refreshNodeLookup();
+        refreshEdgeLookup();
         density = getResources().getDisplayMetrics().density;
         int textureResource = getResources().getIdentifier("grain_tile", "drawable", context.getPackageName());
         if (textureResource != 0) textureTile = BitmapFactory.decodeResource(getResources(), textureResource);
@@ -230,6 +247,7 @@ public final class GraphCanvasView extends View {
         if (value == null) throw new IllegalArgumentException("Graph cannot be null.");
         graph = value;
         refreshNodeLookup();
+        refreshEdgeLookup();
         setSelectedNode(null);
         connectingFrom = null;
         connectingOutput = null;
@@ -379,6 +397,7 @@ public final class GraphCanvasView extends View {
                 float next = (float) animation.getAnimatedValue();
                 if ((int) next != (int) edgePhase) {
                     edgePhase = next;
+                    animatedEdgeDash = new DashPathEffect(EDGE_DASH_INTERVALS, edgePhase);
                     invalidate();
                 }
             });
@@ -489,9 +508,42 @@ public final class GraphCanvasView extends View {
         return id == null ? null : nodeLookup.get(id);
     }
 
+    /**
+     * Cache which outputs already have an edge. drawNode asks this for every
+     * visible port, so scanning the entire edge list per port was unnecessarily
+     * expensive on large graphs.
+     */
+    private void refreshEdgeLookup() {
+        long signature = 1469598103934665603L;
+        for (GraphDocument.Edge edge : graph.edges) {
+            signature ^= edge.from.hashCode();
+            signature *= 1099511628211L;
+            signature ^= edge.output.hashCode();
+            signature *= 1099511628211L;
+        }
+        if (signature == edgeLookupSignature) return;
+
+        connectedOutputsByNode.clear();
+        for (GraphDocument.Edge edge : graph.edges) {
+            Set<String> outputs = connectedOutputsByNode.get(edge.from);
+            if (outputs == null) {
+                outputs = new HashSet<>();
+                connectedOutputsByNode.put(edge.from, outputs);
+            }
+            outputs.add(edge.output);
+        }
+        edgeLookupSignature = signature;
+    }
+
+    private boolean isOutputConnected(String nodeId, String output) {
+        Set<String> outputs = connectedOutputsByNode.get(nodeId);
+        return outputs != null && outputs.contains(output);
+    }
+
     @Override
     protected void onDraw(Canvas screen) {
         refreshNodeLookup();
+        refreshEdgeLookup();
         super.onDraw(screen);
         screen.save();
         screen.translate(panX, panY);
@@ -684,7 +736,7 @@ public final class GraphCanvasView extends View {
             paint.setColor(edgeColor);
             paint.setStrokeWidth(selectedEdge ? 2.8f : 2.1f);
             canvas.drawPath(edgePath, paint);
-            paint.setPathEffect(new DashPathEffect(new float[] {3f, 12f}, edgePhase));
+            paint.setPathEffect(animatedEdgeDash);
             paint.setColor(darkMode ? 0xBFE7F6FF : 0xBFFFFFFF);
             paint.setStrokeWidth(0.9f);
             canvas.drawPath(edgePath, paint);
@@ -696,10 +748,10 @@ public final class GraphCanvasView extends View {
             String label = outputLabel(edge.output);
             float labelWidth = paint.measureText(label);
             float chipWidth = labelWidth + 16f;
-            RectF chip = new RectF(sx - chipWidth / 2f, sy + 15f,
+            edgeLabelScratch.set(sx - chipWidth / 2f, sy + 15f,
                     sx + chipWidth / 2f, sy + 34f);
             paint.setColor(darkMode ? 0xEE0D1928 : 0xEEF7FAFD);
-            canvas.drawRoundRect(chip, 8f, 8f, paint);
+            canvas.drawRoundRect(edgeLabelScratch, 8f, 8f, paint);
             paint.setColor(edgeColor);
             canvas.drawText(label, sx - labelWidth / 2f, sy + 28f, paint);
             paint.setFakeBoldText(false);
@@ -709,11 +761,12 @@ public final class GraphCanvasView extends View {
         int accent = colorFor(node.kind);
         int fill = darkMode ? 0xFF122033 : 0xFFFBFCFF;
         int textColor = darkMode ? 0xFFF0F7FF : 0xFF18283C;
-        RectF rect = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
+        nodeBoundsScratch.set(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
+        RectF rect = nodeBoundsScratch;
 
         paint.setColor(darkMode ? 0x70000000 : 0x1C10243B);
-        canvas.drawRoundRect(new RectF(rect.left, rect.top + 7, rect.right, rect.bottom + 7),
-                18, 18, paint);
+        scratchRect.set(rect.left, rect.top + 7, rect.right, rect.bottom + 7);
+        canvas.drawRoundRect(scratchRect, 18, 18, paint);
 
         paint.setShader(new android.graphics.LinearGradient(
                 rect.left, rect.top, rect.right, rect.bottom,
@@ -723,12 +776,12 @@ public final class GraphCanvasView extends View {
         paint.setShader(null);
 
         paint.setColor(darkMode ? 0x19FFFFFF : 0x28FFFFFF);
-        canvas.drawRoundRect(new RectF(rect.left + 2, rect.top + 2,
-                rect.right - 2, rect.top + 27), 16, 16, paint);
+        scratchRect.set(rect.left + 2, rect.top + 2, rect.right - 2, rect.top + 27);
+        canvas.drawRoundRect(scratchRect, 16, 16, paint);
 
         paint.setColor(accent);
-        canvas.drawRoundRect(new RectF(rect.right - 3, rect.top + 13,
-                rect.right - 1, rect.bottom - 13), 1.2f, 1.2f, paint);
+        scratchRect.set(rect.right - 3, rect.top + 13, rect.right - 1, rect.bottom - 13);
+        canvas.drawRoundRect(scratchRect, 1.2f, 1.2f, paint);
 
         boolean unreachable = unreachableNodeIds.contains(node.id);
         paint.setStyle(Paint.Style.STROKE);
@@ -745,15 +798,15 @@ public final class GraphCanvasView extends View {
         } else {
             paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
             paint.setStrokeWidth(unreachable ? 2.1f : 1.0f);
-            if (unreachable) paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
+            if (unreachable) paint.setPathEffect(UNREACHABLE_DASH);
         }
         canvas.drawRoundRect(rect, 18, 18, paint);
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
 
         paint.setColor(darkMode ? 0x263CDAF0 : 0x172563EB);
-        canvas.drawRoundRect(new RectF(rect.left + 13, rect.top + 12,
-                rect.left + 43, rect.top + 42), 10, 10, paint);
+        scratchRect.set(rect.left + 13, rect.top + 12, rect.left + 43, rect.top + 42);
+        canvas.drawRoundRect(scratchRect, 10, 10, paint);
         drawNodeIcon(canvas, node, rect.left + 13, rect.top + 12, accent);
 
         paint.setColor(textColor);
@@ -808,23 +861,16 @@ public final class GraphCanvasView extends View {
                 portColor = "true".equals(output) ? 0xFFFFB36D : 0xFF35C18D;
             float portX = outputX(node, output);
             drawPort(canvas, portX, node.y + NODE_H, portColor);
-            boolean connected = false;
-            for (GraphDocument.Edge edge : graph.edges) {
-                if (node.id.equals(edge.from) && output.equals(edge.output)) {
-                    connected = true;
-                    break;
-                }
-            }
-            if (!connected) {
+            if (!isOutputConnected(node.id, output)) {
                 String outputText = outputLabel(output);
                 paint.setTextSize(9f);
                 paint.setFakeBoldText(true);
                 float textWidth = paint.measureText(outputText);
                 float chipWidth = Math.max(34f, textWidth + 12f);
-                RectF chip = new RectF(portX - chipWidth / 2f, node.y + NODE_H + 7f,
+                scratchRect.set(portX - chipWidth / 2f, node.y + NODE_H + 7f,
                         portX + chipWidth / 2f, node.y + NODE_H + 24f);
                 paint.setColor(darkMode ? 0xEE15263A : 0xEEF7FAFD);
-                canvas.drawRoundRect(chip, 7f, 7f, paint);
+                canvas.drawRoundRect(scratchRect, 7f, 7f, paint);
                 paint.setColor(portColor);
                 canvas.drawText(outputText, portX - textWidth / 2f,
                         node.y + NODE_H + 19f, paint);
@@ -840,7 +886,8 @@ public final class GraphCanvasView extends View {
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setColor(darkMode ? 0xFF8CEBFF : accent);
         paint.setShadowLayer(dp(2), 0, 0, darkMode ? 0x557BEAFF : 0x332563EB);
-        Path path = new Path();
+        Path path = iconPath;
+        path.reset();
         if ("message.send_keypad".equals(node.kind)) {
             canvas.drawRoundRect(new RectF(x + 5, y + 4, x + 25, y + 26), 4, 4, paint);
             canvas.drawLine(x + 15, y + 5, x + 15, y + 25, paint);
@@ -1062,7 +1109,7 @@ public final class GraphCanvasView extends View {
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.8f);
-        paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
+        paint.setPathEffect(SELECTION_DASH);
         paint.setColor(darkMode ? 0xFF6ADCF2 : 0xFF167FA5);
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setPathEffect(null);
@@ -1077,13 +1124,13 @@ public final class GraphCanvasView extends View {
         float sy = source.y + NODE_H;
         float ex = (pointerX - panX) / (density * zoom);
         float ey = (pointerY - panY) / (density * zoom);
-        Path path = new Path();
-        path.moveTo(sx, sy);
-        path.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
+        connectionPreviewPath.reset();
+        connectionPreviewPath.moveTo(sx, sy);
+        connectionPreviewPath.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
         paint.setColor(0xFF638BFF);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f);
-        canvas.drawPath(path, paint);
+        canvas.drawPath(connectionPreviewPath, paint);
         paint.setStyle(Paint.Style.FILL);
     }
 
