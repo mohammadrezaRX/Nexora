@@ -4,6 +4,7 @@
 - [x] Pinch zoom follows the gesture center.
 - [x] Two-finger pan moves the canvas without requiring zoom.
 - [x] Returning from multi-touch to one finger continues canvas panning.
+- [x] Cancelled multi-touch gestures release parent interception and clear temporary selection/connection state.
 - [x] Three-or-more pointer transitions no longer leave the canvas in a stuck gesture state.
 - [x] Android touch-slop thresholds distinguish taps from drags.
 - [x] Sub-slop finger jitter no longer moves nodes or pans the canvas.
