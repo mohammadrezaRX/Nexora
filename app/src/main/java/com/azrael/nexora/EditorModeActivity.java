@@ -100,8 +100,8 @@ public final class EditorModeActivity extends Activity {
         content.addView(sampleHeading, sampleHeadingParams);
 
         content.addView(editorCard(
-                "GROUP MANAGEMENT", "مدیریت گروه", "ویرایشگر مستقل برای قوانین و نظارت گروه",
-                "محیط اختصاصی ماژول‌محور برای ضداسپم، اعضا، اقدامات مدیریتی، قوانین و گزارش‌ها؛ گراف حرفه‌ای فقط برای منطق سفارشی.",
+                "مدیریت گروه", "مدیریت گروه", "ساخت ربات برای رسیدگی به پیام‌های گروه",
+                "قابلیت‌هایی مثل حذف پیوندهای تبلیغاتی، جلوگیری از پیام‌های پیاپی، تنظیم قوانین و ثبت تخلف‌ها را روشن و تنظیم کن.",
                 "ساخت ربات مدیریت گروه", 0xFFFF9A78, true,
                 v -> startActivity(new Intent(this, GroupManagerActivity.class))), new LinearLayout.LayoutParams(-1, -2));
 
