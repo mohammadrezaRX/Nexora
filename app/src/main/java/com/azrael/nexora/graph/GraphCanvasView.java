@@ -50,6 +50,7 @@ public final class GraphCanvasView extends View {
 
     private GraphDocument graph;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path edgePath = new Path();
     private final LinkedHashMap<String, StaticLayout> textLayoutCache =
             new LinkedHashMap<String, StaticLayout>(96, 0.75f, true) {
                 @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, StaticLayout> eldest) {
@@ -437,8 +438,10 @@ public final class GraphCanvasView extends View {
         drawGrid(screen);
         drawEdges(screen, viewport);
         for (GraphDocument.Node node : graph.nodes) {
-            RectF nodeBounds = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
-            if (RectF.intersects(viewport, nodeBounds)) drawNode(screen, node);
+            if (node.x + NODE_W >= viewport.left && node.x <= viewport.right
+                    && node.y + NODE_H >= viewport.top && node.y <= viewport.bottom) {
+                drawNode(screen, node);
+            }
         }
         drawConnectionPreview(screen);
         drawSelectionRectangle(screen);
@@ -463,25 +466,30 @@ public final class GraphCanvasView extends View {
         canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
         paint.setShader(null);
 
-        float startX = (float) Math.floor(visibleLeft / GRID) * GRID;
-        float startY = (float) Math.floor(visibleTop / GRID) * GRID;
+        // Keep the grid readable and bounded when zoomed far out.
+        float gridStep = GRID;
+        if (gridStep * zoom < 12f) {
+            gridStep *= (float) Math.ceil(12f / (gridStep * zoom));
+        }
+        float startX = (float) Math.floor(visibleLeft / gridStep) * gridStep;
+        float startY = (float) Math.floor(visibleTop / gridStep) * gridStep;
         paint.setStyle(Paint.Style.STROKE);
-        for (float x = startX; x <= visibleRight + GRID; x += GRID) {
-            boolean major = Math.round(x / GRID) % 5 == 0;
+        for (float x = startX; x <= visibleRight + gridStep; x += gridStep) {
+            boolean major = Math.round(x / gridStep) % 5 == 0;
             paint.setColor(major ? (darkMode ? 0xFF20384D : 0xFFD5E0EC) : backgroundGrid());
-            paint.setStrokeWidth(major ? 0.95f : 0.55f);
+            paint.setStrokeWidth((major ? 0.95f : 0.5f) / zoom);
             canvas.drawLine(x, visibleTop, x, visibleBottom, paint);
         }
-        for (float y = startY; y <= visibleBottom + GRID; y += GRID) {
-            boolean major = Math.round(y / GRID) % 5 == 0;
+        for (float y = startY; y <= visibleBottom + gridStep; y += gridStep) {
+            boolean major = Math.round(y / gridStep) % 5 == 0;
             paint.setColor(major ? (darkMode ? 0xFF20384D : 0xFFD5E0EC) : backgroundGrid());
-            paint.setStrokeWidth(major ? 0.95f : 0.55f);
+            paint.setStrokeWidth((major ? 0.95f : 0.5f) / zoom);
             canvas.drawLine(visibleLeft, y, visibleRight, y, paint);
         }
 
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(darkMode ? 0x664A819B : 0x557A93AA);
-        float dotStep = GRID * 5f;
+        float dotStep = gridStep * 5f;
         for (float x = startX; x <= visibleRight + dotStep; x += dotStep) {
             for (float y = startY; y <= visibleBottom + dotStep; y += dotStep) {
                 canvas.drawCircle(x, y, 0.8f, paint);
@@ -566,18 +574,20 @@ public final class GraphCanvasView extends View {
             GraphDocument.Node from = graph.findNode(edge.from);
             GraphDocument.Node to = graph.findNode(edge.to);
             if (from == null || to == null) continue;
-            RectF fromBounds = new RectF(from.x, from.y, from.x + NODE_W, from.y + NODE_H);
-            RectF toBounds = new RectF(to.x, to.y, to.x + NODE_W, to.y + NODE_H);
-            if (!RectF.intersects(viewport, fromBounds) && !RectF.intersects(viewport, toBounds)) continue;
+            boolean fromVisible = from.x + NODE_W >= viewport.left && from.x <= viewport.right
+                    && from.y + NODE_H >= viewport.top && from.y <= viewport.bottom;
+            boolean toVisible = to.x + NODE_W >= viewport.left && to.x <= viewport.right
+                    && to.y + NODE_H >= viewport.top && to.y <= viewport.bottom;
+            if (!fromVisible && !toVisible) continue;
 
             float sx = outputX(from, edge.output);
             float sy = from.y + NODE_H;
             float tx = to.x + NODE_W / 2f;
             float ty = to.y;
             float curve = Math.max(46f, Math.abs(ty - sy) * 0.48f);
-            Path path = new Path();
-            path.moveTo(sx, sy);
-            path.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
+            edgePath.reset();
+            edgePath.moveTo(sx, sy);
+            edgePath.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
 
             boolean inverted = "logic.condition".equals(from.kind)
                     && from.config.optBoolean("editor_negate", false);
@@ -600,18 +610,18 @@ public final class GraphCanvasView extends View {
             if (selectedEdge) {
                 paint.setColor(darkMode ? 0x496ADCF2 : 0x33167FA8);
                 paint.setStrokeWidth(17f);
-                canvas.drawPath(path, paint);
+                canvas.drawPath(edgePath, paint);
             }
             paint.setColor((edgeColor & 0x00FFFFFF) | (darkMode ? 0x25000000 : 0x1D000000));
             paint.setStrokeWidth(8f);
-            canvas.drawPath(path, paint);
+            canvas.drawPath(edgePath, paint);
             paint.setColor(edgeColor);
             paint.setStrokeWidth(selectedEdge ? 2.8f : 2.1f);
-            canvas.drawPath(path, paint);
+            canvas.drawPath(edgePath, paint);
             paint.setPathEffect(new DashPathEffect(new float[] {3f, 12f}, edgePhase));
             paint.setColor(darkMode ? 0xBFE7F6FF : 0xBFFFFFFF);
             paint.setStrokeWidth(0.9f);
-            canvas.drawPath(path, paint);
+            canvas.drawPath(edgePath, paint);
             paint.setPathEffect(null);
             paint.setStyle(Paint.Style.FILL);
 
