@@ -16,9 +16,11 @@ import android.text.StaticLayout;
 import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -57,6 +59,8 @@ public final class GraphCanvasView extends View {
     private final float density;
     private Bitmap textureTile;
     private final ScaleGestureDetector scaleDetector;
+    private final GestureDetector gestureDetector;
+    private final int touchSlop;
     private GraphDocument.Node selected;
     private SelectionListener selectionListener;
     private ConnectionListener connectionListener;
@@ -80,12 +84,19 @@ public final class GraphCanvasView extends View {
     private float zoom = 0.88f;
     private float downX;
     private float downY;
+    private float touchStartX;
+    private float touchStartY;
+    private float previousScaleFocusX;
+    private float previousScaleFocusY;
     private float nodeStartX;
     private float nodeStartY;
     private boolean draggingNode;
     private boolean panning;
     private boolean moved;
     private boolean multiTouch;
+    private boolean suppressClickAfterMultitouch;
+    private boolean longPressSelecting;
+    private boolean hasScaleFocus;
     private String connectingFrom;
     private String connectingOutput;
     private GraphDocument.Edge pendingEdgeSelection;
@@ -113,19 +124,66 @@ public final class GraphCanvasView extends View {
         density = getResources().getDisplayMetrics().density;
         int textureResource = getResources().getIdentifier("grain_tile", "drawable", context.getPackageName());
         if (textureResource != 0) textureTile = BitmapFactory.decodeResource(getResources(), textureResource);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) {
+                return true;
+            }
+
+            @Override public void onLongPress(MotionEvent event) {
+                if (multiTouch || connectingFrom != null) return;
+                float worldX = (event.getX() - panX) / (density * zoom);
+                float worldY = (event.getY() - panY) / (density * zoom);
+                if (hitNode(worldX, worldY) != null) return;
+
+                // Long-press on empty canvas, then drag, selects a region.
+                selectionAnchorX = worldX;
+                selectionAnchorY = worldY;
+                selectionRect = new RectF(worldX, worldY, worldX, worldY);
+                selectingRegion = true;
+                longPressSelecting = true;
+                draggingNode = false;
+                panning = false;
+                setSelectedNode(null);
+                invalidate();
+            }
+        });
+        gestureDetector.setIsLongpressEnabled(true);
         scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                previousScaleFocusX = detector.getFocusX();
+                previousScaleFocusY = detector.getFocusY();
+                hasScaleFocus = true;
+                return true;
+            }
+
             @Override public boolean onScale(ScaleGestureDetector detector) {
                 float focusX = detector.getFocusX();
                 float focusY = detector.getFocusY();
+
+                // Move the canvas with the pinch centroid, even when scale stays at 1.
+                if (hasScaleFocus) {
+                    panX += focusX - previousScaleFocusX;
+                    panY += focusY - previousScaleFocusY;
+                }
                 float worldX = (focusX - panX) / (density * zoom);
                 float worldY = (focusY - panY) / (density * zoom);
                 zoom = clamp(zoom * detector.getScaleFactor(), 0.18f, 6.0f);
                 panX = focusX - worldX * density * zoom;
                 panY = focusY - worldY * density * zoom;
+
+                previousScaleFocusX = focusX;
+                previousScaleFocusY = focusY;
+                hasScaleFocus = true;
                 invalidate();
                 return true;
             }
+
+            @Override public void onScaleEnd(ScaleGestureDetector detector) {
+                hasScaleFocus = false;
+            }
         });
+        setLongClickable(true);
         // Keep the canvas GPU accelerated; software rendering made pan/zoom and redraws stutter.
         setBackgroundColor(0xFFF3F5FA);
         setFocusable(true);
@@ -1291,7 +1349,8 @@ public final class GraphCanvasView extends View {
     private GraphDocument.Edge hitEdge(float x, float y) {
         GraphDocument.Edge best = null;
         float bestDistance = Float.MAX_VALUE;
-        float tolerance = 16f / Math.max(0.38f, zoom);
+        // Keep edge selection comfortably touchable at every zoom level (screen dp).
+        float tolerance = 20f / Math.max(0.18f, zoom);
 
         for (int i = graph.edges.size() - 1; i >= 0; i--) {
             GraphDocument.Edge edge = graph.edges.get(i);
@@ -1348,23 +1407,24 @@ public final class GraphCanvasView extends View {
         return (float) Math.hypot(px - nearestX, py - nearestY);
     }
 
-    private boolean isDoubleTapOnBlank(float screenX, float screenY) {
-        long now = System.currentTimeMillis();
-        boolean doubleTap = now - lastBlankTapTime < 360
+    private boolean isDoubleTapOnBlank(MotionEvent event) {
+        long eventTime = event.getEventTime();
+        float screenX = event.getX();
+        float screenY = event.getY();
+        boolean doubleTap = lastBlankTapTime > 0 && eventTime - lastBlankTapTime < 360
                 && Math.hypot(screenX - lastBlankTapX, screenY - lastBlankTapY) < dp(36);
-        lastBlankTapTime = now;
+        lastBlankTapTime = doubleTap ? 0 : eventTime;
         lastBlankTapX = screenX;
         lastBlankTapY = screenY;
         return doubleTap;
     }
 
-    private boolean isDoubleTap(GraphDocument.Node node, float x, float y) {
-        long now = System.currentTimeMillis();
+    private boolean isDoubleTap(GraphDocument.Node node, long eventTime, float x, float y) {
         boolean doubleTap = node != null && node.id.equals(lastTapNodeId)
-                && now - lastTapTime < 360
+                && lastTapTime > 0 && eventTime - lastTapTime < 360
                 && Math.hypot(x - lastTapX, y - lastTapY) < dp(30);
-        lastTapTime = now;
-        lastTapNodeId = node == null ? null : node.id;
+        lastTapTime = doubleTap ? 0 : eventTime;
+        lastTapNodeId = doubleTap || node == null ? null : node.id;
         lastTapX = x;
         lastTapY = y;
         return doubleTap;
@@ -1394,8 +1454,10 @@ public final class GraphCanvasView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         scaleDetector.onTouchEvent(event);
+        gestureDetector.onTouchEvent(event);
 
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             // A second finger can arrive while a node/group is being dragged.
             // Commit the visible move before handing the gesture to pinch/zoom.
             boolean commitNodeMove = draggingNode && moved && selected != null;
@@ -1406,7 +1468,9 @@ public final class GraphCanvasView extends View {
                 graphChangedListener.onGraphChanged();
 
             multiTouch = true;
+            suppressClickAfterMultitouch = true;
             selectingRegion = false;
+            longPressSelecting = false;
             selectionRect = null;
             panning = false;
             connectingFrom = null;
@@ -1419,16 +1483,26 @@ public final class GraphCanvasView extends View {
         }
 
         if (multiTouch || event.getPointerCount() > 1) {
-            if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP
-                    && event.getPointerCount() <= 2) {
-                int remaining = event.getActionIndex() == 0 ? 1 : 0;
-                downX = event.getX(remaining);
-                downY = event.getY(remaining);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_POINTER_UP) {
+                int remainingPointers = event.getPointerCount() - 1;
+                if (remainingPointers == 1) {
+                    int remainingIndex = event.getActionIndex() == 0 ? 1 : 0;
+                    downX = event.getX(remainingIndex);
+                    downY = event.getY(remainingIndex);
+                    touchStartX = downX;
+                    touchStartY = downY;
+                    multiTouch = false;
+                    panning = true;
+                    // Continue with one-finger canvas panning, never reinterpret it as a tap.
+                    moved = true;
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 multiTouch = false;
-                panning = true;
+                hasScaleFocus = false;
+                panning = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             }
-            if (event.getActionMasked() == MotionEvent.ACTION_UP
-                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) multiTouch = false;
             invalidate();
             return true;
         }
@@ -1438,9 +1512,14 @@ public final class GraphCanvasView extends View {
 
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 downX = event.getX();
                 downY = event.getY();
+                touchStartX = downX;
+                touchStartY = downY;
                 moved = false;
+                suppressClickAfterMultitouch = false;
+                longPressSelecting = false;
                 String[] output = new String[1];
                 GraphDocument.Node source = hitOutput(x, y, output);
                 if (source != null) {
@@ -1473,7 +1552,7 @@ public final class GraphCanvasView extends View {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
                         GraphDocument.Node hit = hitNode(x, y);
-                        if (hit == null && isDoubleTapOnBlank(event.getX(), event.getY())) {
+                        if (hit == null && isDoubleTapOnBlank(event)) {
                             selectionAnchorX = x;
                             selectionAnchorY = y;
                             selectionRect = new RectF(x, y, x, y);
@@ -1515,7 +1594,9 @@ public final class GraphCanvasView extends View {
             case MotionEvent.ACTION_MOVE: {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                if (Math.hypot(dx, dy) > dp(5)) {
+                // Measure the threshold from the original down point; panning uses incremental deltas.
+                if (!moved && Math.hypot(event.getX() - touchStartX,
+                        event.getY() - touchStartY) > touchSlop) {
                     moved = true;
                     if (pendingEdgeSelection != null) {
                         pendingEdgeSelection = null;
@@ -1563,7 +1644,7 @@ public final class GraphCanvasView extends View {
                             if (RectF.intersects(selectionRect, bounds))
                                 selectedNodeIds.add(node.id);
                         }
-                    } else {
+                    } else if (!longPressSelecting) {
                         selectedNodeIds.clear();
                     }
                     String focusId = selectedNodeIds.isEmpty()
@@ -1608,16 +1689,20 @@ public final class GraphCanvasView extends View {
                     }
                 } else if (selected != null && !moved) {
                     if (selectionListener != null) selectionListener.onSelected(selected);
-                    if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
+                    if (isDoubleTap(selected, event.getEventTime(), event.getX(), event.getY())
+                            && nodeActionListener != null)
                         nodeActionListener.onNodeAction(selected);
                 }
                 pendingEdgeSelection = null;
+                longPressSelecting = false;
                 draggingNode = false;
                 panning = false;
                 dragStartPositions.clear();
                 if (nodePositionChanged && graphChangedListener != null)
                     graphChangedListener.onGraphChanged();
-                performClick();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if (!moved && !suppressClickAfterMultitouch) performClick();
+                suppressClickAfterMultitouch = false;
                 invalidate();
                 return true;
             }
@@ -1647,6 +1732,10 @@ public final class GraphCanvasView extends View {
                 draggingNode = false;
                 panning = false;
                 multiTouch = false;
+                longPressSelecting = false;
+                hasScaleFocus = false;
+                suppressClickAfterMultitouch = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 invalidate();
                 return true;
         }
