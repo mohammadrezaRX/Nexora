@@ -1758,7 +1758,6 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-1, dp(36));
         toggleParams.bottomMargin = dp(7);
         parent.addView(picker.spinner, spinnerParams());
-        parent.addView(picker.custom, new LinearLayout.LayoutParams(-1, -2));
         parent.addView(picker.modeToggle, toggleParams);
         picker.modeToggle.setOnClickListener(v -> {
             picker.customMode = !picker.customMode;
