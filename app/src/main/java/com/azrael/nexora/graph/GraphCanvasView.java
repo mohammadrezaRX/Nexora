@@ -692,17 +692,21 @@ public final class GraphCanvasView extends View {
             GraphDocument.Node from = findNodeFast(edge.from);
             GraphDocument.Node to = findNodeFast(edge.to);
             if (from == null || to == null) continue;
-            boolean fromVisible = from.x + NODE_W >= viewport.left && from.x <= viewport.right
-                    && from.y + NODE_H >= viewport.top && from.y <= viewport.bottom;
-            boolean toVisible = to.x + NODE_W >= viewport.left && to.x <= viewport.right
-                    && to.y + NODE_H >= viewport.top && to.y <= viewport.bottom;
-            if (!fromVisible && !toVisible) continue;
-
             float sx = outputX(from, edge.output);
             float sy = from.y + NODE_H;
             float tx = to.x + NODE_W / 2f;
             float ty = to.y;
             float curve = Math.max(46f, Math.abs(ty - sy) * 0.48f);
+
+            // Cull by the full Bézier control bounds, not only endpoint blocks:
+            // a long curved connection may cross the viewport while both nodes
+            // are outside it.
+            float minX = Math.min(sx, tx);
+            float maxX = Math.max(sx, tx);
+            float minY = Math.min(Math.min(sy, sy + curve), Math.min(ty - curve, ty));
+            float maxY = Math.max(Math.max(sy, sy + curve), Math.max(ty - curve, ty));
+            if (maxX < viewport.left || minX > viewport.right
+                    || maxY < viewport.top || minY > viewport.bottom) continue;
             edgePath.reset();
             edgePath.moveTo(sx, sy);
             edgePath.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
@@ -889,7 +893,7 @@ public final class GraphCanvasView extends View {
         Path path = iconPath;
         path.reset();
         if ("message.send_keypad".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 5, y + 4, x + 25, y + 26), 4, 4, paint);
+            drawRoundRectScratch(canvas, x + 5, y + 4, x + 25, y + 26, 4, 4);
             canvas.drawLine(x + 15, y + 5, x + 15, y + 25, paint);
             canvas.drawLine(x + 6, y + 15, x + 24, y + 15, paint);
         } else if ("logic.condition".equals(node.kind)) {
@@ -906,12 +910,12 @@ public final class GraphCanvasView extends View {
             canvas.drawLine(x + 26, y + 15, x + 29, y + 15, paint);
         } else if ("data.set_variable".equals(node.kind)) {
             // A named value: a compact card with a variable marker and value line.
-            canvas.drawRoundRect(new RectF(x + 4, y + 5, x + 26, y + 25), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 4, y + 5, x + 26, y + 25, 5, 5);
             canvas.drawCircle(x + 10, y + 12, 2.3f, paint);
             canvas.drawLine(x + 15, y + 11, x + 22, y + 11, paint);
             canvas.drawLine(x + 8, y + 19, x + 22, y + 19, paint);
         } else if ("data.modify_variable".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 4, y + 4, x + 26, y + 26), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 4, y + 4, x + 26, y + 26, 5, 5);
             String op = node.config.optString("operation", "increment");
             String symbol = "increment".equals(op) || "add".equals(op) || "set".equals(op) ? "+" :
                     ("decrement".equals(op) || "subtract".equals(op) ? "−" :
@@ -926,36 +930,35 @@ public final class GraphCanvasView extends View {
             canvas.drawLine(x + 18, y + 15, x + 23, y + 15, paint);
             canvas.drawLine(x + 18, y + 20, x + 23, y + 20, paint);
         } else if ("data.set_conversation".equals(node.kind)) {
-            canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
+            drawOvalScratch(canvas, x + 5, y + 4, x + 25, y + 11);
             canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
             canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
-            canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
-            canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
+            drawArcScratch(canvas, x + 5, y + 11, x + 25, y + 18, 0, 180, false);
+            drawArcScratch(canvas, x + 5, y + 18, x + 25, y + 26, 0, 180, false);
         } else if ("data.delete_conversation".equals(node.kind)) {
-            canvas.drawOval(new RectF(x + 4, y + 4, x + 22, y + 10), paint);
+            drawOvalScratch(canvas, x + 4, y + 4, x + 22, y + 10);
             canvas.drawLine(x + 4, y + 8, x + 4, y + 22, paint);
             canvas.drawLine(x + 22, y + 8, x + 22, y + 22, paint);
-            canvas.drawArc(new RectF(x + 4, y + 17, x + 22, y + 25), 0, 180, false, paint);
+            drawArcScratch(canvas, x + 4, y + 17, x + 22, y + 25, 0, 180, false);
             canvas.drawLine(x + 19, y + 14, x + 27, y + 22, paint);
             canvas.drawLine(x + 27, y + 14, x + 19, y + 22, paint);
         } else if (node.kind.startsWith("support.")) {
-            canvas.drawArc(new RectF(x + 4, y + 3, x + 26, y + 25), 205, 130, false, paint);
-            canvas.drawRoundRect(new RectF(x + 3, y + 14, x + 8, y + 23), 2, 2, paint);
-            canvas.drawRoundRect(new RectF(x + 22, y + 14, x + 27, y + 23), 2, 2, paint);
+            drawArcScratch(canvas, x + 4, y + 3, x + 26, y + 25, 205, 130, false);
+            drawRoundRectScratch(canvas, x + 3, y + 14, x + 8, y + 23, 2, 2);
+            drawRoundRectScratch(canvas, x + 22, y + 14, x + 27, y + 23, 2, 2);
             canvas.drawLine(x + 8, y + 24, x + 18, y + 27, paint);
         } else if ("message.remove_keypad".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 4, y + 5, x + 26, y + 25), 4, 4, paint);
+            drawRoundRectScratch(canvas, x + 4, y + 5, x + 26, y + 25, 4, 4);
             canvas.drawLine(x + 9, y + 15, x + 21, y + 15, paint);
         } else if ("flow.repeat".equals(node.kind)) {
-            RectF ring = new RectF(x + 5, y + 5, x + 25, y + 25);
-            canvas.drawArc(ring, 42, 285, false, paint);
+            drawArcScratch(canvas, x + 5, y + 5, x + 25, y + 25, 42, 285, false);
             path.moveTo(x + 21, y + 4); path.lineTo(x + 27, y + 7); path.lineTo(x + 21, y + 11);
             canvas.drawPath(path, paint);
         } else if ("flow.while".equals(node.kind)) {
             path.moveTo(x + 15, y + 3); path.lineTo(x + 27, y + 15);
             path.lineTo(x + 15, y + 27); path.lineTo(x + 3, y + 15); path.close();
             canvas.drawPath(path, paint);
-            canvas.drawArc(new RectF(x + 9, y + 9, x + 21, y + 21), 205, 235, false, paint);
+            drawArcScratch(canvas, x + 9, y + 9, x + 21, y + 21, 205, 235, false);
         } else if ("flow.once".equals(node.kind) || "flow.delay".equals(node.kind)) {
             canvas.drawCircle(x + 15, y + 15, 11, paint);
             canvas.drawLine(x + 15, y + 15, x + 15, y + 8, paint);
@@ -994,33 +997,33 @@ public final class GraphCanvasView extends View {
                 canvas.drawLine(x + 9, y + 20, x + 19, y + 20, paint);
             }
         } else if ("data.record".equals(node.kind) || "data.store".equals(node.kind)) {
-            canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
+            drawOvalScratch(canvas, x + 5, y + 4, x + 25, y + 11);
             canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
             canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
-            canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
-            canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
+            drawArcScratch(canvas, x + 5, y + 18, x + 25, y + 26, 0, 180, false);
+            drawArcScratch(canvas, x + 5, y + 11, x + 25, y + 18, 0, 180, false);
         } else if (node.kind.startsWith("time.")) {
             canvas.drawCircle(x + 15, y + 15, 10, paint);
             canvas.drawLine(x + 15, y + 8, x + 15, y + 15, paint);
             canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
             canvas.drawCircle(x + 15, y + 15, 1.4f, paint);
         } else if ("value.generate".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 5, y + 5, x + 25, y + 25), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 5, y + 5, x + 25, y + 25, 5, 5);
             canvas.drawCircle(x + 10, y + 10, 1.6f, paint);
             canvas.drawCircle(x + 20, y + 10, 1.6f, paint);
             canvas.drawCircle(x + 15, y + 15, 1.6f, paint);
             canvas.drawCircle(x + 10, y + 20, 1.6f, paint);
             canvas.drawCircle(x + 20, y + 20, 1.6f, paint);
         } else if ("flow.end".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 7, y + 7, x + 23, y + 23), 3, 3, paint);
+            drawRoundRectScratch(canvas, x + 7, y + 7, x + 23, y + 23, 3, 3);
         } else if ("input.capture".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 3, y + 4, x + 27, y + 22), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
             path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
             canvas.drawPath(path, paint);
             canvas.drawLine(x + 9, y + 11, x + 21, y + 11, paint);
             canvas.drawLine(x + 9, y + 16, x + 18, y + 16, paint);
         } else if ("message.send_text".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 3, y + 4, x + 27, y + 22), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
             path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
             canvas.drawPath(path, paint);
             canvas.drawLine(x + 8, y + 11, x + 22, y + 11, paint);
@@ -1086,6 +1089,25 @@ public final class GraphCanvasView extends View {
             }
             canvas.drawText(line, x, y + lines * lineHeight, paint);
         }
+    }
+
+    private void drawRoundRectScratch(Canvas canvas, float left, float top,
+                                      float right, float bottom, float rx, float ry) {
+        scratchRect.set(left, top, right, bottom);
+        canvas.drawRoundRect(scratchRect, rx, ry, paint);
+    }
+
+    private void drawOvalScratch(Canvas canvas, float left, float top,
+                                 float right, float bottom) {
+        scratchRect.set(left, top, right, bottom);
+        canvas.drawOval(scratchRect, paint);
+    }
+
+    private void drawArcScratch(Canvas canvas, float left, float top,
+                                float right, float bottom, float start, float sweep,
+                                boolean useCenter) {
+        scratchRect.set(left, top, right, bottom);
+        canvas.drawArc(scratchRect, start, sweep, useCenter, paint);
     }
 
     private void drawPort(Canvas canvas, float x, float y, int color) {
