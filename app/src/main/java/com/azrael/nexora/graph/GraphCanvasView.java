@@ -47,8 +47,25 @@ public final class GraphCanvasView extends View {
     private static final float NODE_H = 112f;
     private static final float PORT_R = 10f;
     private static final float GRID = 30f;
+    private static final String[] OUTPUT_NEXT = {"next"};
+    private static final String[] OUTPUT_TRUE_FALSE = {"true", "false"};
+    private static final String[] OUTPUT_ALLOWED_LIMITED = {"allowed", "limited"};
+    private static final String[] OUTPUT_CAPTURE = {"captured", "waiting", "invalid", "exhausted"};
+    private static final String[] OUTPUT_BODY_DONE = {"body", "done"};
+    private static final String[] OUTPUT_PROCEED_SKIPPED = {"proceed", "skipped"};
+    private static final String[] OUTPUT_SUCCESS_FAILED = {"success", "failed"};
+    private static final String[] OUTPUT_SUCCESS_NOT_FOUND = {"success", "not_found"};
+    private static final String[] OUTPUT_SENT_FAILED = {"sent", "failed"};
+    private static final String[] OUTPUT_EXISTS_MISSING = {"exists", "missing"};
+    private static final String[] OUTPUT_DELETED_NOT_FOUND = {"deleted", "not_found"};
+    private static final String[] OUTPUT_FOUND_NOT_FOUND = {"found", "not_found"};
+    private static final String[] OUTPUT_UPDATED_NOT_FOUND = {"updated", "not_found"};
+    private static final String[] OUTPUT_SENT_UNCONFIGURED = {"sent", "unconfigured"};
+    private static final String[] OUTPUT_NONE = new String[0];
 
     private GraphDocument graph;
+    private final Map<String, GraphDocument.Node> nodeLookup = new HashMap<>();
+    private long nodeLookupSignature = Long.MIN_VALUE;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path edgePath = new Path();
     private final LinkedHashMap<String, StaticLayout> textLayoutCache =
@@ -123,6 +140,7 @@ public final class GraphCanvasView extends View {
     public GraphCanvasView(Context context, GraphDocument graph) {
         super(context);
         this.graph = graph;
+        refreshNodeLookup();
         density = getResources().getDisplayMetrics().density;
         int textureResource = getResources().getIdentifier("grain_tile", "drawable", context.getPackageName());
         if (textureResource != 0) textureTile = BitmapFactory.decodeResource(getResources(), textureResource);
@@ -211,6 +229,7 @@ public final class GraphCanvasView extends View {
     public void setGraph(GraphDocument value) {
         if (value == null) throw new IllegalArgumentException("Graph cannot be null.");
         graph = value;
+        refreshNodeLookup();
         setSelectedNode(null);
         connectingFrom = null;
         connectingOutput = null;
@@ -254,14 +273,15 @@ public final class GraphCanvasView extends View {
     public int getSelectedNodeCount() { return selectedNodeIds.size(); }
     public List<String> getSelectedNodeIds() { return new ArrayList<>(selectedNodeIds); }
     public void setSelectedNodeIds(List<String> nodeIds) {
+        refreshNodeLookup();
         selectedNodeIds.clear();
         if (nodeIds != null) {
             for (String id : nodeIds) {
-                if (id != null && graph.findNode(id) != null) selectedNodeIds.add(id);
+                if (id != null && findNodeFast(id) != null) selectedNodeIds.add(id);
             }
         }
         String focusId = selectedNodeIds.isEmpty() ? null : selectedNodeIds.iterator().next();
-        setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+        setSelectedNode(focusId == null ? null : findNodeFast(focusId));
         notifyMultiSelectionChanged();
         invalidate();
     }
@@ -274,7 +294,8 @@ public final class GraphCanvasView extends View {
         invalidate();
     }
     public void focusNode(String nodeId) {
-        GraphDocument.Node node = graph.findNode(nodeId);
+        refreshNodeLookup();
+        GraphDocument.Node node = findNodeFast(nodeId);
         if (node == null) return;
         if (zoom < 0.62f) zoom = 0.82f;
         panX = getWidth() / 2f - (node.x + NODE_W / 2f) * density * zoom;
@@ -442,8 +463,35 @@ public final class GraphCanvasView extends View {
 
     private float dp(float value) { return value * density; }
 
+    /**
+     * Build a stable node index only when the graph's node identities/order change.
+     * Rendering and hit-testing can then resolve edge endpoints in O(1), instead
+     * of repeatedly scanning up to 500 nodes for every edge.
+     */
+    private void refreshNodeLookup() {
+        long signature = 1469598103934665603L;
+        for (GraphDocument.Node node : graph.nodes) {
+            signature ^= node.id.hashCode();
+            signature *= 1099511628211L;
+            signature ^= System.identityHashCode(node);
+            signature *= 1099511628211L;
+        }
+        if (signature == nodeLookupSignature && nodeLookup.size() == graph.nodes.size()) return;
+
+        nodeLookup.clear();
+        for (GraphDocument.Node node : graph.nodes) {
+            if (!nodeLookup.containsKey(node.id)) nodeLookup.put(node.id, node);
+        }
+        nodeLookupSignature = signature;
+    }
+
+    private GraphDocument.Node findNodeFast(String id) {
+        return id == null ? null : nodeLookup.get(id);
+    }
+
     @Override
     protected void onDraw(Canvas screen) {
+        refreshNodeLookup();
         super.onDraw(screen);
         screen.save();
         screen.translate(panX, panY);
@@ -527,26 +575,26 @@ public final class GraphCanvasView extends View {
 
     private String[] outputKeys(GraphDocument.Node node) {
         switch (node.kind) {
-            case "logic.condition": return new String[] {"true", "false"};
-            case "group.check_admin": return new String[] {"true", "false"};
-            case "group.moderate_message": return new String[] {"next"};
-            case "group.slow_mode": return new String[] {"allowed", "limited"};
-            case "input.capture": return new String[] {"captured", "waiting", "invalid", "exhausted"};
-            case "flow.repeat": return new String[] {"body", "done"};
-            case "flow.while": return new String[] {"body", "done"};
-            case "flow.once": return new String[] {"proceed", "skipped"};
-            case "file.receive": return new String[] {"success", "failed"};
-            case "file.project": return new String[] {"success", "not_found"};
-            case "file.send": return new String[] {"sent", "failed"};
-            case "file.inspect": return new String[] {"success", "not_found"};
-            case "file.exists": return new String[] {"exists", "missing"};
-            case "file.delete": return new String[] {"deleted", "not_found"};
-            case "file.list": return new String[] {"success", "failed"};
-            case "support.ticket_lookup": return new String[] {"found", "not_found"};
-            case "support.ticket_update": return new String[] {"updated", "not_found"};
-            case "support.handoff": return new String[] {"sent", "unconfigured"};
-            case "flow.end": return new String[0];
-            default: return new String[] {"next"};
+            case "logic.condition": return OUTPUT_TRUE_FALSE;
+            case "group.check_admin": return OUTPUT_TRUE_FALSE;
+            case "group.moderate_message": return OUTPUT_NEXT;
+            case "group.slow_mode": return OUTPUT_ALLOWED_LIMITED;
+            case "input.capture": return OUTPUT_CAPTURE;
+            case "flow.repeat": return OUTPUT_BODY_DONE;
+            case "flow.while": return OUTPUT_BODY_DONE;
+            case "flow.once": return OUTPUT_PROCEED_SKIPPED;
+            case "file.receive": return OUTPUT_SUCCESS_FAILED;
+            case "file.project": return OUTPUT_SUCCESS_NOT_FOUND;
+            case "file.send": return OUTPUT_SENT_FAILED;
+            case "file.inspect": return OUTPUT_SUCCESS_NOT_FOUND;
+            case "file.exists": return OUTPUT_EXISTS_MISSING;
+            case "file.delete": return OUTPUT_DELETED_NOT_FOUND;
+            case "file.list": return OUTPUT_SUCCESS_FAILED;
+            case "support.ticket_lookup": return OUTPUT_FOUND_NOT_FOUND;
+            case "support.ticket_update": return OUTPUT_UPDATED_NOT_FOUND;
+            case "support.handoff": return OUTPUT_SENT_UNCONFIGURED;
+            case "flow.end": return OUTPUT_NONE;
+            default: return OUTPUT_NEXT;
         }
     }
 
@@ -589,8 +637,8 @@ public final class GraphCanvasView extends View {
     }
     private void drawEdges(Canvas canvas, RectF viewport) {
         for (GraphDocument.Edge edge : graph.edges) {
-            GraphDocument.Node from = graph.findNode(edge.from);
-            GraphDocument.Node to = graph.findNode(edge.to);
+            GraphDocument.Node from = findNodeFast(edge.from);
+            GraphDocument.Node to = findNodeFast(edge.to);
             if (from == null || to == null) continue;
             boolean fromVisible = from.x + NODE_W >= viewport.left && from.x <= viewport.right
                     && from.y + NODE_H >= viewport.top && from.y <= viewport.bottom;
@@ -1023,7 +1071,7 @@ public final class GraphCanvasView extends View {
 
     private void drawConnectionPreview(Canvas canvas) {
         if (connectingFrom == null) return;
-        GraphDocument.Node source = graph.findNode(connectingFrom);
+        GraphDocument.Node source = findNodeFast(connectingFrom);
         if (source == null) return;
         float sx = outputX(source, connectingOutput);
         float sy = source.y + NODE_H;
@@ -1398,8 +1446,8 @@ public final class GraphCanvasView extends View {
 
         for (int i = graph.edges.size() - 1; i >= 0; i--) {
             GraphDocument.Edge edge = graph.edges.get(i);
-            GraphDocument.Node from = graph.findNode(edge.from);
-            GraphDocument.Node to = graph.findNode(edge.to);
+            GraphDocument.Node from = findNodeFast(edge.from);
+            GraphDocument.Node to = findNodeFast(edge.to);
             if (from == null || to == null) continue;
 
             float x0 = outputX(from, edge.output);
@@ -1492,7 +1540,7 @@ public final class GraphCanvasView extends View {
             // Snap the active node, then translate the whole group by the same
             // delta so relative spacing between selected nodes is preserved.
             for (String id : dragStartPositions.keySet()) {
-                GraphDocument.Node member = graph.findNode(id);
+                GraphDocument.Node member = findNodeFast(id);
                 if (member == null) continue;
                 member.x += shiftX;
                 member.y += shiftY;
@@ -1505,6 +1553,9 @@ public final class GraphCanvasView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)
+            refreshNodeLookup();
         scaleDetector.onTouchEvent(event);
         gestureDetector.onTouchEvent(event);
 
@@ -1645,7 +1696,7 @@ public final class GraphCanvasView extends View {
                                 nodeStartY = selected.y;
                                 if (selectedNodeIds.contains(selected.id) && selectedNodeIds.size() > 1) {
                                     for (String id : selectedNodeIds) {
-                                        GraphDocument.Node member = graph.findNode(id);
+                                        GraphDocument.Node member = findNodeFast(id);
                                         if (member != null)
                                             dragStartPositions.put(id, new float[] {member.x, member.y});
                                     }
@@ -1684,7 +1735,7 @@ public final class GraphCanvasView extends View {
                     float worldDy = dy / (density * zoom);
                     if (!dragStartPositions.isEmpty()) {
                         for (Map.Entry<String, float[]> item : dragStartPositions.entrySet()) {
-                            GraphDocument.Node member = graph.findNode(item.getKey());
+                            GraphDocument.Node member = findNodeFast(item.getKey());
                             if (member == null) continue;
                             member.x = item.getValue()[0] + worldDx;
                             member.y = item.getValue()[1] + worldDy;
@@ -1719,7 +1770,7 @@ public final class GraphCanvasView extends View {
                     }
                     String focusId = selectedNodeIds.isEmpty()
                             ? null : selectedNodeIds.iterator().next();
-                    setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+                    setSelectedNode(focusId == null ? null : findNodeFast(focusId));
                     selectionRect = null;
                     selectingRegion = false;
                     notifyMultiSelectionChanged();
@@ -1731,7 +1782,7 @@ public final class GraphCanvasView extends View {
                             if (connectionListener != null)
                                 connectionListener.onConnectionResult(true, "اتصال با موفقیت انجام شد.");
                         } else if (!moved) {
-                            GraphDocument.Node source = graph.findNode(connectingFrom);
+                            GraphDocument.Node source = findNodeFast(connectingFrom);
                             if (source != null && outputSelectionListener != null)
                                 outputSelectionListener.onOutputSelected(source, connectingOutput);
                             else if (connectionListener != null)
@@ -1752,8 +1803,8 @@ public final class GraphCanvasView extends View {
                     connectingOutput = null;
                 } else if (pendingEdgeSelection != null && !moved) {
                     GraphDocument.Edge edge = pendingEdgeSelection;
-                    GraphDocument.Node source = graph.findNode(edge.from);
-                    GraphDocument.Node target = graph.findNode(edge.to);
+                    GraphDocument.Node source = findNodeFast(edge.from);
+                    GraphDocument.Node target = findNodeFast(edge.to);
                     if (source != null && target != null && edgeSelectionListener != null) {
                         edgeSelectionListener.onEdgeSelected(source, edge.output, target);
                     }
@@ -1782,7 +1833,7 @@ public final class GraphCanvasView extends View {
                 if (draggingNode && selected != null) {
                     if (!dragStartPositions.isEmpty()) {
                         for (Map.Entry<String, float[]> item : dragStartPositions.entrySet()) {
-                            GraphDocument.Node member = graph.findNode(item.getKey());
+                            GraphDocument.Node member = findNodeFast(item.getKey());
                             if (member == null) continue;
                             member.x = item.getValue()[0];
                             member.y = item.getValue()[1];
@@ -1807,7 +1858,7 @@ public final class GraphCanvasView extends View {
                 suppressClickAfterMultitouch = false;
                 String focusId = selectedNodeIds.isEmpty()
                         ? null : selectedNodeIds.iterator().next();
-                setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+                setSelectedNode(focusId == null ? null : findNodeFast(focusId));
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 invalidate();
                 return true;
