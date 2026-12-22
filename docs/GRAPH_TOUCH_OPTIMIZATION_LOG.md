@@ -26,6 +26,8 @@
 - [x] Grid stroke and dot sizes remain visually stable across zoom levels.
 - [x] Visible-node culling avoids temporary bounds allocations.
 - [x] Edge rendering reuses its Bézier path and avoids temporary endpoint rectangles.
+- [x] Node endpoint lookups use a change-aware index instead of repeated linear scans.
+- [x] Output port definitions are reused instead of allocated repeatedly during rendering.
 
 ## Verification
 - [ ] Final branch-head Android build and APK validation.
