@@ -246,6 +246,9 @@ public final class GraphCanvasView extends View {
     public void setGraph(GraphDocument value) {
         if (value == null) throw new IllegalArgumentException("Graph cannot be null.");
         graph = value;
+        // A replaced document is a new cache domain even if ids and edge labels match.
+        nodeLookupSignature = Long.MIN_VALUE;
+        edgeLookupSignature = Long.MIN_VALUE;
         refreshNodeLookup();
         refreshEdgeLookup();
         setSelectedNode(null);
