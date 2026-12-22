@@ -1354,21 +1354,9 @@ public final class GraphCanvasView extends View {
             GraphDocument.Node node = graph.nodes.get(i);
             if ("flow.end".equals(node.kind)) continue;
             String[] options = outputKeys(node);
+            // Branch targets may overlap at low zoom; the nearest handle wins
+            // instead of always selecting the first branch in the list.
             float touchRadius = baseTouchRadius;
-
-            // Keep branch hit areas separate so true/false (and other parallel
-            // outputs) remain individually selectable when zoomed far out.
-            if (options.length > 1) {
-                float closestGap = Float.MAX_VALUE;
-                for (int a = 0; a < options.length; a++) {
-                    for (int b = a + 1; b < options.length; b++) {
-                        closestGap = Math.min(closestGap,
-                                Math.abs(outputX(node, options[a]) - outputX(node, options[b])));
-                    }
-                }
-                if (closestGap < Float.MAX_VALUE)
-                    touchRadius = Math.min(touchRadius, closestGap * 0.44f);
-            }
 
             for (String key : options) {
                 float distance = (float) Math.hypot(
