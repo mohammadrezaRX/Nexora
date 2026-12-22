@@ -1,0 +1,31 @@
+# Graph Touch & Canvas Optimization
+
+## Touch interaction
+- [x] Pinch zoom follows the gesture center.
+- [x] Two-finger pan moves the canvas without requiring zoom.
+- [x] Returning from multi-touch to one finger continues canvas panning.
+- [x] Three-or-more pointer transitions no longer leave the canvas in a stuck gesture state.
+- [x] Android touch-slop thresholds distinguish taps from drags.
+- [x] Long-press on empty canvas starts region selection.
+- [x] Double-tap timing and movement thresholds follow Android system settings.
+- [x] Parent scroll interception is disabled during an active canvas gesture and restored on release/cancel.
+- [x] Tap sequences are reset after drags, multi-touch, and interactions with other elements.
+- [x] Cancelled gestures restore the prior node/group selection.
+
+## Connection interaction
+- [x] A connection can be dropped on the destination block body rather than a tiny input port.
+- [x] Output touch targets scale with zoom.
+- [x] The nearest output branch wins when touch targets overlap at low zoom.
+- [x] Edge hit testing uses a coarse bounds check before curve-distance sampling.
+- [x] Edge selection tolerance remains usable across the zoom range.
+
+## Canvas rendering
+- [x] Canvas grid is included in the drawing pass.
+- [x] Grid spacing adapts when zoomed far out to avoid excessive line density.
+- [x] Grid stroke and dot sizes remain visually stable across zoom levels.
+- [x] Visible-node culling avoids temporary bounds allocations.
+- [x] Edge rendering reuses its Bézier path and avoids temporary endpoint rectangles.
+
+## Verification
+- [ ] Final branch-head Android build and APK validation.
+- [ ] Device testing for one-finger, two-finger, and three-finger gestures.
