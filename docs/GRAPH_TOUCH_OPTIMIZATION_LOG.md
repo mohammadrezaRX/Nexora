@@ -28,6 +28,9 @@
 - [x] Edge rendering reuses its Bézier path and avoids temporary endpoint rectangles.
 - [x] Node endpoint lookups use a change-aware index instead of repeated linear scans.
 - [x] Output port definitions are reused instead of allocated repeatedly during rendering.
+- [x] Connected outputs are indexed once instead of rescanning every edge for every visible port.
+- [x] Bézier edge culling uses the curve's control bounds so off-screen endpoints do not hide visible curves.
+- [x] Node icon paths, repeated rectangles, and dash effects are reused to reduce per-frame allocations.
 
 ## Verification
 - [ ] Final branch-head Android build and APK validation.
