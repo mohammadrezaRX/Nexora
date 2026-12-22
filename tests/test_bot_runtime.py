@@ -82,8 +82,34 @@ class RubikaTextSenderKeypadTests(unittest.IsolatedAsyncioTestCase):
         buttons = client.sent[0][2]["chat_keypad"]["rows"][0]["buttons"]
         self.assertEqual(buttons[0]["id"], "nx_0_0")
 
+    async def test_sender_builds_inline_keypad_payload_without_touching_chat_keypad(self):
+        class Client:
+            def __init__(self):
+                self.sent = []
+
+            async def send_message(self, chat_id, text, **kwargs):
+                self.sent.append((chat_id, text, kwargs))
+                return "inline-message"
+
+        client = Client()
+        sender = RubikaTextSender({"bot-1": client})
+        result = await sender.send_inline_keypad(
+            "bot-1", "chat-1", "فهرست",
+            [["◀ صفحه قبل", "صفحه بعد ▶"]],
+            [["previous-page", "next-page"]],
+        )
+        self.assertEqual(result, "inline-message")
+        kwargs = client.sent[0][2]
+        self.assertEqual(kwargs["inline_keypad"]["rows"][0]["buttons"], [
+            {"id": "previous-page", "type": "Simple", "button_text": "◀ صفحه قبل"},
+            {"id": "next-page", "type": "Simple", "button_text": "صفحه بعد ▶"},
+        ])
+        self.assertNotIn("chat_keypad", kwargs)
+        self.assertNotIn("chat_keypad_type", kwargs)
+
 
 class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    # Exercise inline pagination and stale callback handling.
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Path(self.temp.name) / "runtime.sqlite3"
@@ -369,6 +395,98 @@ class BotRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.runtime.support_store.get("active-bot", "customer-chat", ticket["ticket_id"])["status"],
             "waiting_operator",
         )
+
+
+    async def test_inline_keypad_page_navigation_resumes_data_store_node(self):
+        self.vault.items["cred-1"] = "secret-token"
+        self.add_bot(bot_id="active-bot", status="active", version_status="published")
+        with transaction(self.db) as con:
+            con.execute("DELETE FROM bot_edges WHERE bot_id='active-bot' AND version=1")
+            con.execute("DELETE FROM bot_nodes WHERE bot_id='active-bot' AND version=1")
+            nodes = [
+                ("trigger", "trigger.message", {}),
+                ("browse", "data.store", {
+                    "operation": "list", "collection": "catalog", "scope": "bot",
+                    "record_id": "", "id_prefix": "", "id_variable": "",
+                    "result_variable": "browse_result", "fields": {}, "field_variables": {},
+                    "items_per_message": 5, "sort_by": "id", "sort_order": "asc",
+                    "display_template": "نام: {{name}}",
+                    "empty_template": "خالی", "inline_navigation": True,
+                }),
+                ("end", "flow.end", {}),
+            ]
+            con.executemany(
+                """INSERT INTO bot_nodes
+                   (bot_id, version, node_id, node_kind, config_json)
+                   VALUES ('active-bot', 1, ?, ?, ?)""",
+                [(node_id, kind, json.dumps(config, ensure_ascii=False))
+                 for node_id, kind, config in nodes],
+            )
+            con.executemany(
+                """INSERT INTO bot_edges
+                   (bot_id, version, source_node_id, output_key, target_node_id)
+                   VALUES ('active-bot', 1, ?, ?, ?)""",
+                [("trigger", "next", "browse"), ("browse", "success", "end"),
+                 ("browse", "not_found", "end")],
+            )
+
+        for index in range(1, 8):
+            self.runtime.data_store.create(
+                "active-bot", "bot", "active-bot", "catalog",
+                {"name": f"Item {index}"}, record_id=f"item-{index:02d}",
+            )
+        self.runtime.load()
+        client = self.clients[0]
+
+        first = RubikaUpdate.from_api({
+            "type": "NewMessage", "chat_id": "chat-1",
+            "new_message": {"sender_id": "user-1", "text": "فهرست"},
+        })
+        await self.runtime("active-bot", first)
+        first_message = client.sent[-1][1]
+        for index in range(1, 6):
+            self.assertIn(f"نام: Item {index}", first_message)
+        self.assertNotIn("Item 6", first_message)
+        self.assertEqual(first_message.count("نام:"), 5)
+        self.assertEqual(client.keypads[-1][2]["inline_keypad"]["rows"][0]["buttons"][0]["button_text"], "بعدی ▶")
+        navigation_id = client.keypads[-1][2]["inline_keypad"]["rows"][0]["buttons"][0]["id"]
+
+        next_page = RubikaUpdate.from_api({
+            "type": "ReceiveInlineMessage",
+            "inline_message": {
+                "chat_id": "chat-1", "sender_id": "user-1",
+                "message_id": "inline-click", "text": "بعد ▶",
+                "aux_data": {"button_id": navigation_id},
+            },
+        })
+        await self.runtime("active-bot", next_page)
+        second_message = client.sent[-1][1]
+        self.assertIn("نام: Item 6", second_message)
+        self.assertIn("نام: Item 7", second_message)
+        self.assertNotIn("Item 5", second_message)
+        self.assertEqual(second_message.count("نام:"), 2)
+
+        with managed_connection(self.db) as con:
+            execution = con.execute(
+                "SELECT execution_id FROM executions WHERE bot_id='active-bot' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+            trace = con.execute(
+                "SELECT node_id FROM execution_steps WHERE execution_id=? ORDER BY step_index",
+                (execution["execution_id"],),
+            ).fetchall()
+        self.assertEqual([row["node_id"] for row in trace], ["browse", "end"])
+
+        sent_before_stale_click = len(client.sent)
+        stale_click = RubikaUpdate.from_api({
+            "type": "ReceiveInlineMessage",
+            "inline_message": {
+                "chat_id": "chat-1", "sender_id": "user-1",
+                "message_id": "old-inline-click", "text": "بعد ▶",
+                "aux_data": {"button_id": navigation_id},
+            },
+        })
+        await self.runtime("active-bot", stale_click)
+        self.assertEqual(len(client.sent), sent_before_stale_click)
 
     async def test_missing_credential_skips_only_that_bot(self):
         self.add_bot(bot_id="active-bot", status="active", version_status="published")

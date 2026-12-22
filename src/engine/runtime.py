@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import re
@@ -24,16 +25,91 @@ from src.engine.registry import (
     build_builtin_registry,
 )
 from src.engine.validation import validate_definition
-from src.engine.template_customization import default_values, schema_from_nodes
+from src.engine.template_customization import (
+    default_values, schema_from_nodes, customization_graph_from_nodes,
+)
 
 
 logger = logging.getLogger(__name__)
-_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
+_PLACEHOLDER = re.compile(r"{{\s*((?:(?:user|bot|template|form)\.)?[A-Za-z_][A-Za-z0-9_]*)\s*}}")
+
+
+def _normalize_group_text(value: Any) -> str:
+    """Normalize Persian/Arabic letter variants and diacritics for moderation."""
+    normalized = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    normalized = normalized.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
+    return re.sub(r"[\u064B-\u065F\u0670\u0640]", "", normalized)
+
+
+def _coerce_data_store_fields(fields: dict[str, Any], field_types: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(fields, dict):
+        raise ValueError("فیلدهای مخزن داده باید یک مجموعه اطلاعات معتبر باشند.")
+    if not isinstance(field_types, dict):
+        raise ValueError("نوع فیلدهای مخزن داده معتبر نیست.")
+
+    result = dict(fields)
+    true_values = {"true", "1", "yes", "y", "on", "بله", "درست"}
+    false_values = {"false", "0", "no", "n", "off", "خیر", "نه", "نادرست"}
+    digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬", "01234567890123456789.,")
+
+    for name, kind in field_types.items():
+        if name not in result:
+            raise ValueError(f"فیلد «{name}» برای تبدیل نوع وجود ندارد.")
+        value = result[name]
+        if kind == "text":
+            if value is not None and not isinstance(value, str):
+                result[name] = str(value)
+        elif kind == "number":
+            if isinstance(value, bool):
+                raise ValueError(f"مقدار فیلد «{name}» باید عدد باشد.")
+            if isinstance(value, (int, float)):
+                number = Decimal(str(value))
+            else:
+                raw = str(value if value is not None else "").strip().translate(digit_map)
+                raw = raw.replace(",", "")
+                try:
+                    number = Decimal(raw)
+                except (InvalidOperation, ValueError):
+                    raise ValueError(f"مقدار فیلد «{name}» باید عدد معتبر باشد.") from None
+            if not number.is_finite():
+                raise ValueError(f"مقدار فیلد «{name}» باید عدد محدود و معتبر باشد.")
+            if number == number.to_integral_value():
+                result[name] = int(number)
+            else:
+                converted = float(number)
+                if not math.isfinite(converted):
+                    raise ValueError(f"مقدار فیلد «{name}» خارج از محدودهٔ عددی پشتیبانی‌شده است.")
+                result[name] = converted
+        elif kind == "boolean":
+            if isinstance(value, bool):
+                result[name] = value
+            elif isinstance(value, (int, float)) and value in (0, 1):
+                result[name] = bool(value)
+            else:
+                normalized = str(value if value is not None else "").strip().casefold()
+                if normalized in true_values:
+                    result[name] = True
+                elif normalized in false_values:
+                    result[name] = False
+                else:
+                    raise ValueError(f"مقدار فیلد «{name}» باید درست یا نادرست باشد.")
+        else:
+            raise ValueError(f"نوع فیلد «{name}» پشتیبانی نمی‌شود.")
+    return result
+
 
 
 class TextSender(Protocol):
     async def send_text(self, bot_id: str, chat_id: str, text: str) -> str:
         """Send a text message and return the platform message ID."""
+
+    async def is_chat_admin(self, bot_id: str, chat_id: str, user_id: str) -> bool: ...
+    async def delete_message(self, bot_id: str, chat_id: str, message_id: str) -> None: ...
+    async def ban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None: ...
+    async def unban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None: ...
+    async def get_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> dict[str, Any]: ...
+    async def get_chat_member_count(self, bot_id: str, chat_id: str) -> int: ...
+    async def get_chat_administrators(self, bot_id: str, chat_id: str) -> list[dict[str, Any]]: ...
 
 
 class BlockTimeoutError(TimeoutError):
@@ -52,6 +128,7 @@ class ExecutionContext:
     user_variables: dict[str, Any] = field(default_factory=dict)
     bot_variables: dict[str, Any] = field(default_factory=dict)
     template_variables: dict[str, Any] = field(default_factory=dict)
+    form_variables: dict[str, Any] = field(default_factory=dict)
     loop_counters: dict[str, int] = field(default_factory=dict)
     incoming_file_id: str | None = None
     incoming_file_name: str | None = None
@@ -207,17 +284,26 @@ class BotEngine:
                 logger.warning("Could not load user state (%s)", type(exc).__name__)
 
         template_variables: dict[str, Any] = {}
+        form_variables: dict[str, Any] = {}
+        customization_graph = None
         try:
+            customization_graph = customization_graph_from_nodes(definition.nodes)
             customization_schema = schema_from_nodes(definition.nodes)
             if customization_schema is not None:
-                if self.template_settings_store is not None:
-                    template_variables = await asyncio.to_thread(
+                configured_values = (
+                    await asyncio.to_thread(
                         self.template_settings_store.load_values,
                         definition.bot_id,
                         customization_schema,
                     )
+                    if self.template_settings_store is not None
+                    else default_values(customization_schema)
+                )
+                if customization_graph is not None:
+                    form_variables = configured_values
                 else:
-                    template_variables = default_values(customization_schema)
+                    # Legacy NXB v8 packages exposed the form values directly.
+                    template_variables = configured_values
         except Exception as exc:
             logger.warning(
                 "Could not load template settings for bot %s (%s)",
@@ -235,16 +321,66 @@ class BotEngine:
             user_variables=user_variables,
             bot_variables=bot_variables,
             template_variables=template_variables,
+            form_variables=form_variables,
             incoming_file_id=incoming_file_id,
             incoming_file_name=incoming_file_name,
             incoming_mime_type=incoming_mime_type,
         )
+        if customization_graph is not None:
+            try:
+                await self._execute_template_workflow(customization_graph, context)
+            except Exception as exc:
+                logger.warning(
+                    "Customization workflow failed closed for bot %s (%s)",
+                    definition.bot_id, type(exc).__name__,
+                )
+                context.template_variables.clear()
 
         trace: list[ExecutionStep] = []
         active_input_id = variables.get("__active_input_node")
         resume_node = nodes.get(active_input_id) if isinstance(active_input_id, str) else None
+        navigation_node_id = None
+        if button_id and self.conversation_store is not None:
+            raw_actions = variables.get("__store_nav_actions")
+            if isinstance(raw_actions, str):
+                try:
+                    actions = json.loads(raw_actions)
+                except (TypeError, json.JSONDecodeError):
+                    actions = {}
+                action = actions.get(button_id) if isinstance(actions, dict) else None
+                if isinstance(action, dict):
+                    candidate_id = action.get("node_id")
+                    candidate_page = action.get("page")
+                    candidate_node = nodes.get(candidate_id) if isinstance(candidate_id, str) else None
+                    if (
+                        candidate_node is not None
+                        and candidate_node.kind == "data.store"
+                        and candidate_node.config.get("operation") == "list"
+                        and isinstance(candidate_page, int)
+                        and not isinstance(candidate_page, bool)
+                        and candidate_page >= 1
+                    ):
+                        navigation_node_id = candidate_id
+                        variables["__store_requested_page"] = candidate_page
+                        try:
+                            await asyncio.to_thread(
+                                self.conversation_store.delete,
+                                definition.bot_id, chat_id, "__store_nav_actions",
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "Could not consume data-store navigation action (%s)",
+                                type(exc).__name__,
+                            )
+        # Old/foreign page buttons must never restart the bot's normal entry flow.
+        stale_navigation_click = bool(
+            button_id and button_id.startswith("ds_") and navigation_node_id is None
+        )
         current_id: str | None = (
-            resume_node.node_id
+            None if stale_navigation_click else
+            navigation_node_id
+            if navigation_node_id is not None
+            else resume_node.node_id
             if resume_node is not None and resume_node.kind == "input.capture"
             else definition.entry_node_id
         )
@@ -366,6 +502,59 @@ class BotEngine:
         }
         return result
 
+    async def _execute_template_workflow(
+        self, graph: dict[str, Any], parent_context: ExecutionContext,
+    ) -> None:
+        """Run the isolated customization graph before the main bot graph."""
+        raw_nodes = graph["nodes"]
+        raw_edges = graph["edges"]
+        nodes = {
+            item["id"]: Node(
+                node_id=item["id"], kind=item["kind"], config=dict(item.get("config") or {})
+            )
+            for item in raw_nodes
+        }
+        edges = {
+            (item["from"], item["output"]): item["to"]
+            for item in raw_edges
+        }
+        # The child context is deliberately separate: local variables and form inputs
+        # never leak into the live conversation or persistent user/bot state.
+        context = ExecutionContext(
+            bot_id=parent_context.bot_id,
+            chat_id=parent_context.chat_id,
+            message_text="",
+            sender_id=parent_context.sender_id,
+            variables={},
+            template_variables={},
+            form_variables=dict(parent_context.form_variables),
+        )
+        current_id = graph["entryNodeId"]
+        steps = 0
+        while current_id is not None:
+            steps += 1
+            if steps > 200:
+                raise RuntimeError("Customization workflow exceeded its step limit.")
+            node = nodes.get(current_id)
+            if node is None:
+                raise RuntimeError("Customization workflow references a missing node.")
+            if node.kind == "trigger.message" or node.kind == "template.form_field":
+                output = "next"
+            elif node.kind in {"logic.condition", "data.set_variable"}:
+                output = await self._execute_node(node, context)
+            elif node.kind == "template.output":
+                key = str(node.config["key"])
+                value = self._render(str(node.config["value"]), context)
+                context.template_variables[key] = self._normalize_message_text(value)
+                output = "next"
+            elif node.kind == "flow.end":
+                output = None
+            else:
+                raise RuntimeError("A block is not permitted in the customization workflow.")
+            current_id = edges.get((node.node_id, output)) if output is not None else None
+        parent_context.template_variables = dict(context.template_variables)
+        parent_context.form_variables.clear()
+
     @staticmethod
     def _variable_value(context: ExecutionContext, name: str):
         if name.startswith("user."):
@@ -374,6 +563,8 @@ class BotEngine:
             return context.bot_variables.get(name[4:])
         if name.startswith("template."):
             return context.template_variables.get(name[9:])
+        if name.startswith("form."):
+            return context.form_variables.get(name[5:])
         return context.variables.get(name)
 
     async def _set_variable_value(
@@ -570,6 +761,266 @@ class BotEngine:
                 raise BlockTimeoutError from None
             return "next"
 
+        if node.kind == "group.moderate_message":
+            # Composite moderation module used by the dedicated Group Manager editor.
+            # State is scoped by bot + sender; each key includes the current chat ID.
+            if not context.sender_id:
+                return "next"
+
+            text = _normalize_group_text(context.message_text)
+            violations: list[str] = []
+            if bool(config.get("link_filter", False)) and re.search(r"(?:https?://|www\.)\S+", text):
+                violations.append("link")
+
+            raw_keywords = config.get("keywords", "")
+            if bool(config.get("keyword_filter", False)) and isinstance(raw_keywords, str):
+                keywords = [_normalize_group_text(item).strip()
+                            for item in raw_keywords.splitlines() if item.strip()]
+                if any(word in text for word in keywords):
+                    violations.append("keyword")
+
+            now = time.time()
+            state_key = "__nx_group_state_" + context.chat_id
+            state = context.user_variables.get(state_key)
+            if not isinstance(state, dict):
+                state = {}
+
+            slow_seconds = int(config.get("slow_mode_seconds", 0) or 0)
+            last_at = float(state.get("last_message_at", 0) or 0)
+            if slow_seconds and last_at and now - last_at < slow_seconds:
+                violations.append("slow_mode")
+            state["last_message_at"] = now
+
+            # Sliding-window flood protection catches bursts of different messages,
+            # complementing Slow Mode (minimum spacing) and duplicate detection.
+            flood_window = int(config.get("flood_window_seconds", 0) or 0)
+            flood_limit = int(config.get("flood_max_messages", 5) or 5)
+            if flood_window:
+                recent = state.get("recent_message_times", [])
+                if not isinstance(recent, list):
+                    recent = []
+                recent = [float(stamp) for stamp in recent
+                          if isinstance(stamp, (int, float)) and now - float(stamp) <= flood_window]
+                recent.append(now)
+                if len(recent) > flood_limit:
+                    violations.append("flood")
+                state["recent_message_times"] = recent[-flood_limit:]
+
+            duplicate_window = int(config.get("duplicate_window_seconds", 0) or 0)
+            max_repeats = int(config.get("max_repeats", 3) or 3)
+            normalized_text = " ".join(text.split())
+            previous_text = str(state.get("last_message_text", ""))
+            previous_at = float(state.get("last_message_at_for_duplicate", 0) or 0)
+            repeats = int(state.get("repeat_count", 0) or 0)
+            if duplicate_window and normalized_text and normalized_text == previous_text and now - previous_at <= duplicate_window:
+                repeats += 1
+                if repeats >= max_repeats:
+                    violations.append("duplicate")
+            else:
+                repeats = 1
+            state["last_message_text"] = normalized_text[:2048]
+            state["last_message_at_for_duplicate"] = now
+            state["repeat_count"] = repeats
+
+            warning_limit = int(config.get("warning_limit", 0) or 0)
+            warning_key = "__nx_group_warnings_" + context.chat_id
+            warnings = int(context.user_variables.get(warning_key, 0) or 0)
+            if violations:
+                warnings += 1
+                await self._set_variable_value(context, state_key, state, "user", 2_592_000)
+                if context.message_id:
+                    delete_method = getattr(self.sender, "delete_message", None)
+                    if delete_method is not None:
+                        try:
+                            await asyncio.wait_for(
+                                delete_method(context.bot_id, context.chat_id, context.message_id),
+                                timeout=self.send_timeout_seconds,
+                            )
+                        except TimeoutError:
+                            raise BlockTimeoutError from None
+                if warning_limit:
+                    await self._set_variable_value(context, warning_key, warnings, "user", 2_592_000)
+                    # Escalate exactly once when the configured threshold is reached.
+                    if warnings == warning_limit and str(config.get("warning_action", "warn")) == "ban":
+                        ban_method = getattr(self.sender, "ban_chat_member", None)
+                        if ban_method is not None:
+                            try:
+                                await asyncio.wait_for(
+                                    ban_method(context.bot_id, context.chat_id, context.sender_id),
+                                    timeout=self.send_timeout_seconds,
+                                )
+                            except TimeoutError:
+                                raise BlockTimeoutError from None
+                    if warnings == warning_limit:
+                        warning_text = str(config.get("warning_text", "")).strip()
+                        if warning_text:
+                            try:
+                                await asyncio.wait_for(
+                                    self.sender.send_text(context.bot_id, context.chat_id, warning_text),
+                                    timeout=self.send_timeout_seconds,
+                                )
+                            except TimeoutError:
+                                raise BlockTimeoutError from None
+            else:
+                await self._set_variable_value(context, state_key, state, "user", 2_592_000)
+
+            if self.generic_record_store is not None and bool(config.get("log_activity", True)):
+                try:
+                    record_id = uuid.uuid4().hex
+                    await asyncio.to_thread(
+                        self.generic_record_store.upsert,
+                        context.bot_id, context.chat_id, "group_activity", record_id,
+                        {"sender_id": context.sender_id, "event": "moderation" if violations else "message",
+                         "violations": ",".join(violations), "created_at": int(now)},
+                    )
+                    prune = getattr(self.generic_record_store, "prune_older_than_days", None)
+                    if prune is not None:
+                        await asyncio.to_thread(
+                            prune, context.bot_id, context.chat_id, "group_activity",
+                            int(config.get("report_retention_days", 30)),
+                        )
+                except Exception as exc:
+                    logger.warning("Could not persist group activity record (%s)", type(exc).__name__)
+            return "next"
+
+        if node.kind == "group.slow_mode":
+            if not context.sender_id:
+                return "allowed"
+            seconds = int(config["seconds"])
+            key = "__nexora_slow_mode_until_" + context.chat_id
+            now = time.time()
+            try:
+                until = float(context.user_variables.get(key, 0) or 0)
+            except (TypeError, ValueError):
+                until = 0
+            if now < until:
+                if context.message_id:
+                    delete_method = getattr(self.sender, "delete_message", None)
+                    if delete_method is not None:
+                        try:
+                            await asyncio.wait_for(
+                                delete_method(context.bot_id, context.chat_id, context.message_id),
+                                timeout=self.send_timeout_seconds,
+                            )
+                        except TimeoutError:
+                            raise BlockTimeoutError from None
+                return "limited"
+            await self._set_variable_value(context, key, now + seconds, "user", seconds + 2)
+            return "allowed"
+
+        if node.kind == "group.check_admin":
+            user_id = self._render(
+                str(config.get("user_id", "{{sender_id}}")), context
+            ).strip() or str(context.sender_id or "")
+            sender_method = getattr(self.sender, "is_chat_admin", None)
+            if not user_id or sender_method is None:
+                return "false"
+            try:
+                is_admin = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, user_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            except Exception as exc:
+                # A failed role lookup must never grant administrative access.
+                logger.warning(
+                    "Group admin check failed closed for bot %s (%s)",
+                    context.bot_id, type(exc).__name__,
+                )
+                return "false"
+            return "true" if is_admin is True else "false"
+
+        if node.kind == "group.delete_message":
+            message_id = self._render(
+                str(config.get("message_id", "{{message_id}}")), context
+            ).strip() or str(context.message_id or "")
+            if not message_id:
+                raise ValueError("برای حذف پیام، شناسهٔ پیام در دسترس نیست.")
+            sender_method = getattr(self.sender, "delete_message", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group message deletion.")
+            try:
+                await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, message_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            return "next"
+
+        if node.kind in {"group.ban_member", "group.unban_member"}:
+            user_id = self._render(str(config["user_id"]), context).strip()
+            if not user_id:
+                raise ValueError("شناسهٔ عضو گروه خالی است.")
+            method_name = "ban_chat_member" if node.kind == "group.ban_member" else "unban_chat_member"
+            sender_method = getattr(self.sender, method_name, None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group member moderation.")
+            try:
+                await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, user_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            return "next"
+
+        if node.kind == "group.get_member":
+            user_id = self._render(str(config["user_id"]), context).strip()
+            if not user_id:
+                raise ValueError("شناسهٔ عضو گروه خالی است.")
+            sender_method = getattr(self.sender, "get_chat_member", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group member lookup.")
+            try:
+                member = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id, user_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            if not isinstance(member, dict):
+                raise ValueError("اطلاعات عضو گروه معتبر نیست.")
+            context.variables[str(config["result_variable"])] = json.dumps(
+                member, ensure_ascii=False, separators=(",", ":"), default=str,
+            )
+            return "next"
+
+        if node.kind == "group.member_count":
+            sender_method = getattr(self.sender, "get_chat_member_count", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group member counts.")
+            try:
+                count = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError("تعداد اعضای گروه معتبر نیست.")
+            context.variables[str(config["result_variable"])] = count
+            return "next"
+
+        if node.kind == "group.get_administrators":
+            sender_method = getattr(self.sender, "get_chat_administrators", None)
+            if sender_method is None:
+                raise RuntimeError("The configured sender does not support group administrator lookup.")
+            try:
+                admins = await asyncio.wait_for(
+                    sender_method(context.bot_id, context.chat_id),
+                    timeout=self.send_timeout_seconds,
+                )
+            except TimeoutError:
+                raise BlockTimeoutError from None
+            if not isinstance(admins, list):
+                raise ValueError("فهرست مدیران گروه معتبر نیست.")
+            context.variables[str(config["result_variable"])] = json.dumps(
+                admins, ensure_ascii=False, separators=(",", ":"), default=str,
+            )
+            return "next"
+
         if node.kind == "data.record":
             if self.generic_record_store is None:
                 raise RuntimeError("Generic record storage is not configured.")
@@ -726,6 +1177,7 @@ class BotEngine:
                     return {str(key): render_nested(item) for key, item in value.items()}
                 return value
             fields = render_nested(raw_fields)
+            fields = _coerce_data_store_fields(fields, config.get("field_types", {}))
             record_id = self._render(str(config.get("record_id", "")), context).strip()
             if operation == "create":
                 record = await asyncio.to_thread(
@@ -747,20 +1199,141 @@ class BotEngine:
                 )
                 record = {"id": record_id, "collection": collection, "fields": {}} if deleted else None
             elif operation == "list":
-                records = await asyncio.to_thread(
-                    self.data_store.list, context.bot_id, scope, scope_id, collection,
-                    int(config.get("limit", 50)),
+                requested_page = context.variables.pop(
+                    "__store_requested_page", config.get("start_page", 1)
                 )
-                record = {"records": records, "collection": collection}
+                items_per_message = int(config.get("items_per_message", config.get("page_size", config.get("limit", 5))))
+                category_field = str(config.get("category_field", "")).strip()
+                category_value = self._render(str(config.get("category_value", "")), context)
+                filter_field = str(config.get("filter_field", "")).strip()
+                filter_value = self._render(str(config.get("filter_value", "")), context)
+                record = await asyncio.to_thread(
+                    self.data_store.list_page,
+                    context.bot_id, scope, scope_id, collection,
+                    page=int(requested_page), page_size=items_per_message,
+                    category_field=category_field,
+                    category_value=category_value if category_field and category_value != "" else None,
+                    filter_field=filter_field,
+                    filter_operator=str(config.get("filter_operator", "eq")),
+                    filter_value=filter_value if filter_field and filter_value != "" else None,
+                    sort_by=str(config.get("sort_by", "updated_at")),
+                    sort_order=str(config.get("sort_order", "desc")),
+                )
+                record["collection"] = collection
             else:
                 raise ValueError("Unsupported structured data operation.")
 
-            if record is None:
+            if record is None or (operation == "list" and not record.get("records")):
                 context.variables["store_found"] = False
+                if operation == "list":
+                    context.variables.update({
+                        "store_count": 0,
+                        "store_page": int(record.get("page", 1)) if record else 1,
+                        "store_pages": 0,
+                        "store_total": 0,
+                    })
+                    if self.conversation_store is not None:
+                        await asyncio.to_thread(
+                            self.conversation_store.delete,
+                            context.bot_id, context.chat_id, "__store_nav_actions",
+                        )
+                    empty_text = self._render(
+                        str(config.get("empty_template", "موردی برای نمایش پیدا نشد.")), context,
+                    )
+                    try:
+                        await asyncio.wait_for(
+                            self.sender.send_text(context.bot_id, context.chat_id, empty_text),
+                            timeout=self.send_timeout_seconds,
+                        )
+                    except TimeoutError:
+                        raise BlockTimeoutError from None
                 return "not_found"
+
             context.variables["store_found"] = True
             if operation == "list":
-                context.variables["store_count"] = len(record["records"])
+                context.variables.update({
+                    "store_count": record["total_count"],
+                    "store_page": record["page"],
+                    "store_pages": record["total_pages"],
+                    "store_total": record["total_count"],
+                })
+                display_template = str(config.get(
+                    "display_template", "نام: {{name}}"
+                )).strip()
+                if not display_template:
+                    display_template = "نام: {{name}}"
+                rendered_records = []
+                first_index = (record["page"] - 1) * record["page_size"] + 1
+                for index, item in enumerate(record["records"], start=first_index):
+                    values = dict(item.get("fields") or {})
+                    values.update({
+                        "id": item.get("id", ""),
+                        "record_id": item.get("id", ""),
+                        "created_at": item.get("created_at", ""),
+                        "updated_at": item.get("updated_at", ""),
+                        "store_page": record["page"],
+                        "store_pages": record["total_pages"],
+                        "store_total": record["total_count"],
+                        "store_count": record["total_count"],
+                        "index": index,
+                    })
+                    rendered_records.append(
+                        self._render_data_record(display_template, context, values)
+                    )
+                body = "\n\n".join(rendered_records)
+                footer_template = str(config.get("page_footer", "")).strip()
+                if footer_template:
+                    body += "\n\n" + self._render(footer_template, context)
+                body = self._normalize_message_text(body)
+                if len(body) > MAX_MESSAGE_CHARS:
+                    body = body[:MAX_MESSAGE_CHARS - 1].rstrip() + "…"
+
+                inline_enabled = bool(config.get("inline_navigation", True))
+                inline_method = getattr(self.sender, "send_inline_keypad", None)
+                buttons = []
+                button_ids = []
+                actions = {}
+                if inline_enabled and inline_method is not None and self.conversation_store is not None:
+                    button_row = []
+                    id_row = []
+                    if record["has_previous"]:
+                        previous_id = "ds_" + secrets.token_urlsafe(8)
+                        button_row.append(str(config.get("previous_label", "◀ قبلی"))[:64])
+                        id_row.append(previous_id)
+                        actions[previous_id] = {"node_id": node.node_id, "page": record["page"] - 1}
+                    if record["has_next"]:
+                        next_id = "ds_" + secrets.token_urlsafe(8)
+                        button_row.append(str(config.get("next_label", "بعدی ▶"))[:64])
+                        id_row.append(next_id)
+                        actions[next_id] = {"node_id": node.node_id, "page": record["page"] + 1}
+                    if button_row:
+                        buttons = [button_row]
+                        button_ids = [id_row]
+                try:
+                    if buttons:
+                        await asyncio.to_thread(
+                            self.conversation_store.set,
+                            context.bot_id, context.chat_id, "__store_nav_actions",
+                            json.dumps(actions, ensure_ascii=False, separators=(",", ":")), 2592000,
+                        )
+                        await asyncio.wait_for(
+                            inline_method(
+                                context.bot_id, context.chat_id, body, buttons, button_ids,
+                            ),
+                            timeout=self.send_timeout_seconds,
+                        )
+                    else:
+                        if self.conversation_store is not None:
+                            await asyncio.to_thread(
+                                self.conversation_store.delete,
+                                context.bot_id, context.chat_id, "__store_nav_actions",
+                            )
+                        await asyncio.wait_for(
+                            self.sender.send_text(context.bot_id, context.chat_id, body),
+                            timeout=self.send_timeout_seconds,
+                        )
+                except TimeoutError:
+                    raise BlockTimeoutError from None
             else:
                 stored_id = str(record.get("id", record_id))
                 context.variables["store_id"] = stored_id
@@ -802,6 +1375,7 @@ class BotEngine:
                 variable_name[5:] in context.user_variables if variable_name.startswith("user.")
                 else variable_name[4:] in context.bot_variables if variable_name.startswith("bot.")
                 else variable_name[9:] in context.template_variables if variable_name.startswith("template.")
+                else variable_name[5:] in context.form_variables if variable_name.startswith("form.")
                 else variable_name in context.variables
             )
             operator = str(config["operator"])
@@ -1502,8 +2076,35 @@ class BotEngine:
                 context.bot_variables.get(key[4:], "")
                 if key.startswith("bot.") else
                 context.template_variables.get(key[9:], "")
-                if key.startswith("template.") else context.variables.get(key, "")
+                if key.startswith("template.") else
+                context.form_variables.get(key[5:], "")
+                if key.startswith("form.") else context.variables.get(key, "")
             )
+            return str(value)
+
+        return _PLACEHOLDER.sub(replace, template)
+
+    @staticmethod
+    def _render_data_record(template: str, context: ExecutionContext, fields: dict[str, Any]) -> str:
+        def replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key in fields:
+                value = fields[key]
+            else:
+                value = (
+                    context.user_variables.get(key[5:], "")
+                    if key.startswith("user.") else
+                    context.bot_variables.get(key[4:], "")
+                    if key.startswith("bot.") else
+                    context.template_variables.get(key[9:], "")
+                    if key.startswith("template.") else
+                    context.form_variables.get(key[5:], "") if key.startswith("form.")
+                    else context.variables.get(key, "")
+                )
+            if value is None:
+                return ""
+            if isinstance(value, (dict, list)):
+                return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
             return str(value)
 
         return _PLACEHOLDER.sub(replace, template)

@@ -16,9 +16,11 @@ import android.text.StaticLayout;
 import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -45,9 +47,43 @@ public final class GraphCanvasView extends View {
     private static final float NODE_H = 112f;
     private static final float PORT_R = 10f;
     private static final float GRID = 30f;
+    private static final String[] OUTPUT_NEXT = {"next"};
+    private static final String[] OUTPUT_TRUE_FALSE = {"true", "false"};
+    private static final String[] OUTPUT_ALLOWED_LIMITED = {"allowed", "limited"};
+    private static final String[] OUTPUT_CAPTURE = {"captured", "waiting", "invalid", "exhausted"};
+    private static final String[] OUTPUT_BODY_DONE = {"body", "done"};
+    private static final String[] OUTPUT_PROCEED_SKIPPED = {"proceed", "skipped"};
+    private static final String[] OUTPUT_SUCCESS_FAILED = {"success", "failed"};
+    private static final String[] OUTPUT_SUCCESS_NOT_FOUND = {"success", "not_found"};
+    private static final String[] OUTPUT_SENT_FAILED = {"sent", "failed"};
+    private static final String[] OUTPUT_EXISTS_MISSING = {"exists", "missing"};
+    private static final String[] OUTPUT_DELETED_NOT_FOUND = {"deleted", "not_found"};
+    private static final String[] OUTPUT_FOUND_NOT_FOUND = {"found", "not_found"};
+    private static final String[] OUTPUT_UPDATED_NOT_FOUND = {"updated", "not_found"};
+    private static final String[] OUTPUT_SENT_UNCONFIGURED = {"sent", "unconfigured"};
+    private static final String[] OUTPUT_NONE = new String[0];
 
     private GraphDocument graph;
+    private final Map<String, GraphDocument.Node> nodeLookup = new HashMap<>();
+    private long nodeLookupSignature = Long.MIN_VALUE;
+    private final Map<String, Set<String>> connectedOutputsByNode = new HashMap<>();
+    private long edgeLookupSignature = Long.MIN_VALUE;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path edgePath = new Path();
+    private final Path iconPath = new Path();
+    private final Path connectionPreviewPath = new Path();
+    private final RectF scratchRect = new RectF();
+    private final RectF nodeBoundsScratch = new RectF();
+    private final RectF edgeLabelScratch = new RectF();
+    private static final float[] EDGE_DASH_INTERVALS = {3f, 12f};
+    private static final float[] SELECTION_DASH_INTERVALS = {7f, 4f};
+    private static final float[] UNREACHABLE_DASH_INTERVALS = {7f, 4f};
+    private static final DashPathEffect SELECTION_DASH =
+            new DashPathEffect(SELECTION_DASH_INTERVALS, 0f);
+    private static final DashPathEffect UNREACHABLE_DASH =
+            new DashPathEffect(UNREACHABLE_DASH_INTERVALS, 0f);
+    private DashPathEffect animatedEdgeDash =
+            new DashPathEffect(EDGE_DASH_INTERVALS, 0f);
     private final LinkedHashMap<String, StaticLayout> textLayoutCache =
             new LinkedHashMap<String, StaticLayout>(96, 0.75f, true) {
                 @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, StaticLayout> eldest) {
@@ -57,6 +93,9 @@ public final class GraphCanvasView extends View {
     private final float density;
     private Bitmap textureTile;
     private final ScaleGestureDetector scaleDetector;
+    private final GestureDetector gestureDetector;
+    private final int touchSlop;
+    private final int doubleTapSlop;
     private GraphDocument.Node selected;
     private SelectionListener selectionListener;
     private ConnectionListener connectionListener;
@@ -80,12 +119,19 @@ public final class GraphCanvasView extends View {
     private float zoom = 0.88f;
     private float downX;
     private float downY;
+    private float touchStartX;
+    private float touchStartY;
+    private float previousScaleFocusX;
+    private float previousScaleFocusY;
     private float nodeStartX;
     private float nodeStartY;
     private boolean draggingNode;
     private boolean panning;
     private boolean moved;
     private boolean multiTouch;
+    private boolean suppressClickAfterMultitouch;
+    private boolean longPressSelecting;
+    private boolean hasScaleFocus;
     private String connectingFrom;
     private String connectingOutput;
     private GraphDocument.Edge pendingEdgeSelection;
@@ -110,22 +156,78 @@ public final class GraphCanvasView extends View {
     public GraphCanvasView(Context context, GraphDocument graph) {
         super(context);
         this.graph = graph;
+        refreshNodeLookup();
+        refreshEdgeLookup();
         density = getResources().getDisplayMetrics().density;
         int textureResource = getResources().getIdentifier("grain_tile", "drawable", context.getPackageName());
         if (textureResource != 0) textureTile = BitmapFactory.decodeResource(getResources(), textureResource);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        doubleTapSlop = ViewConfiguration.get(context).getScaledDoubleTapSlop();
+        gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) {
+                return true;
+            }
+
+            @Override public void onLongPress(MotionEvent event) {
+                if (multiTouch || connectingFrom != null) return;
+                float worldX = (event.getX() - panX) / (density * zoom);
+                float worldY = (event.getY() - panY) / (density * zoom);
+                String[] output = new String[1];
+                if (hitNode(worldX, worldY) != null
+                        || hitEdge(worldX, worldY) != null
+                        || hitOutput(worldX, worldY, output) != null) return;
+
+                lastBlankTapTime = 0;
+                lastTapTime = 0;
+                lastTapNodeId = null;
+                // Long-press on empty canvas, then drag, selects a region.
+                selectionAnchorX = worldX;
+                selectionAnchorY = worldY;
+                selectionRect = new RectF(worldX, worldY, worldX, worldY);
+                selectingRegion = true;
+                longPressSelecting = true;
+                draggingNode = false;
+                panning = false;
+                setSelectedNode(null);
+                invalidate();
+            }
+        });
+        gestureDetector.setIsLongpressEnabled(true);
         scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                previousScaleFocusX = detector.getFocusX();
+                previousScaleFocusY = detector.getFocusY();
+                hasScaleFocus = true;
+                return true;
+            }
+
             @Override public boolean onScale(ScaleGestureDetector detector) {
                 float focusX = detector.getFocusX();
                 float focusY = detector.getFocusY();
+
+                // Move the canvas with the pinch centroid, even when scale stays at 1.
+                if (hasScaleFocus) {
+                    panX += focusX - previousScaleFocusX;
+                    panY += focusY - previousScaleFocusY;
+                }
                 float worldX = (focusX - panX) / (density * zoom);
                 float worldY = (focusY - panY) / (density * zoom);
-                zoom = clamp(zoom * detector.getScaleFactor(), 0.38f, 2.4f);
+                zoom = clamp(zoom * detector.getScaleFactor(), 0.18f, 6.0f);
                 panX = focusX - worldX * density * zoom;
                 panY = focusY - worldY * density * zoom;
+
+                previousScaleFocusX = focusX;
+                previousScaleFocusY = focusY;
+                hasScaleFocus = true;
                 invalidate();
                 return true;
             }
+
+            @Override public void onScaleEnd(ScaleGestureDetector detector) {
+                hasScaleFocus = false;
+            }
         });
+        setLongClickable(true);
         // Keep the canvas GPU accelerated; software rendering made pan/zoom and redraws stutter.
         setBackgroundColor(0xFFF3F5FA);
         setFocusable(true);
@@ -144,11 +246,23 @@ public final class GraphCanvasView extends View {
     public void setGraph(GraphDocument value) {
         if (value == null) throw new IllegalArgumentException("Graph cannot be null.");
         graph = value;
-        selected = null;
+        // A replaced document is a new cache domain even if ids and edge labels match.
+        nodeLookupSignature = Long.MIN_VALUE;
+        edgeLookupSignature = Long.MIN_VALUE;
+        refreshNodeLookup();
+        refreshEdgeLookup();
+        setSelectedNode(null);
         connectingFrom = null;
         connectingOutput = null;
         pendingEdgeSelection = null;
         clearSelectedEdge();
+        multiTouch = false;
+        suppressClickAfterMultitouch = false;
+        longPressSelecting = false;
+        hasScaleFocus = false;
+        lastTapTime = 0;
+        lastTapNodeId = null;
+        lastBlankTapTime = 0;
         selectedNodeIds.clear();
         dragStartPositions.clear();
         selectionRect = null;
@@ -180,14 +294,15 @@ public final class GraphCanvasView extends View {
     public int getSelectedNodeCount() { return selectedNodeIds.size(); }
     public List<String> getSelectedNodeIds() { return new ArrayList<>(selectedNodeIds); }
     public void setSelectedNodeIds(List<String> nodeIds) {
+        refreshNodeLookup();
         selectedNodeIds.clear();
         if (nodeIds != null) {
             for (String id : nodeIds) {
-                if (id != null && graph.findNode(id) != null) selectedNodeIds.add(id);
+                if (id != null && findNodeFast(id) != null) selectedNodeIds.add(id);
             }
         }
         String focusId = selectedNodeIds.isEmpty() ? null : selectedNodeIds.iterator().next();
-        setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+        setSelectedNode(focusId == null ? null : findNodeFast(focusId));
         notifyMultiSelectionChanged();
         invalidate();
     }
@@ -200,7 +315,8 @@ public final class GraphCanvasView extends View {
         invalidate();
     }
     public void focusNode(String nodeId) {
-        GraphDocument.Node node = graph.findNode(nodeId);
+        refreshNodeLookup();
+        GraphDocument.Node node = findNodeFast(nodeId);
         if (node == null) return;
         if (zoom < 0.62f) zoom = 0.82f;
         panX = getWidth() / 2f - (node.x + NODE_W / 2f) * density * zoom;
@@ -212,6 +328,13 @@ public final class GraphCanvasView extends View {
 
     public void clearSelection() {
         pendingEdgeSelection = null;
+        connectingFrom = null;
+        connectingOutput = null;
+        draggingNode = false;
+        panning = false;
+        multiTouch = false;
+        longPressSelecting = false;
+        hasScaleFocus = false;
         clearSelectedEdge();
         selectedNodeIds.clear();
         dragStartPositions.clear();
@@ -267,6 +390,7 @@ public final class GraphCanvasView extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (selected != null) setSelectedNode(selected);
         if (!graph.edges.isEmpty()) {
             edgeAnimator = ValueAnimator.ofFloat(0f, 18f);
             edgeAnimator.setDuration(3600);
@@ -276,6 +400,7 @@ public final class GraphCanvasView extends View {
                 float next = (float) animation.getAnimatedValue();
                 if ((int) next != (int) edgePhase) {
                     edgePhase = next;
+                    animatedEdgeDash = new DashPathEffect(EDGE_DASH_INTERVALS, edgePhase);
                     invalidate();
                 }
             });
@@ -307,7 +432,7 @@ public final class GraphCanvasView extends View {
     private void zoomAround(float focusX, float focusY, float factor) {
         float worldX = (focusX - panX) / (density * zoom);
         float worldY = (focusY - panY) / (density * zoom);
-        zoom = clamp(zoom * factor, 0.38f, 2.4f);
+        zoom = clamp(zoom * factor, 0.18f, 6.0f);
         panX = focusX - worldX * density * zoom;
         panY = focusY - worldY * density * zoom;
         invalidate();
@@ -328,7 +453,7 @@ public final class GraphCanvasView extends View {
         float availableW = Math.max(dp(120), getWidth() - dp(56));
         float availableH = Math.max(dp(120), getHeight() - dp(72));
         zoom = clamp(Math.min(availableW / (worldW * density),
-                availableH / (worldH * density)), 0.38f, 1.4f);
+                availableH / (worldH * density)), 0.18f, 1.4f);
         panX = (getWidth() - worldW * density * zoom) / 2f - minX * density * zoom;
         panY = (getHeight() - worldH * density * zoom) / 2f - minY * density * zoom;
         invalidate();
@@ -360,8 +485,68 @@ public final class GraphCanvasView extends View {
 
     private float dp(float value) { return value * density; }
 
+    /**
+     * Build a stable node index only when the graph's node identities/order change.
+     * Rendering and hit-testing can then resolve edge endpoints in O(1), instead
+     * of repeatedly scanning up to 500 nodes for every edge.
+     */
+    private void refreshNodeLookup() {
+        long signature = 1469598103934665603L;
+        for (GraphDocument.Node node : graph.nodes) {
+            signature ^= node.id.hashCode();
+            signature *= 1099511628211L;
+            signature ^= System.identityHashCode(node);
+            signature *= 1099511628211L;
+        }
+        if (signature == nodeLookupSignature && nodeLookup.size() == graph.nodes.size()) return;
+
+        nodeLookup.clear();
+        for (GraphDocument.Node node : graph.nodes) {
+            if (!nodeLookup.containsKey(node.id)) nodeLookup.put(node.id, node);
+        }
+        nodeLookupSignature = signature;
+    }
+
+    private GraphDocument.Node findNodeFast(String id) {
+        return id == null ? null : nodeLookup.get(id);
+    }
+
+    /**
+     * Cache which outputs already have an edge. drawNode asks this for every
+     * visible port, so scanning the entire edge list per port was unnecessarily
+     * expensive on large graphs.
+     */
+    private void refreshEdgeLookup() {
+        long signature = 1469598103934665603L;
+        for (GraphDocument.Edge edge : graph.edges) {
+            signature ^= edge.from.hashCode();
+            signature *= 1099511628211L;
+            signature ^= edge.output.hashCode();
+            signature *= 1099511628211L;
+        }
+        if (signature == edgeLookupSignature) return;
+
+        connectedOutputsByNode.clear();
+        for (GraphDocument.Edge edge : graph.edges) {
+            Set<String> outputs = connectedOutputsByNode.get(edge.from);
+            if (outputs == null) {
+                outputs = new HashSet<>();
+                connectedOutputsByNode.put(edge.from, outputs);
+            }
+            outputs.add(edge.output);
+        }
+        edgeLookupSignature = signature;
+    }
+
+    private boolean isOutputConnected(String nodeId, String output) {
+        Set<String> outputs = connectedOutputsByNode.get(nodeId);
+        return outputs != null && outputs.contains(output);
+    }
+
     @Override
     protected void onDraw(Canvas screen) {
+        refreshNodeLookup();
+        refreshEdgeLookup();
         super.onDraw(screen);
         screen.save();
         screen.translate(panX, panY);
@@ -371,10 +556,13 @@ public final class GraphCanvasView extends View {
         RectF viewport = new RectF(left - NODE_W, top - NODE_H,
                 left + getWidth() / (density * zoom) + NODE_W,
                 top + getHeight() / (density * zoom) + NODE_H);
+        drawGrid(screen);
         drawEdges(screen, viewport);
         for (GraphDocument.Node node : graph.nodes) {
-            RectF nodeBounds = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
-            if (RectF.intersects(viewport, nodeBounds)) drawNode(screen, node);
+            if (node.x + NODE_W >= viewport.left && node.x <= viewport.right
+                    && node.y + NODE_H >= viewport.top && node.y <= viewport.bottom) {
+                drawNode(screen, node);
+            }
         }
         drawConnectionPreview(screen);
         drawSelectionRectangle(screen);
@@ -399,28 +587,33 @@ public final class GraphCanvasView extends View {
         canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
         paint.setShader(null);
 
-        float startX = (float) Math.floor(visibleLeft / GRID) * GRID;
-        float startY = (float) Math.floor(visibleTop / GRID) * GRID;
+        // Keep the grid readable and bounded when zoomed far out.
+        float gridStep = GRID;
+        if (gridStep * zoom < 12f) {
+            gridStep *= (float) Math.ceil(12f / (gridStep * zoom));
+        }
+        float startX = (float) Math.floor(visibleLeft / gridStep) * gridStep;
+        float startY = (float) Math.floor(visibleTop / gridStep) * gridStep;
         paint.setStyle(Paint.Style.STROKE);
-        for (float x = startX; x <= visibleRight + GRID; x += GRID) {
-            boolean major = Math.round(x / GRID) % 5 == 0;
+        for (float x = startX; x <= visibleRight + gridStep; x += gridStep) {
+            boolean major = Math.round(x / gridStep) % 5 == 0;
             paint.setColor(major ? (darkMode ? 0xFF20384D : 0xFFD5E0EC) : backgroundGrid());
-            paint.setStrokeWidth(major ? 0.95f : 0.55f);
+            paint.setStrokeWidth((major ? 0.95f : 0.5f) / zoom);
             canvas.drawLine(x, visibleTop, x, visibleBottom, paint);
         }
-        for (float y = startY; y <= visibleBottom + GRID; y += GRID) {
-            boolean major = Math.round(y / GRID) % 5 == 0;
+        for (float y = startY; y <= visibleBottom + gridStep; y += gridStep) {
+            boolean major = Math.round(y / gridStep) % 5 == 0;
             paint.setColor(major ? (darkMode ? 0xFF20384D : 0xFFD5E0EC) : backgroundGrid());
-            paint.setStrokeWidth(major ? 0.95f : 0.55f);
+            paint.setStrokeWidth((major ? 0.95f : 0.5f) / zoom);
             canvas.drawLine(visibleLeft, y, visibleRight, y, paint);
         }
 
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(darkMode ? 0x664A819B : 0x557A93AA);
-        float dotStep = GRID * 5f;
+        float dotStep = gridStep * 5f;
         for (float x = startX; x <= visibleRight + dotStep; x += dotStep) {
             for (float y = startY; y <= visibleBottom + dotStep; y += dotStep) {
-                canvas.drawCircle(x, y, 0.8f, paint);
+                canvas.drawCircle(x, y, 0.8f / zoom, paint);
             }
         }
         if (textureTile != null && !textureTile.isRecycled()) {
@@ -437,23 +630,26 @@ public final class GraphCanvasView extends View {
 
     private String[] outputKeys(GraphDocument.Node node) {
         switch (node.kind) {
-            case "logic.condition": return new String[] {"true", "false"};
-            case "input.capture": return new String[] {"captured", "waiting", "invalid", "exhausted"};
-            case "flow.repeat": return new String[] {"body", "done"};
-            case "flow.while": return new String[] {"body", "done"};
-            case "flow.once": return new String[] {"proceed", "skipped"};
-            case "file.receive": return new String[] {"success", "failed"};
-            case "file.project": return new String[] {"success", "not_found"};
-            case "file.send": return new String[] {"sent", "failed"};
-            case "file.inspect": return new String[] {"success", "not_found"};
-            case "file.exists": return new String[] {"exists", "missing"};
-            case "file.delete": return new String[] {"deleted", "not_found"};
-            case "file.list": return new String[] {"success", "failed"};
-            case "support.ticket_lookup": return new String[] {"found", "not_found"};
-            case "support.ticket_update": return new String[] {"updated", "not_found"};
-            case "support.handoff": return new String[] {"sent", "unconfigured"};
-            case "flow.end": return new String[0];
-            default: return new String[] {"next"};
+            case "logic.condition": return OUTPUT_TRUE_FALSE;
+            case "group.check_admin": return OUTPUT_TRUE_FALSE;
+            case "group.moderate_message": return OUTPUT_NEXT;
+            case "group.slow_mode": return OUTPUT_ALLOWED_LIMITED;
+            case "input.capture": return OUTPUT_CAPTURE;
+            case "flow.repeat": return OUTPUT_BODY_DONE;
+            case "flow.while": return OUTPUT_BODY_DONE;
+            case "flow.once": return OUTPUT_PROCEED_SKIPPED;
+            case "file.receive": return OUTPUT_SUCCESS_FAILED;
+            case "file.project": return OUTPUT_SUCCESS_NOT_FOUND;
+            case "file.send": return OUTPUT_SENT_FAILED;
+            case "file.inspect": return OUTPUT_SUCCESS_NOT_FOUND;
+            case "file.exists": return OUTPUT_EXISTS_MISSING;
+            case "file.delete": return OUTPUT_DELETED_NOT_FOUND;
+            case "file.list": return OUTPUT_SUCCESS_FAILED;
+            case "support.ticket_lookup": return OUTPUT_FOUND_NOT_FOUND;
+            case "support.ticket_update": return OUTPUT_UPDATED_NOT_FOUND;
+            case "support.handoff": return OUTPUT_SENT_UNCONFIGURED;
+            case "flow.end": return OUTPUT_NONE;
+            default: return OUTPUT_NEXT;
         }
     }
 
@@ -496,21 +692,27 @@ public final class GraphCanvasView extends View {
     }
     private void drawEdges(Canvas canvas, RectF viewport) {
         for (GraphDocument.Edge edge : graph.edges) {
-            GraphDocument.Node from = graph.findNode(edge.from);
-            GraphDocument.Node to = graph.findNode(edge.to);
+            GraphDocument.Node from = findNodeFast(edge.from);
+            GraphDocument.Node to = findNodeFast(edge.to);
             if (from == null || to == null) continue;
-            RectF fromBounds = new RectF(from.x, from.y, from.x + NODE_W, from.y + NODE_H);
-            RectF toBounds = new RectF(to.x, to.y, to.x + NODE_W, to.y + NODE_H);
-            if (!RectF.intersects(viewport, fromBounds) && !RectF.intersects(viewport, toBounds)) continue;
-
             float sx = outputX(from, edge.output);
             float sy = from.y + NODE_H;
             float tx = to.x + NODE_W / 2f;
             float ty = to.y;
             float curve = Math.max(46f, Math.abs(ty - sy) * 0.48f);
-            Path path = new Path();
-            path.moveTo(sx, sy);
-            path.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
+
+            // Cull by the full Bézier control bounds, not only endpoint blocks:
+            // a long curved connection may cross the viewport while both nodes
+            // are outside it.
+            float minX = Math.min(sx, tx);
+            float maxX = Math.max(sx, tx);
+            float minY = Math.min(Math.min(sy, sy + curve), Math.min(ty - curve, ty));
+            float maxY = Math.max(Math.max(sy, sy + curve), Math.max(ty - curve, ty));
+            if (maxX < viewport.left || minX > viewport.right
+                    || maxY < viewport.top || minY > viewport.bottom) continue;
+            edgePath.reset();
+            edgePath.moveTo(sx, sy);
+            edgePath.cubicTo(sx, sy + curve, tx, ty - curve, tx, ty);
 
             boolean inverted = "logic.condition".equals(from.kind)
                     && from.config.optBoolean("editor_negate", false);
@@ -533,18 +735,18 @@ public final class GraphCanvasView extends View {
             if (selectedEdge) {
                 paint.setColor(darkMode ? 0x496ADCF2 : 0x33167FA8);
                 paint.setStrokeWidth(17f);
-                canvas.drawPath(path, paint);
+                canvas.drawPath(edgePath, paint);
             }
             paint.setColor((edgeColor & 0x00FFFFFF) | (darkMode ? 0x25000000 : 0x1D000000));
             paint.setStrokeWidth(8f);
-            canvas.drawPath(path, paint);
+            canvas.drawPath(edgePath, paint);
             paint.setColor(edgeColor);
             paint.setStrokeWidth(selectedEdge ? 2.8f : 2.1f);
-            canvas.drawPath(path, paint);
-            paint.setPathEffect(new DashPathEffect(new float[] {3f, 12f}, edgePhase));
+            canvas.drawPath(edgePath, paint);
+            paint.setPathEffect(animatedEdgeDash);
             paint.setColor(darkMode ? 0xBFE7F6FF : 0xBFFFFFFF);
             paint.setStrokeWidth(0.9f);
-            canvas.drawPath(path, paint);
+            canvas.drawPath(edgePath, paint);
             paint.setPathEffect(null);
             paint.setStyle(Paint.Style.FILL);
 
@@ -553,10 +755,10 @@ public final class GraphCanvasView extends View {
             String label = outputLabel(edge.output);
             float labelWidth = paint.measureText(label);
             float chipWidth = labelWidth + 16f;
-            RectF chip = new RectF(sx - chipWidth / 2f, sy + 15f,
+            edgeLabelScratch.set(sx - chipWidth / 2f, sy + 15f,
                     sx + chipWidth / 2f, sy + 34f);
             paint.setColor(darkMode ? 0xEE0D1928 : 0xEEF7FAFD);
-            canvas.drawRoundRect(chip, 8f, 8f, paint);
+            canvas.drawRoundRect(edgeLabelScratch, 8f, 8f, paint);
             paint.setColor(edgeColor);
             canvas.drawText(label, sx - labelWidth / 2f, sy + 28f, paint);
             paint.setFakeBoldText(false);
@@ -566,11 +768,12 @@ public final class GraphCanvasView extends View {
         int accent = colorFor(node.kind);
         int fill = darkMode ? 0xFF122033 : 0xFFFBFCFF;
         int textColor = darkMode ? 0xFFF0F7FF : 0xFF18283C;
-        RectF rect = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
+        nodeBoundsScratch.set(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
+        RectF rect = nodeBoundsScratch;
 
         paint.setColor(darkMode ? 0x70000000 : 0x1C10243B);
-        canvas.drawRoundRect(new RectF(rect.left, rect.top + 7, rect.right, rect.bottom + 7),
-                18, 18, paint);
+        scratchRect.set(rect.left, rect.top + 7, rect.right, rect.bottom + 7);
+        canvas.drawRoundRect(scratchRect, 18, 18, paint);
 
         paint.setShader(new android.graphics.LinearGradient(
                 rect.left, rect.top, rect.right, rect.bottom,
@@ -580,12 +783,12 @@ public final class GraphCanvasView extends View {
         paint.setShader(null);
 
         paint.setColor(darkMode ? 0x19FFFFFF : 0x28FFFFFF);
-        canvas.drawRoundRect(new RectF(rect.left + 2, rect.top + 2,
-                rect.right - 2, rect.top + 27), 16, 16, paint);
+        scratchRect.set(rect.left + 2, rect.top + 2, rect.right - 2, rect.top + 27);
+        canvas.drawRoundRect(scratchRect, 16, 16, paint);
 
         paint.setColor(accent);
-        canvas.drawRoundRect(new RectF(rect.right - 3, rect.top + 13,
-                rect.right - 1, rect.bottom - 13), 1.2f, 1.2f, paint);
+        scratchRect.set(rect.right - 3, rect.top + 13, rect.right - 1, rect.bottom - 13);
+        canvas.drawRoundRect(scratchRect, 1.2f, 1.2f, paint);
 
         boolean unreachable = unreachableNodeIds.contains(node.id);
         paint.setStyle(Paint.Style.STROKE);
@@ -602,15 +805,15 @@ public final class GraphCanvasView extends View {
         } else {
             paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
             paint.setStrokeWidth(unreachable ? 2.1f : 1.0f);
-            if (unreachable) paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
+            if (unreachable) paint.setPathEffect(UNREACHABLE_DASH);
         }
         canvas.drawRoundRect(rect, 18, 18, paint);
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
 
         paint.setColor(darkMode ? 0x263CDAF0 : 0x172563EB);
-        canvas.drawRoundRect(new RectF(rect.left + 13, rect.top + 12,
-                rect.left + 43, rect.top + 42), 10, 10, paint);
+        scratchRect.set(rect.left + 13, rect.top + 12, rect.left + 43, rect.top + 42);
+        canvas.drawRoundRect(scratchRect, 10, 10, paint);
         drawNodeIcon(canvas, node, rect.left + 13, rect.top + 12, accent);
 
         paint.setColor(textColor);
@@ -665,23 +868,16 @@ public final class GraphCanvasView extends View {
                 portColor = "true".equals(output) ? 0xFFFFB36D : 0xFF35C18D;
             float portX = outputX(node, output);
             drawPort(canvas, portX, node.y + NODE_H, portColor);
-            boolean connected = false;
-            for (GraphDocument.Edge edge : graph.edges) {
-                if (node.id.equals(edge.from) && output.equals(edge.output)) {
-                    connected = true;
-                    break;
-                }
-            }
-            if (!connected) {
+            if (!isOutputConnected(node.id, output)) {
                 String outputText = outputLabel(output);
                 paint.setTextSize(9f);
                 paint.setFakeBoldText(true);
                 float textWidth = paint.measureText(outputText);
                 float chipWidth = Math.max(34f, textWidth + 12f);
-                RectF chip = new RectF(portX - chipWidth / 2f, node.y + NODE_H + 7f,
+                scratchRect.set(portX - chipWidth / 2f, node.y + NODE_H + 7f,
                         portX + chipWidth / 2f, node.y + NODE_H + 24f);
                 paint.setColor(darkMode ? 0xEE15263A : 0xEEF7FAFD);
-                canvas.drawRoundRect(chip, 7f, 7f, paint);
+                canvas.drawRoundRect(scratchRect, 7f, 7f, paint);
                 paint.setColor(portColor);
                 canvas.drawText(outputText, portX - textWidth / 2f,
                         node.y + NODE_H + 19f, paint);
@@ -697,9 +893,10 @@ public final class GraphCanvasView extends View {
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setColor(darkMode ? 0xFF8CEBFF : accent);
         paint.setShadowLayer(dp(2), 0, 0, darkMode ? 0x557BEAFF : 0x332563EB);
-        Path path = new Path();
+        Path path = iconPath;
+        path.reset();
         if ("message.send_keypad".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 5, y + 4, x + 25, y + 26), 4, 4, paint);
+            drawRoundRectScratch(canvas, x + 5, y + 4, x + 25, y + 26, 4, 4);
             canvas.drawLine(x + 15, y + 5, x + 15, y + 25, paint);
             canvas.drawLine(x + 6, y + 15, x + 24, y + 15, paint);
         } else if ("logic.condition".equals(node.kind)) {
@@ -716,12 +913,12 @@ public final class GraphCanvasView extends View {
             canvas.drawLine(x + 26, y + 15, x + 29, y + 15, paint);
         } else if ("data.set_variable".equals(node.kind)) {
             // A named value: a compact card with a variable marker and value line.
-            canvas.drawRoundRect(new RectF(x + 4, y + 5, x + 26, y + 25), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 4, y + 5, x + 26, y + 25, 5, 5);
             canvas.drawCircle(x + 10, y + 12, 2.3f, paint);
             canvas.drawLine(x + 15, y + 11, x + 22, y + 11, paint);
             canvas.drawLine(x + 8, y + 19, x + 22, y + 19, paint);
         } else if ("data.modify_variable".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 4, y + 4, x + 26, y + 26), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 4, y + 4, x + 26, y + 26, 5, 5);
             String op = node.config.optString("operation", "increment");
             String symbol = "increment".equals(op) || "add".equals(op) || "set".equals(op) ? "+" :
                     ("decrement".equals(op) || "subtract".equals(op) ? "−" :
@@ -736,36 +933,35 @@ public final class GraphCanvasView extends View {
             canvas.drawLine(x + 18, y + 15, x + 23, y + 15, paint);
             canvas.drawLine(x + 18, y + 20, x + 23, y + 20, paint);
         } else if ("data.set_conversation".equals(node.kind)) {
-            canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
+            drawOvalScratch(canvas, x + 5, y + 4, x + 25, y + 11);
             canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
             canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
-            canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
-            canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
+            drawArcScratch(canvas, x + 5, y + 11, x + 25, y + 18, 0, 180, false);
+            drawArcScratch(canvas, x + 5, y + 18, x + 25, y + 26, 0, 180, false);
         } else if ("data.delete_conversation".equals(node.kind)) {
-            canvas.drawOval(new RectF(x + 4, y + 4, x + 22, y + 10), paint);
+            drawOvalScratch(canvas, x + 4, y + 4, x + 22, y + 10);
             canvas.drawLine(x + 4, y + 8, x + 4, y + 22, paint);
             canvas.drawLine(x + 22, y + 8, x + 22, y + 22, paint);
-            canvas.drawArc(new RectF(x + 4, y + 17, x + 22, y + 25), 0, 180, false, paint);
+            drawArcScratch(canvas, x + 4, y + 17, x + 22, y + 25, 0, 180, false);
             canvas.drawLine(x + 19, y + 14, x + 27, y + 22, paint);
             canvas.drawLine(x + 27, y + 14, x + 19, y + 22, paint);
         } else if (node.kind.startsWith("support.")) {
-            canvas.drawArc(new RectF(x + 4, y + 3, x + 26, y + 25), 205, 130, false, paint);
-            canvas.drawRoundRect(new RectF(x + 3, y + 14, x + 8, y + 23), 2, 2, paint);
-            canvas.drawRoundRect(new RectF(x + 22, y + 14, x + 27, y + 23), 2, 2, paint);
+            drawArcScratch(canvas, x + 4, y + 3, x + 26, y + 25, 205, 130, false);
+            drawRoundRectScratch(canvas, x + 3, y + 14, x + 8, y + 23, 2, 2);
+            drawRoundRectScratch(canvas, x + 22, y + 14, x + 27, y + 23, 2, 2);
             canvas.drawLine(x + 8, y + 24, x + 18, y + 27, paint);
         } else if ("message.remove_keypad".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 4, y + 5, x + 26, y + 25), 4, 4, paint);
+            drawRoundRectScratch(canvas, x + 4, y + 5, x + 26, y + 25, 4, 4);
             canvas.drawLine(x + 9, y + 15, x + 21, y + 15, paint);
         } else if ("flow.repeat".equals(node.kind)) {
-            RectF ring = new RectF(x + 5, y + 5, x + 25, y + 25);
-            canvas.drawArc(ring, 42, 285, false, paint);
+            drawArcScratch(canvas, x + 5, y + 5, x + 25, y + 25, 42, 285, false);
             path.moveTo(x + 21, y + 4); path.lineTo(x + 27, y + 7); path.lineTo(x + 21, y + 11);
             canvas.drawPath(path, paint);
         } else if ("flow.while".equals(node.kind)) {
             path.moveTo(x + 15, y + 3); path.lineTo(x + 27, y + 15);
             path.lineTo(x + 15, y + 27); path.lineTo(x + 3, y + 15); path.close();
             canvas.drawPath(path, paint);
-            canvas.drawArc(new RectF(x + 9, y + 9, x + 21, y + 21), 205, 235, false, paint);
+            drawArcScratch(canvas, x + 9, y + 9, x + 21, y + 21, 205, 235, false);
         } else if ("flow.once".equals(node.kind) || "flow.delay".equals(node.kind)) {
             canvas.drawCircle(x + 15, y + 15, 11, paint);
             canvas.drawLine(x + 15, y + 15, x + 15, y + 8, paint);
@@ -804,33 +1000,33 @@ public final class GraphCanvasView extends View {
                 canvas.drawLine(x + 9, y + 20, x + 19, y + 20, paint);
             }
         } else if ("data.record".equals(node.kind) || "data.store".equals(node.kind)) {
-            canvas.drawOval(new RectF(x + 5, y + 4, x + 25, y + 11), paint);
+            drawOvalScratch(canvas, x + 5, y + 4, x + 25, y + 11);
             canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
             canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
-            canvas.drawArc(new RectF(x + 5, y + 18, x + 25, y + 26), 0, 180, false, paint);
-            canvas.drawArc(new RectF(x + 5, y + 11, x + 25, y + 18), 0, 180, false, paint);
+            drawArcScratch(canvas, x + 5, y + 18, x + 25, y + 26, 0, 180, false);
+            drawArcScratch(canvas, x + 5, y + 11, x + 25, y + 18, 0, 180, false);
         } else if (node.kind.startsWith("time.")) {
             canvas.drawCircle(x + 15, y + 15, 10, paint);
             canvas.drawLine(x + 15, y + 8, x + 15, y + 15, paint);
             canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
             canvas.drawCircle(x + 15, y + 15, 1.4f, paint);
         } else if ("value.generate".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 5, y + 5, x + 25, y + 25), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 5, y + 5, x + 25, y + 25, 5, 5);
             canvas.drawCircle(x + 10, y + 10, 1.6f, paint);
             canvas.drawCircle(x + 20, y + 10, 1.6f, paint);
             canvas.drawCircle(x + 15, y + 15, 1.6f, paint);
             canvas.drawCircle(x + 10, y + 20, 1.6f, paint);
             canvas.drawCircle(x + 20, y + 20, 1.6f, paint);
         } else if ("flow.end".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 7, y + 7, x + 23, y + 23), 3, 3, paint);
+            drawRoundRectScratch(canvas, x + 7, y + 7, x + 23, y + 23, 3, 3);
         } else if ("input.capture".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 3, y + 4, x + 27, y + 22), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
             path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
             canvas.drawPath(path, paint);
             canvas.drawLine(x + 9, y + 11, x + 21, y + 11, paint);
             canvas.drawLine(x + 9, y + 16, x + 18, y + 16, paint);
         } else if ("message.send_text".equals(node.kind)) {
-            canvas.drawRoundRect(new RectF(x + 3, y + 4, x + 27, y + 22), 5, 5, paint);
+            drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
             path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
             canvas.drawPath(path, paint);
             canvas.drawLine(x + 8, y + 11, x + 22, y + 11, paint);
@@ -898,6 +1094,25 @@ public final class GraphCanvasView extends View {
         }
     }
 
+    private void drawRoundRectScratch(Canvas canvas, float left, float top,
+                                      float right, float bottom, float rx, float ry) {
+        scratchRect.set(left, top, right, bottom);
+        canvas.drawRoundRect(scratchRect, rx, ry, paint);
+    }
+
+    private void drawOvalScratch(Canvas canvas, float left, float top,
+                                 float right, float bottom) {
+        scratchRect.set(left, top, right, bottom);
+        canvas.drawOval(scratchRect, paint);
+    }
+
+    private void drawArcScratch(Canvas canvas, float left, float top,
+                                float right, float bottom, float start, float sweep,
+                                boolean useCenter) {
+        scratchRect.set(left, top, right, bottom);
+        canvas.drawArc(scratchRect, start, sweep, useCenter, paint);
+    }
+
     private void drawPort(Canvas canvas, float x, float y, int color) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor((color & 0x00FFFFFF) | 0x22000000);
@@ -919,7 +1134,7 @@ public final class GraphCanvasView extends View {
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.8f);
-        paint.setPathEffect(new DashPathEffect(new float[] {7f, 4f}, 0));
+        paint.setPathEffect(SELECTION_DASH);
         paint.setColor(darkMode ? 0xFF6ADCF2 : 0xFF167FA5);
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setPathEffect(null);
@@ -928,19 +1143,19 @@ public final class GraphCanvasView extends View {
 
     private void drawConnectionPreview(Canvas canvas) {
         if (connectingFrom == null) return;
-        GraphDocument.Node source = graph.findNode(connectingFrom);
+        GraphDocument.Node source = findNodeFast(connectingFrom);
         if (source == null) return;
         float sx = outputX(source, connectingOutput);
         float sy = source.y + NODE_H;
         float ex = (pointerX - panX) / (density * zoom);
         float ey = (pointerY - panY) / (density * zoom);
-        Path path = new Path();
-        path.moveTo(sx, sy);
-        path.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
+        connectionPreviewPath.reset();
+        connectionPreviewPath.moveTo(sx, sy);
+        connectionPreviewPath.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
         paint.setColor(0xFF638BFF);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f);
-        canvas.drawPath(path, paint);
+        canvas.drawPath(connectionPreviewPath, paint);
         paint.setStyle(Paint.Style.FILL);
     }
 
@@ -956,6 +1171,9 @@ public final class GraphCanvasView extends View {
         switch (kind) {
             case "trigger.message": return 0xFF63E7FF;
             case "logic.condition": return 0xFFC28CFF;
+            case "template.customization": return 0xFF52D6C7;
+            case "template.form_field": return 0xFF63B8FF;
+            case "template.output": return 0xFF55E6B5;
             case "message.send_text": return 0xFF55E6B5;
             case "message.send_keypad": return 0xFF64B9FF;
             case "message.remove_keypad": return 0xFF8DA8BA;
@@ -986,6 +1204,15 @@ public final class GraphCanvasView extends View {
             case "support.ticket_lookup": return 0xFF99A8FF;
             case "support.ticket_update": return 0xFFFF9A78;
             case "support.handoff": return 0xFFFF87BD;
+            case "group.moderate_message": return 0xFFFFB86B;
+            case "group.slow_mode": return 0xFFFFB86B;
+            case "group.check_admin": return 0xFFB18CFF;
+            case "group.delete_message": return 0xFFFF829C;
+            case "group.ban_member": return 0xFFFF9A78;
+            case "group.unban_member": return 0xFF72CDA7;
+            case "group.get_member":
+            case "group.member_count":
+            case "group.get_administrators": return 0xFF70C7FF;
             default: return 0xFF63E7FF;
         }
     }
@@ -1004,6 +1231,9 @@ public final class GraphCanvasView extends View {
             case "message.send_keypad": return "نمایش صفحه‌کلید روبیکا";
             case "message.remove_keypad": return "حذف صفحه‌کلید";
             case "logic.condition": return "بررسی شرط";
+            case "template.customization": return "محفظهٔ شخصی‌سازی";
+            case "template.form_field": return "فیلد فرم مالک";
+            case "template.output": return "خروجی شخصی‌سازی";
             case "data.set_variable": return "تنظیم متغیر";
             case "data.modify_variable": return "عملیات متغیر";
             case "data.set_conversation": return "ذخیره در حافظه";
@@ -1030,6 +1260,15 @@ public final class GraphCanvasView extends View {
             case "support.ticket_lookup": return "پیگیری درخواست";
             case "support.ticket_update": return "تغییر وضعیت درخواست";
             case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            case "group.moderate_message": return "مدیریت خودکار پیام";
+            case "group.slow_mode": return "محدودیت سرعت پیام";
+            case "group.check_admin": return "بررسی مدیر گروه";
+            case "group.delete_message": return "حذف پیام گروه";
+            case "group.ban_member": return "مسدودسازی عضو";
+            case "group.unban_member": return "آزادسازی عضو";
+            case "group.get_member": return "اطلاعات عضو گروه";
+            case "group.member_count": return "تعداد اعضای گروه";
+            case "group.get_administrators": return "فهرست مدیران گروه";
             default: return "پایان مسیر";
         }
     }
@@ -1075,6 +1314,12 @@ public final class GraphCanvasView extends View {
 
     private String detailFor(GraphDocument.Node node) {
         if ("trigger.message".equals(node.kind)) return "با دریافت پیام تازه فعال می‌شود.";
+        if ("template.customization".equals(node.kind))
+            return "ویرایشگر مستقل · فرم، شرط‌ها و خروجی‌های اختصاصی";
+        if ("template.form_field".equals(node.kind))
+            return node.config.optString("label", node.config.optString("key"));
+        if ("template.output".equals(node.kind))
+            return node.config.optString("key", "") + " ← " + node.config.optString("value", "");
         if ("message.send_text".equals(node.kind)) return node.config.optString("text", "");
         if ("message.send_keypad".equals(node.kind)) {
             org.json.JSONArray rows = node.config.optJSONArray("rows");
@@ -1222,40 +1467,59 @@ public final class GraphCanvasView extends View {
         return null;
     }
 
-    private GraphDocument.Node hitInput(float x, float y) {
-        for (GraphDocument.Node node : graph.nodes) {
-            if ("trigger.message".equals(node.kind)) continue;
-            float cx = node.x + NODE_W / 2f;
-            if (Math.hypot(x - cx, y - node.y) <= PORT_R * 2.6f) return node;
+    /**
+     * Connection targets use the whole block as a drop zone. The input socket
+     * remains visible as a visual guide, but developers no longer need to land
+     * on a tiny circle to complete a connection.
+     */
+    private GraphDocument.Node hitConnectionTarget(float x, float y, String sourceId) {
+        for (int i = graph.nodes.size() - 1; i >= 0; i--) {
+            GraphDocument.Node node = graph.nodes.get(i);
+            if (node.id.equals(sourceId) || "trigger.message".equals(node.kind)) continue;
+            if (x >= node.x && x <= node.x + NODE_W
+                    && y >= node.y && y <= node.y + NODE_H) return node;
         }
         return null;
     }
 
     private GraphDocument.Node hitOutput(float x, float y, String[] output) {
+        GraphDocument.Node bestNode = null;
+        String bestOutput = null;
+        float bestDistance = Float.MAX_VALUE;
+        float baseTouchRadius = Math.max(4f, 18f / Math.max(0.18f, zoom));
+
         for (int i = graph.nodes.size() - 1; i >= 0; i--) {
             GraphDocument.Node node = graph.nodes.get(i);
             if ("flow.end".equals(node.kind)) continue;
             String[] options = outputKeys(node);
+            // Branch targets may overlap at low zoom; the nearest handle wins
+            // instead of always selecting the first branch in the list.
+            float touchRadius = baseTouchRadius;
+
             for (String key : options) {
-                if (Math.hypot(x - outputX(node, key), y - (node.y + NODE_H))
-                        <= PORT_R * 2.8f) {
-                    output[0] = key;
-                    return node;
+                float distance = (float) Math.hypot(
+                        x - outputX(node, key), y - (node.y + NODE_H));
+                if (distance <= touchRadius && distance < bestDistance) {
+                    bestDistance = distance;
+                    bestNode = node;
+                    bestOutput = key;
                 }
             }
         }
-        return null;
+        if (bestNode != null) output[0] = bestOutput;
+        return bestNode;
     }
 
     private GraphDocument.Edge hitEdge(float x, float y) {
         GraphDocument.Edge best = null;
         float bestDistance = Float.MAX_VALUE;
-        float tolerance = 16f / Math.max(0.38f, zoom);
+        // Keep edge selection comfortably touchable at every zoom level (screen dp).
+        float tolerance = 20f / Math.max(0.18f, zoom);
 
         for (int i = graph.edges.size() - 1; i >= 0; i--) {
             GraphDocument.Edge edge = graph.edges.get(i);
-            GraphDocument.Node from = graph.findNode(edge.from);
-            GraphDocument.Node to = graph.findNode(edge.to);
+            GraphDocument.Node from = findNodeFast(edge.from);
+            GraphDocument.Node to = findNodeFast(edge.to);
             if (from == null || to == null) continue;
 
             float x0 = outputX(from, edge.output);
@@ -1267,6 +1531,14 @@ public final class GraphCanvasView extends View {
             float y1 = y0 + curve;
             float x2 = x3;
             float y2 = y3 - curve;
+
+            // A cubic Bézier curve remains inside its control-point bounds.
+            // Skip the 24-segment distance test when the touch is clearly outside.
+            float minX = Math.min(Math.min(x0, x1), Math.min(x2, x3)) - tolerance;
+            float maxX = Math.max(Math.max(x0, x1), Math.max(x2, x3)) + tolerance;
+            float minY = Math.min(Math.min(y0, y1), Math.min(y2, y3)) - tolerance;
+            float maxY = Math.max(Math.max(y0, y1), Math.max(y2, y3)) + tolerance;
+            if (x < minX || x > maxX || y < minY || y > maxY) continue;
 
             float previousX = x0;
             float previousY = y0;
@@ -1307,23 +1579,24 @@ public final class GraphCanvasView extends View {
         return (float) Math.hypot(px - nearestX, py - nearestY);
     }
 
-    private boolean isDoubleTapOnBlank(float screenX, float screenY) {
-        long now = System.currentTimeMillis();
-        boolean doubleTap = now - lastBlankTapTime < 360
-                && Math.hypot(screenX - lastBlankTapX, screenY - lastBlankTapY) < dp(36);
-        lastBlankTapTime = now;
+    private boolean isDoubleTapOnBlank(MotionEvent event) {
+        long eventTime = event.getEventTime();
+        float screenX = event.getX();
+        float screenY = event.getY();
+        boolean doubleTap = lastBlankTapTime > 0 && eventTime - lastBlankTapTime < ViewConfiguration.getDoubleTapTimeout()
+                && Math.hypot(screenX - lastBlankTapX, screenY - lastBlankTapY) < doubleTapSlop;
+        lastBlankTapTime = doubleTap ? 0 : eventTime;
         lastBlankTapX = screenX;
         lastBlankTapY = screenY;
         return doubleTap;
     }
 
-    private boolean isDoubleTap(GraphDocument.Node node, float x, float y) {
-        long now = System.currentTimeMillis();
+    private boolean isDoubleTap(GraphDocument.Node node, long eventTime, float x, float y) {
         boolean doubleTap = node != null && node.id.equals(lastTapNodeId)
-                && now - lastTapTime < 360
-                && Math.hypot(x - lastTapX, y - lastTapY) < dp(30);
-        lastTapTime = now;
-        lastTapNodeId = node == null ? null : node.id;
+                && lastTapTime > 0 && eventTime - lastTapTime < ViewConfiguration.getDoubleTapTimeout()
+                && Math.hypot(x - lastTapX, y - lastTapY) < doubleTapSlop;
+        lastTapTime = doubleTap ? 0 : eventTime;
+        lastTapNodeId = doubleTap || node == null ? null : node.id;
         lastTapX = x;
         lastTapY = y;
         return doubleTap;
@@ -1339,7 +1612,7 @@ public final class GraphCanvasView extends View {
             // Snap the active node, then translate the whole group by the same
             // delta so relative spacing between selected nodes is preserved.
             for (String id : dragStartPositions.keySet()) {
-                GraphDocument.Node member = graph.findNode(id);
+                GraphDocument.Node member = findNodeFast(id);
                 if (member == null) continue;
                 member.x += shiftX;
                 member.y += shiftY;
@@ -1352,9 +1625,14 @@ public final class GraphCanvasView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)
+            refreshNodeLookup();
         scaleDetector.onTouchEvent(event);
+        gestureDetector.onTouchEvent(event);
 
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             // A second finger can arrive while a node/group is being dragged.
             // Commit the visible move before handing the gesture to pinch/zoom.
             boolean commitNodeMove = draggingNode && moved && selected != null;
@@ -1365,29 +1643,56 @@ public final class GraphCanvasView extends View {
                 graphChangedListener.onGraphChanged();
 
             multiTouch = true;
+            suppressClickAfterMultitouch = true;
             selectingRegion = false;
+            longPressSelecting = false;
             selectionRect = null;
             panning = false;
             connectingFrom = null;
             connectingOutput = null;
             pendingEdgeSelection = null;
             clearSelectedEdge();
+            lastBlankTapTime = 0;
+            lastTapTime = 0;
+            lastTapNodeId = null;
             moved = true;
             invalidate();
             return true;
         }
 
         if (multiTouch || event.getPointerCount() > 1) {
-            if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP
-                    && event.getPointerCount() <= 2) {
-                int remaining = event.getActionIndex() == 0 ? 1 : 0;
-                downX = event.getX(remaining);
-                downY = event.getY(remaining);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_POINTER_UP) {
+                int remainingPointers = event.getPointerCount() - 1;
+                if (remainingPointers == 1) {
+                    int remainingIndex = event.getActionIndex() == 0 ? 1 : 0;
+                    downX = event.getX(remainingIndex);
+                    downY = event.getY(remainingIndex);
+                    touchStartX = downX;
+                    touchStartY = downY;
+                    multiTouch = false;
+                    panning = true;
+                    // Continue with one-finger canvas panning, never reinterpret it as a tap.
+                    moved = true;
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 multiTouch = false;
-                panning = true;
+                hasScaleFocus = false;
+                panning = false;
+                suppressClickAfterMultitouch = false;
+                if (action == MotionEvent.ACTION_CANCEL) {
+                    connectingFrom = null;
+                    connectingOutput = null;
+                    pendingEdgeSelection = null;
+                    selectionRect = null;
+                    selectingRegion = false;
+                    longPressSelecting = false;
+                    draggingNode = false;
+                    dragStartPositions.clear();
+                    clearSelectedEdge();
+                }
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             }
-            if (event.getActionMasked() == MotionEvent.ACTION_UP
-                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) multiTouch = false;
             invalidate();
             return true;
         }
@@ -1397,12 +1702,20 @@ public final class GraphCanvasView extends View {
 
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 downX = event.getX();
                 downY = event.getY();
+                touchStartX = downX;
+                touchStartY = downY;
                 moved = false;
+                suppressClickAfterMultitouch = false;
+                longPressSelecting = false;
                 String[] output = new String[1];
                 GraphDocument.Node source = hitOutput(x, y, output);
                 if (source != null) {
+                    lastBlankTapTime = 0;
+                    lastTapTime = 0;
+                    lastTapNodeId = null;
                     selectedNodeIds.clear();
                     dragStartPositions.clear();
                     notifyMultiSelectionChanged();
@@ -1418,6 +1731,9 @@ public final class GraphCanvasView extends View {
                 } else {
                     GraphDocument.Edge edge = hitEdge(x, y);
                     if (edge != null) {
+                        lastBlankTapTime = 0;
+                        lastTapTime = 0;
+                        lastTapNodeId = null;
                         selectedNodeIds.clear();
                         dragStartPositions.clear();
                         notifyMultiSelectionChanged();
@@ -1432,7 +1748,12 @@ public final class GraphCanvasView extends View {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
                         GraphDocument.Node hit = hitNode(x, y);
-                        if (hit == null && isDoubleTapOnBlank(event.getX(), event.getY())) {
+                        if (hit != null) lastBlankTapTime = 0;
+                        else {
+                            lastTapTime = 0;
+                            lastTapNodeId = null;
+                        }
+                        if (hit == null && (selectionModeEnabled || isDoubleTapOnBlank(event))) {
                             selectionAnchorX = x;
                             selectionAnchorY = y;
                             selectionRect = new RectF(x, y, x, y);
@@ -1459,7 +1780,7 @@ public final class GraphCanvasView extends View {
                                 nodeStartY = selected.y;
                                 if (selectedNodeIds.contains(selected.id) && selectedNodeIds.size() > 1) {
                                     for (String id : selectedNodeIds) {
-                                        GraphDocument.Node member = graph.findNode(id);
+                                        GraphDocument.Node member = findNodeFast(id);
                                         if (member != null)
                                             dragStartPositions.put(id, new float[] {member.x, member.y});
                                     }
@@ -1474,8 +1795,14 @@ public final class GraphCanvasView extends View {
             case MotionEvent.ACTION_MOVE: {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                if (Math.hypot(dx, dy) > dp(5)) {
+                // Measure the threshold from the original down point; panning uses incremental deltas.
+                if (!moved && Math.hypot(event.getX() - touchStartX,
+                        event.getY() - touchStartY) > touchSlop) {
                     moved = true;
+                    // A drag/pan is not a tap and must not become half of a later double-tap action.
+                    lastBlankTapTime = 0;
+                    lastTapTime = 0;
+                    lastTapNodeId = null;
                     if (pendingEdgeSelection != null) {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
@@ -1487,12 +1814,12 @@ public final class GraphCanvasView extends View {
                 } else if (connectingFrom != null) {
                     pointerX = event.getX();
                     pointerY = event.getY();
-                } else if (draggingNode && selected != null) {
+                } else if (draggingNode && selected != null && moved) {
                     float worldDx = dx / (density * zoom);
                     float worldDy = dy / (density * zoom);
                     if (!dragStartPositions.isEmpty()) {
                         for (Map.Entry<String, float[]> item : dragStartPositions.entrySet()) {
-                            GraphDocument.Node member = graph.findNode(item.getKey());
+                            GraphDocument.Node member = findNodeFast(item.getKey());
                             if (member == null) continue;
                             member.x = item.getValue()[0] + worldDx;
                             member.y = item.getValue()[1] + worldDy;
@@ -1501,7 +1828,7 @@ public final class GraphCanvasView extends View {
                         selected.x = nodeStartX + worldDx;
                         selected.y = nodeStartY + worldDy;
                     }
-                } else if (panning) {
+                } else if (panning && moved) {
                     panX += dx;
                     panY += dy;
                     downX = event.getX();
@@ -1522,24 +1849,24 @@ public final class GraphCanvasView extends View {
                             if (RectF.intersects(selectionRect, bounds))
                                 selectedNodeIds.add(node.id);
                         }
-                    } else {
+                    } else if (!longPressSelecting) {
                         selectedNodeIds.clear();
                     }
                     String focusId = selectedNodeIds.isEmpty()
                             ? null : selectedNodeIds.iterator().next();
-                    setSelectedNode(focusId == null ? null : graph.findNode(focusId));
+                    setSelectedNode(focusId == null ? null : findNodeFast(focusId));
                     selectionRect = null;
                     selectingRegion = false;
                     notifyMultiSelectionChanged();
                 } else if (connectingFrom != null) {
-                    GraphDocument.Node target = hitInput(x, y);
+                    GraphDocument.Node target = hitConnectionTarget(x, y, connectingFrom);
                     try {
                         if (target != null) {
                             graph.reconnect(connectingFrom, connectingOutput, target.id);
                             if (connectionListener != null)
                                 connectionListener.onConnectionResult(true, "اتصال با موفقیت انجام شد.");
                         } else if (!moved) {
-                            GraphDocument.Node source = graph.findNode(connectingFrom);
+                            GraphDocument.Node source = findNodeFast(connectingFrom);
                             if (source != null && outputSelectionListener != null)
                                 outputSelectionListener.onOutputSelected(source, connectingOutput);
                             else if (connectionListener != null)
@@ -1560,23 +1887,27 @@ public final class GraphCanvasView extends View {
                     connectingOutput = null;
                 } else if (pendingEdgeSelection != null && !moved) {
                     GraphDocument.Edge edge = pendingEdgeSelection;
-                    GraphDocument.Node source = graph.findNode(edge.from);
-                    GraphDocument.Node target = graph.findNode(edge.to);
+                    GraphDocument.Node source = findNodeFast(edge.from);
+                    GraphDocument.Node target = findNodeFast(edge.to);
                     if (source != null && target != null && edgeSelectionListener != null) {
                         edgeSelectionListener.onEdgeSelected(source, edge.output, target);
                     }
                 } else if (selected != null && !moved) {
                     if (selectionListener != null) selectionListener.onSelected(selected);
-                    if (isDoubleTap(selected, event.getX(), event.getY()) && nodeActionListener != null)
+                    if (isDoubleTap(selected, event.getEventTime(), event.getX(), event.getY())
+                            && nodeActionListener != null)
                         nodeActionListener.onNodeAction(selected);
                 }
                 pendingEdgeSelection = null;
+                longPressSelecting = false;
                 draggingNode = false;
                 panning = false;
                 dragStartPositions.clear();
                 if (nodePositionChanged && graphChangedListener != null)
                     graphChangedListener.onGraphChanged();
-                performClick();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if (!moved && !suppressClickAfterMultitouch) performClick();
+                suppressClickAfterMultitouch = false;
                 invalidate();
                 return true;
             }
@@ -1586,7 +1917,7 @@ public final class GraphCanvasView extends View {
                 if (draggingNode && selected != null) {
                     if (!dragStartPositions.isEmpty()) {
                         for (Map.Entry<String, float[]> item : dragStartPositions.entrySet()) {
-                            GraphDocument.Node member = graph.findNode(item.getKey());
+                            GraphDocument.Node member = findNodeFast(item.getKey());
                             if (member == null) continue;
                             member.x = item.getValue()[0];
                             member.y = item.getValue()[1];
@@ -1606,6 +1937,13 @@ public final class GraphCanvasView extends View {
                 draggingNode = false;
                 panning = false;
                 multiTouch = false;
+                longPressSelecting = false;
+                hasScaleFocus = false;
+                suppressClickAfterMultitouch = false;
+                String focusId = selectedNodeIds.isEmpty()
+                        ? null : selectedNodeIds.iterator().next();
+                setSelectedNode(focusId == null ? null : findNodeFast(focusId));
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 invalidate();
                 return true;
         }

@@ -50,6 +50,8 @@ import java.util.Iterator;
 import java.util.List;
 
 public final class MainActivity extends Activity {
+    public static final String EXTRA_PROJECT_JSON = "com.azrael.nexora.extra.PROJECT_JSON";
+    public static final String EXTRA_PROJECT_NAME = "com.azrael.nexora.extra.PROJECT_NAME";
     private static final int CREATE_PACKAGE = 4101;
     private static final int SAVE_PROJECT = 4102;
     private static final int OPEN_PROJECT = 4103;
@@ -57,6 +59,7 @@ public final class MainActivity extends Activity {
     private static final int CREATE_SUPPORT_PACKAGE = 4105;
     private static final int IMPORT_PROJECT_FILES = 4110;
     private static final int OPEN_TEST_LAB = 4112;
+    private static final int EDIT_TEMPLATE_CUSTOMIZATION = 4113;
     private static final String PREFS = "nexora_preferences";
     private static final String DARK_MODE = "dark_mode";
     private static final String OPERATOR_CHAT = "support_operator_chat";
@@ -76,6 +79,7 @@ public final class MainActivity extends Activity {
     private Button groupActionsButton;
     private final GraphHistory history = new GraphHistory(50);
     private String currentProjectName = "";
+    private String templateContainerToEdit = "";
 
     private static final String[] VARIABLE_LABELS = {
             "متن پیام", "گزینه صفحه‌کلید", "شناسه گفتگو",
@@ -135,7 +139,9 @@ public final class MainActivity extends Activity {
     private static final class VariablePicker {
         Spinner spinner;
         EditText custom;
+        Button modeToggle;
         String[] codes;
+        boolean customMode;
     }
 
     private static final class ButtonValuePicker {
@@ -180,8 +186,12 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
 
         graph = new GraphDocument();
-        String saved = state == null ? null : state.getString("graph_json");
-        if (saved == null) saved = readAutosave();
+        String saved = state == null ? getIntent().getStringExtra(EXTRA_PROJECT_JSON)
+                : state.getString("graph_json");
+        if (saved == null || saved.trim().isEmpty()) saved = readAutosave();
+        if (state == null) currentProjectName = getIntent().getStringExtra(EXTRA_PROJECT_NAME) == null
+                ? "" : getIntent().getStringExtra(EXTRA_PROJECT_NAME);
+        else currentProjectName = state.getString("project_name", "");
         if (saved != null) {
             try { graph = GraphDocument.fromProjectJson(new JSONObject(saved)); }
             catch (Exception error) {
@@ -196,6 +206,7 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         try { outState.putString("graph_json", graph.toProjectJson().toString()); }
         catch (Exception ignored) { }
+        outState.putString("project_name", currentProjectName);
         super.onSaveInstanceState(outState);
     }
 
@@ -593,6 +604,10 @@ public final class MainActivity extends Activity {
         scroll.setClipToPadding(false);
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
+        addDrawerSection(items, "قالب و شخصی‌سازی");
+        addDrawerItem(items, "محفظهٔ شخصی‌سازی",
+                "یک ویرایشگر مستقل با فرم مالک، شرط‌های داخلی و خروجی‌های قابل استفاده در پیام‌ها می‌سازد.",
+                () -> addTemplateCustomization());
         addDrawerSection(items, "پیام و پاسخ");
         addDrawerItem(items, "ارسال پیام", "یک پیام متنی برای کاربر می‌فرستد.",
                 () -> addText());
@@ -602,6 +617,11 @@ public final class MainActivity extends Activity {
                 () -> addAction("message.remove_keypad", new JSONObject(), "بلوک حذف صفحه‌کلید اضافه شد."));
         addDrawerItem(items, "دریافت پاسخ کاربر", "سؤال می‌پرسد، منتظر پاسخ می‌ماند و مقدار را در متغیر ذخیره می‌کند.",
                 () -> addInputCapture());
+        addDrawerSection(items, "مدیریت گروه");
+        addDrawerItem(items, "محدودیت سرعت پیام", "برای هر عضو فاصلهٔ زمانی بین پیام‌ها تعیین می‌کند و پیام‌های زودتر را حذف می‌کند.",
+                () -> addGroupSlowMode());
+        addDrawerItem(items, "حذف پیام جاری", "پیامی را که همین رویداد را ایجاد کرده حذف می‌کند.",
+                () -> addGroupAction("group.delete_message", new JSONObject(), "بلوک حذف پیام گروه اضافه شد."));
         addDrawerSection(items, "تصمیم‌گیری");
         addDrawerItem(items, "بررسی یک شرط", "مقایسه متغیر یا بررسی Permission اکانت فعلی.",
                 () -> addCondition());
@@ -828,7 +848,7 @@ public final class MainActivity extends Activity {
         String[] options = {
                 darkMode ? "فعال کردن حالت روشن" : "فعال کردن حالت شب",
                 "مدیریت پروژه‌ها", "ذخیره پروژه در فایل", "باز کردن پروژه از فایل",
-                "گرفتن خروجی برای موتور ربات", "تنظیم حساب پشتیبان انسانی",
+                "گرفتن خروجی برای موتور ربات", "دسترسی اپراتورهای پشتیبانی",
                 "ساخت قالب ربات پشتیبانی", "مدیریت ربات‌ها"
         };
         showStyledChoiceDialog("تنظیمات", options, which -> {
@@ -993,20 +1013,45 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String normalizeOperatorSenderIds(String raw) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        String value = raw == null ? "" : raw.trim();
+        if (!value.isEmpty()) {
+            for (String part : value.split("[,،;\\r\\n]+")) {
+                String id = part.trim();
+                if (id.isEmpty()) continue;
+                if (id.length() > 128)
+                    throw new IllegalArgumentException("هر شناسه اپراتور حداکثر ۱۲۸ نویسه است.");
+                ids.add(id);
+                if (ids.size() > 20)
+                    throw new IllegalArgumentException("حداکثر ۲۰ اپراتور مجاز می‌توانند ثبت شوند.");
+            }
+        }
+        StringBuilder normalized = new StringBuilder();
+        for (String id : ids) {
+            if (normalized.length() > 0) normalized.append(',');
+            normalized.append(id);
+        }
+        return normalized.toString();
+    }
+
     private void showOperatorSettings() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout fields = formContainer();
-        EditText chat = addField(fields, "شناسه گفتگوی پشتیبان در روبیکا", prefs.getString(OPERATOR_CHAT, ""));
-        EditText sender = addField(fields, "شناسه کاربری اپراتور مجاز", prefs.getString(OPERATOR_SENDER, ""));
-        fields.addView(text("این اطلاعات برای مقصد ارجاع تیکت استفاده می‌شوند. اپراتور باید ابتدا گفتگوی ربات را در روبیکا باز کرده باشد. هر دو شناسه را با هم ثبت کن.", 11, colorMuted(), false));
-        showFormDialog("حساب پشتیبان انسانی", fields, () -> {
+        EditText chat = addField(fields, "شناسه گفت‌وگوی مشترک پشتیبانی در روبیکا",
+                prefs.getString(OPERATOR_CHAT, ""));
+        EditText sender = addMultilineField(fields,
+                "شناسه‌های کاربری اپراتورهای مجاز؛ هر شناسه در یک خط",
+                prefs.getString(OPERATOR_SENDER, ""));
+        fields.addView(text("همه درخواست‌های تازه به گفت‌وگوی بالا فرستاده می‌شوند. اعضای آن گفت‌وگو پیام‌ها را می‌بینند؛ فقط شناسه‌هایی که اینجا ثبت می‌کنی اجازه دارند با فرمان‌های بات پاسخ بدهند یا درخواست را ببندند. ابتدا بات را به گفت‌وگوی مشترک اضافه کن.", 11, colorMuted(), false));
+        showFormDialog("دسترسی اپراتورهای پشتیبانی", fields, () -> {
             String chatId = chat.getText().toString().trim();
-            String senderId = sender.getText().toString().trim();
-            if (chatId.isEmpty() != senderId.isEmpty())
-                throw new IllegalArgumentException("برای تنظیم پشتیبان، هر دو شناسه لازم هستند.");
+            String senderIds = normalizeOperatorSenderIds(sender.getText().toString());
+            if (chatId.isEmpty() != senderIds.isEmpty())
+                throw new IllegalArgumentException("شناسه گفت‌وگو و فهرست اپراتورهای مجاز باید با هم تنظیم شوند.");
             prefs.edit().putString(OPERATOR_CHAT, chatId)
-                    .putString(OPERATOR_SENDER, senderId).apply();
-            toast(chatId.isEmpty() ? "تنظیمات پشتیبان پاک شد." : "حساب پشتیبان ذخیره شد.");
+                    .putString(OPERATOR_SENDER, senderIds).apply();
+            toast(chatId.isEmpty() ? "دسترسی پشتیبانی پاک شد." : "دسترسی اپراتورها ذخیره شد.");
         });
     }
 
@@ -1113,8 +1158,9 @@ public final class MainActivity extends Activity {
             return;
         }
         boolean isEndNode = "flow.end".equals(node.kind);
-        boolean hasEditableSettings = !isEndNode && !"message.remove_keypad".equals(node.kind)
-                && !"data.record".equals(node.kind);
+        boolean customizationContainer = "template.customization".equals(node.kind);
+        boolean hasEditableSettings = !isEndNode && !customizationContainer
+                && !"message.remove_keypad".equals(node.kind) && !"data.record".equals(node.kind);
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(10), dp(10), dp(4));
@@ -1156,18 +1202,27 @@ public final class MainActivity extends Activity {
                 });
             }
         }
-        addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
-                "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
-                colorAccent(), () -> {
-                    dialog.dismiss();
-                    try {
-                        GraphDocument.Node duplicate = graph.duplicateNode(node.id);
-                        changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
-                        if (canvas != null) canvas.focusNode(duplicate.id);
-                    } catch (Exception error) {
-                        toast(error.getMessage());
-                    }
-                });
+        if (customizationContainer) {
+            addNodeMenuOption(rows, "⚙", "باز کردن ویرایشگر داخلی",
+                    "وارد گراف مستقل فرم، شرط‌ها و خروجی‌های شخصی‌سازی شو.",
+                    colorAccent(), () -> {
+                        dialog.dismiss();
+                        openTemplateCustomization(node);
+                    });
+        } else {
+            addNodeMenuOption(rows, "⧉", "تکثیر بلوک",
+                    "یک نسخهٔ مستقل از این بلوک کنار نسخهٔ فعلی می‌سازد.",
+                    colorAccent(), () -> {
+                        dialog.dismiss();
+                        try {
+                            GraphDocument.Node duplicate = graph.duplicateNode(node.id);
+                            changed("نسخهٔ مستقل بلوک ساخته شد؛ آن را به مسیر دلخواه وصل کن.");
+                            if (canvas != null) canvas.focusNode(duplicate.id);
+                        } catch (Exception error) {
+                            toast(error.getMessage());
+                        }
+                    });
+        }
         if (hasEditableSettings) {
             addNodeMenuOption(rows, "✎", "ویرایش بلوک",
                     "تنظیمات و رفتار این بلوک را تغییر بده.", colorAccent(),
@@ -1518,7 +1573,30 @@ public final class MainActivity extends Activity {
         for (GraphDocument.Node node : graph.nodes) {
             if (!unreachable.contains(node.id)) executableNodes.add(node);
         }
-        return VariableRegistry.choices(executableNodes);
+        String[][] base = VariableRegistry.choices(executableNodes);
+        java.util.LinkedHashMap<String, String> choices = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < base[0].length; i++) choices.put(base[0][i], base[1][i]);
+        // Container declarations are deliberately detached from the main flow;
+        // expose only their explicitly declared output variables to main-flow editors.
+        for (GraphDocument.Node node : graph.nodes) {
+            if (!"template.customization".equals(node.kind)) continue;
+            org.json.JSONObject inner = node.config.optJSONObject("graph");
+            org.json.JSONArray innerNodes = inner == null ? null : inner.optJSONArray("nodes");
+            if (innerNodes == null) continue;
+            for (int i = 0; i < innerNodes.length(); i++) {
+                org.json.JSONObject item = innerNodes.optJSONObject(i);
+                if (item == null || !"template.output".equals(item.optString("kind"))) continue;
+                org.json.JSONObject config = item.optJSONObject("config");
+                if (config == null) continue;
+                String key = config.optString("key", "").trim();
+                if (key.matches("[a-z][a-z0-9_]{0,47}"))
+                    choices.put("template." + key, "خروجی شخصی‌سازی: " + key);
+            }
+        }
+        return new String[][] {
+                choices.keySet().toArray(new String[0]),
+                choices.values().toArray(new String[0])
+        };
     }
 
     /** Visible labels map to private button IDs; IDs are never shown in the picker. */
@@ -1562,9 +1640,21 @@ public final class MainActivity extends Activity {
         };
     }
 
+    private String suggestedVariableName(String preferred) {
+        String base = preferred == null ? "variable" : preferred.trim();
+        if (!base.matches("[A-Za-z_][A-Za-z0-9_]*")) base = "variable";
+        java.util.Set<String> used = new java.util.HashSet<>(
+                java.util.Arrays.asList(availableVariableChoices()[0]));
+        if (!used.contains(base)) return base;
+        for (int suffix = 2; suffix < 10000; suffix++) {
+            String candidate = base + "_" + suffix;
+            if (!used.contains(candidate)) return candidate;
+        }
+        throw new IllegalStateException("امکان ساخت نام یکتای متغیر وجود ندارد.");
+    }
+
     private void addVariableInsertionRow(LinearLayout parent, EditText target) {
-        enableVariableAutocomplete(target);
-        TextView hint = text("با نوشتن { فهرست متغیرها باز می‌شود؛ قالب نهایی مثل {{customer_name}} است.",
+        TextView hint = text("برای افزودن اطلاعات پویا، متغیر را از فهرست زیر انتخاب کن؛ لازم نیست نام یا قالب آن را تایپ کنی.",
                 10, colorMuted(), false);
         hint.setPadding(0, dp(2), 0, dp(5));
         parent.addView(hint);
@@ -1610,8 +1700,7 @@ public final class MainActivity extends Activity {
     private void insertVariableToken(EditText target, String name) {
         String key = name == null ? "" : name.trim();
         if (!(key.matches("[A-Za-z_][A-Za-z0-9_]*")
-                || (key.matches("user\\.[A-Za-z_][A-Za-z0-9_]*")
-                || key.matches("bot\\.[A-Za-z_][A-Za-z0-9_]*"))) || key.length() > 64) {
+                || key.matches("(?:user|bot|template)\\.[A-Za-z_][A-Za-z0-9_]*")) || key.length() > 64) {
             toast("نام متغیر باید با حرف لاتین یا _ شروع شود و فقط حروف، عدد و _ داشته باشد.");
             return;
         }
@@ -1655,17 +1744,46 @@ public final class MainActivity extends Activity {
         picker.codes = choices[0];
         parent.addView(text(title, 11, colorMuted(), true));
         picker.spinner = spinner(choices[1]);
-        parent.addView(picker.spinner, spinnerParams());
-        picker.custom = addField(parent, "نام دلخواه بدون آکولاد؛ مثال: customer_name", "");
+        picker.custom = addField(parent, "نام متغیر دلخواه", "");
         int selected = indexOf(picker.codes, defaultValue == null ? "" : defaultValue);
+        picker.customMode = selected < 0;
         if (selected >= 0) picker.spinner.setSelection(selected);
         else picker.custom.setText(defaultValue == null ? "" : defaultValue);
+
+        picker.spinner.setVisibility(picker.customMode ? View.GONE : View.VISIBLE);
+        picker.custom.setVisibility(picker.customMode ? View.VISIBLE : View.GONE);
+        picker.modeToggle = button(
+                picker.customMode ? "انتخاب از متغیرهای موجود" : "استفاده از نام دلخواه", false);
+        picker.modeToggle.setTextSize(10);
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-1, dp(36));
+        toggleParams.bottomMargin = dp(7);
+        parent.addView(picker.spinner, spinnerParams());
+        parent.addView(picker.modeToggle, toggleParams);
+        picker.modeToggle.setOnClickListener(v -> {
+            picker.customMode = !picker.customMode;
+            if (picker.customMode) {
+                picker.custom.setText("");
+                picker.spinner.setVisibility(View.GONE);
+                picker.custom.setVisibility(View.VISIBLE);
+                picker.modeToggle.setText("انتخاب از متغیرهای موجود");
+                picker.custom.requestFocus();
+            } else {
+                picker.custom.setText("");
+                picker.custom.setVisibility(View.GONE);
+                picker.spinner.setVisibility(View.VISIBLE);
+                picker.modeToggle.setText("استفاده از نام دلخواه");
+            }
+        });
         return picker;
     }
 
     private String selectedVariable(VariablePicker picker) {
-        String custom = picker.custom.getText().toString().trim();
-        if (!custom.isEmpty()) return custom;
+        if (picker.customMode) {
+            String custom = picker.custom.getText().toString().trim();
+            if (custom.isEmpty())
+                throw new IllegalArgumentException("نام متغیر دلخواه را وارد کن.");
+            return custom;
+        }
         int position = Math.max(0,
                 Math.min(picker.spinner.getSelectedItemPosition(), picker.codes.length - 1));
         return picker.codes[position];
@@ -1729,7 +1847,7 @@ public final class MainActivity extends Activity {
         String[] typeCodes = {"text", "number", "boolean"};
 
         fields.addView(text("همهٔ کارهای مربوط به یک متغیر از همین بلوک مدیریت می‌شوند.", 11, colorMuted(), false));
-        EditText name = addField(fields, "نام متغیر؛ مثال: counter", "");
+        EditText name = addField(fields, "نام متغیر (پیشنهادی؛ قابل تغییر)", suggestedVariableName("variable"));
         Spinner operation = spinner(operationLabels);
         fields.addView(text("عملیات", 11, colorMuted(), true));
         fields.addView(operation, spinnerParams());
@@ -2003,8 +2121,8 @@ public final class MainActivity extends Activity {
                 existing == null ? "gregorian" : existing.config.optString("calendar", "gregorian"))));
         fields.addView(text("نوع تقویم", 11, colorMuted(), true));
         fields.addView(calendar, spinnerParams());
-        EditText result = addField(fields, "نام متغیر خروجی", existing == null
-                ? "current_time" : existing.config.optString("result_variable", "current_time"));
+        EditText result = addField(fields, "نام متغیر خروجی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("current_time") : existing.config.optString("result_variable", "current_time"));
         EditText timezone = addField(fields, "منطقه زمانی", existing == null
                 ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
         fields.addView(text("هر دو تقویم از یک بلوک استفاده می‌کنند؛ فقط این گزینه را تغییر بده. زمان به منطقهٔ انتخاب‌شده وابسته است.",
@@ -2037,8 +2155,8 @@ public final class MainActivity extends Activity {
         fields.addView(calendar, spinnerParams());
         EditText timezone = addField(fields, "منطقه زمانی", existing == null
                 ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
-        EditText result = addField(fields, "نام متغیر خروجی", existing == null
-                ? "formatted_time" : existing.config.optString("result_variable", "formatted_time"));
+        EditText result = addField(fields, "نام متغیر خروجی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("formatted_time") : existing.config.optString("result_variable", "formatted_time"));
         showFormDialog(existing == null ? "قالب‌بندی تاریخ و زمان" : "ویرایش قالب‌بندی زمان", fields, () -> {
             JSONObject config = new JSONObject();
             config.put("value", input.getText().toString().trim());
@@ -2075,8 +2193,8 @@ public final class MainActivity extends Activity {
         fields.addView(calendar, spinnerParams());
         EditText timezone = addField(fields, "منطقه زمانی برای زمان‌های بدون منطقه",
                 existing == null ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
-        EditText result = addField(fields, "نام متغیر خروجی عددی", existing == null
-                ? "time_difference" : existing.config.optString("result_variable", "time_difference"));
+        EditText result = addField(fields, "نام متغیر خروجی عددی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("time_difference") : existing.config.optString("result_variable", "time_difference"));
         showFormDialog(existing == null ? "اختلاف زمانی" : "ویرایش اختلاف زمانی", fields, () -> {
             JSONObject config = new JSONObject();
             config.put("start", start.getText().toString().trim());
@@ -2099,8 +2217,8 @@ public final class MainActivity extends Activity {
                 existing == null ? "uuid" : existing.config.optString("mode", "uuid"))));
         fields.addView(text("نوع مقدار", 11, colorMuted(), true));
         fields.addView(mode, spinnerParams());
-        EditText result = addField(fields, "نام متغیر خروجی", existing == null
-                ? "generated_value" : existing.config.optString("result_variable", "generated_value"));
+        EditText result = addField(fields, "نام متغیر خروجی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("generated_value") : existing.config.optString("result_variable", "generated_value"));
         EditText prefix = addField(fields, "پیشوند شناسه (اختیاری)", existing == null
                 ? "" : existing.config.optString("prefix", ""));
         EditText minimum = addDecimalField(fields, "کمترین مقدار", existing == null
@@ -2174,133 +2292,284 @@ public final class MainActivity extends Activity {
         return pair;
     }
 
+    private static final class DataStoreFieldRow {
+        final EditText name;
+        final EditText value;
+        final Spinner type;
+        final Spinner booleanValue;
+
+        DataStoreFieldRow(EditText name, EditText value, Spinner type, Spinner booleanValue) {
+            this.name = name;
+            this.value = value;
+            this.type = type;
+            this.booleanValue = booleanValue;
+        }
+    }
+
+    private DataStoreFieldRow addDataStoreTypedFieldRow(
+            LinearLayout parent, List<DataStoreFieldRow> rows,
+            String fieldName, String fieldValue, String valueType, boolean booleanValue) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(9), dp(7), dp(9), dp(7));
+        row.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+
+        EditText name = addField(row, "نام فیلد؛ مانند name یا price", fieldName);
+        Spinner type = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
+        String[] typeCodes = {"text", "number", "boolean"};
+        type.setSelection(Math.max(0, indexOf(typeCodes, valueType)));
+
+        row.addView(text("نوع مقدار", 10, colorMuted(), true));
+        row.addView(type, spinnerParams());
+
+        LinearLayout textValueContainer = new LinearLayout(this);
+        textValueContainer.setOrientation(LinearLayout.VERTICAL);
+        EditText value = addField(textValueContainer, "مقدار یا متغیر؛ مانند {{message_text}}", fieldValue);
+        addVariableInsertionRow(textValueContainer, value);
+        row.addView(textValueContainer);
+
+        Spinner booleanSpinner = spinner(new String[] {"درست", "نادرست"});
+        booleanSpinner.setSelection(booleanValue ? 0 : 1);
+        row.addView(booleanSpinner, spinnerParams());
+        booleanSpinner.setVisibility("boolean".equals(valueType) ? View.VISIBLE : View.GONE);
+        textValueContainer.setVisibility("boolean".equals(valueType) ? View.GONE : View.VISIBLE);
+
+        type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
+                boolean isBoolean = position == 2;
+                textValueContainer.setVisibility(isBoolean ? View.GONE : View.VISIBLE);
+                booleanSpinner.setVisibility(isBoolean ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
+        });
+
+        Button remove = button("حذف این فیلد", false);
+        remove.setTextSize(10);
+        row.addView(remove, new LinearLayout.LayoutParams(-1, dp(36)));
+
+        DataStoreFieldRow item = new DataStoreFieldRow(name, value, type, booleanSpinner);
+        rows.add(item);
+        remove.setOnClickListener(v -> {
+            rows.remove(item);
+            parent.removeView(row);
+        });
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        parent.addView(row, params);
+        return item;
+    }
+
     private void showDataStoreForm(GraphDocument.Node existing) {
         LinearLayout fields = formContainer();
-        String[] operationLabels = {"ساخت رکورد", "خواندن رکورد", "ویرایش رکورد", "حذف رکورد", "فهرست رکوردها"};
+        String[] operationLabels = {"افزودن اطلاعات", "خواندن اطلاعات", "ویرایش اطلاعات", "حذف اطلاعات", "نمایش فهرست"};
         String[] operationCodes = {"create", "get", "update", "delete", "list"};
-        String[] scopeLabels = {"برای هر گفتگو", "برای هر کاربر", "برای کل ربات"};
+        String[] scopeLabels = {"همین گفتگو", "همین کاربر", "کل ربات"};
         String[] scopeCodes = {"conversation", "user", "bot"};
+        String currentOperation = existing == null
+                ? "create" : existing.config.optString("operation", "create");
+
         Spinner operation = spinner(operationLabels);
-        operation.setSelection(Math.max(0, indexOf(operationCodes,
-                existing == null ? "create" : existing.config.optString("operation", "create"))));
-        fields.addView(text("عملیات", 11, colorMuted(), true));
+        operation.setSelection(Math.max(0, indexOf(operationCodes, currentOperation)));
+        fields.addView(text("چه کاری انجام شود؟", 11, colorMuted(), true));
         fields.addView(operation, spinnerParams());
-        Spinner scope = spinner(scopeLabels);
-        scope.setSelection(Math.max(0, indexOf(scopeCodes,
-                existing == null ? "conversation" : existing.config.optString("scope", "conversation"))));
-        fields.addView(text("محدوده مالکیت اطلاعات", 11, colorMuted(), true));
-        fields.addView(scope, spinnerParams());
-        EditText collection = addField(fields, "نام مجموعه؛ مثال: support_requests یا orders",
-                existing == null ? "support_requests" : existing.config.optString("collection"));
-        EditText recordId = addField(fields, "شناسه رکورد (در ساخت اختیاری؛ برای عملیات دیگر لازم است)",
-                existing == null ? "" : existing.config.optString("record_id"));
-        addVariableInsertionRow(fields, recordId);
-        EditText prefix = addField(fields, "پیشوند شناسه خودکار (اختیاری)", existing == null
-                ? "" : existing.config.optString("id_prefix"));
-        EditText idVariable = addField(fields, "متغیری برای دریافت شناسه رکورد", existing == null
-                ? "new_record_id" : existing.config.optString("id_variable", ""));
-        EditText resultVariable = addField(fields, "متغیری برای دریافت کل رکورد (اختیاری)", existing == null
-                ? "" : existing.config.optString("result_variable", ""));
-        fields.addView(text("فیلدهای اطلاعات؛ هر ردیف یک نام و یک مقدار دارد. مقدارها می‌توانند از متغیرها استفاده کنند.",
+
+        EditText collection = addField(fields, "نام مجموعه؛ مثلاً products یا orders",
+                existing == null ? "records" : existing.config.optString("collection"));
+        fields.addView(text("بلوک‌هایی که با هم کار می‌کنند باید نام مجموعه یکسانی داشته باشند.",
                 10, colorMuted(), false));
+
+        LinearLayout recordIdContainer = new LinearLayout(this);
+        recordIdContainer.setOrientation(LinearLayout.VERTICAL);
+        fields.addView(recordIdContainer);
+        EditText recordId = addField(recordIdContainer, "شناسه رکورد",
+                existing == null ? "" : existing.config.optString("record_id"));
+        addVariableInsertionRow(recordIdContainer, recordId);
+
         LinearLayout dataFieldsContainer = new LinearLayout(this);
         dataFieldsContainer.setOrientation(LinearLayout.VERTICAL);
+        dataFieldsContainer.addView(text("فیلدهای اطلاعات؛ هر ردیف یک بخش از رکورد است.",
+                10, colorMuted(), true));
         fields.addView(dataFieldsContainer);
-        List<EditText[]> dataRows = new ArrayList<>();
+        List<DataStoreFieldRow> dataRows = new ArrayList<>();
         JSONObject savedFields = existing == null ? null : existing.config.optJSONObject("fields");
+        JSONObject savedTypes = existing == null ? null : existing.config.optJSONObject("field_types");
         if (savedFields != null && savedFields.length() > 0) {
             java.util.Iterator<String> keys = savedFields.keys();
             while (keys.hasNext()) {
                 String key = keys.next();
-                addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", key,
-                        "مقدار فیلد", String.valueOf(savedFields.opt(key)), true);
+                Object saved = savedFields.opt(key);
+                String typeCode = savedTypes == null ? "" : savedTypes.optString(key, "");
+                if (typeCode.isEmpty()) {
+                    if (saved instanceof Boolean) typeCode = "boolean";
+                    else if (saved instanceof Number) typeCode = "number";
+                    else typeCode = "text";
+                }
+                boolean savedBoolean = saved instanceof Boolean
+                        ? (Boolean) saved : !"false".equalsIgnoreCase(String.valueOf(saved));
+                addDataStoreTypedFieldRow(dataFieldsContainer, dataRows, key,
+                        "boolean".equals(typeCode) ? "" : (saved == null ? "" : String.valueOf(saved)),
+                        typeCode, savedBoolean);
             }
         }
-        if (dataRows.isEmpty())
-            addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "subject",
-                    "مقدار فیلد", "{{message_text}}", true);
+        if (dataRows.isEmpty() && existing == null) {
+            addDataStoreTypedFieldRow(dataFieldsContainer, dataRows, "name",
+                    "{{message_text}}", "text", false);
+        }
+
         Button addFieldRow = button("＋ افزودن فیلد", false);
         fields.addView(addFieldRow, new LinearLayout.LayoutParams(-1, dp(42)));
         addFieldRow.setOnClickListener(v -> {
-            if (dataRows.size() >= 32) { toast("حداکثر ۳۲ فیلد مجاز است."); return; }
-            addDataStorePairRow(dataFieldsContainer, dataRows, "نام فیلد", "",
-                    "مقدار فیلد", "", true);
+            if (dataRows.size() >= 32) {
+                toast("حداکثر ۳۲ فیلد برای هر رکورد مجاز است.");
+                return;
+            }
+            addDataStoreTypedFieldRow(dataFieldsContainer, dataRows, "", "", "text", false);
         });
 
-        fields.addView(text("برای خواندن فیلدها، نام فیلد ذخیره‌شده را به متغیر دلخواه وصل کن.",
-                10, colorMuted(), false));
+        LinearLayout browseContainer = new LinearLayout(this);
+        browseContainer.setOrientation(LinearLayout.VERTICAL);
+        browseContainer.setPadding(dp(10), dp(10), dp(10), dp(8));
+        browseContainer.setBackground(gradientRect(colorCard(), colorSurface(), 14, colorBorder()));
+        fields.addView(text("تنظیم نمایش فهرست", 12, colorText(), true));
+        fields.addView(browseContainer);
+
+        EditText displayTemplate = addMultilineField(browseContainer,
+                "قالب هر مورد؛ مثلاً نام: {{name}}",
+                existing == null ? "نام: {{name}}" :
+                        existing.config.optString("display_template", "نام: {{name}}"));
+        addVariableInsertionRow(browseContainer, displayTemplate);
+        EditText itemsPerMessage = addIntegerField(browseContainer, "تعداد جایگاه در هر پیام",
+                existing == null ? "5" : String.valueOf(existing.config.optInt("items_per_message",
+                        existing.config.optInt("page_size", existing.config.optInt("limit", 5)))));
+        CheckBox inlineNavigation = new CheckBox(this);
+        inlineNavigation.setText("فعال بودن دکمه‌های «قبلی» و «بعدی»");
+        inlineNavigation.setTextColor(colorText());
+        inlineNavigation.setChecked(existing == null || existing.config.optBoolean("inline_navigation", true));
+        browseContainer.addView(inlineNavigation);
+
+        LinearLayout advanced = addAdvancedSection(fields, "تنظیمات پیشرفته",
+                "تنظیمات معمول را ساده نگه دار؛ گزینه‌های زیر فقط در صورت نیاز لازم‌اند.");
+        Spinner scope = spinner(scopeLabels);
+        scope.setSelection(Math.max(0, indexOf(scopeCodes,
+                existing == null ? "conversation" : existing.config.optString("scope", "conversation"))));
+        advanced.addView(text("محل نگهداری اطلاعات", 10, colorMuted(), true));
+        advanced.addView(scope, spinnerParams());
+
+        EditText customRecordId = addField(advanced, "شناسه دلخواه رکورد (اختیاری؛ خالی = خودکار)",
+                existing != null && "create".equals(existing.config.optString("operation", ""))
+                        ? existing.config.optString("record_id", "") : "");
+        EditText prefix = addField(advanced, "پیشوند شناسه خودکار (اختیاری)",
+                existing == null ? "" : existing.config.optString("id_prefix", ""));
+        EditText idVariable = addField(advanced, "نام متغیر شناسه ساخته‌شده (اختیاری)",
+                existing == null ? "" : existing.config.optString("id_variable", ""));
+        EditText resultVariable = addField(advanced, "نام متغیر دریافت نتیجه (اختیاری)",
+                existing == null ? "" : existing.config.optString("result_variable", ""));
+
+        TextView mappingTitle = text("اتصال فیلدهای خوانده‌شده به متغیرها (اختیاری)",
+                10, colorMuted(), false);
+        advanced.addView(mappingTitle);
         LinearLayout mappingContainer = new LinearLayout(this);
         mappingContainer.setOrientation(LinearLayout.VERTICAL);
-        fields.addView(mappingContainer);
+        advanced.addView(mappingContainer);
         List<EditText[]> mappingRows = new ArrayList<>();
         JSONObject savedMappings = existing == null ? null : existing.config.optJSONObject("field_variables");
         if (savedMappings != null) {
             java.util.Iterator<String> keys = savedMappings.keys();
             while (keys.hasNext()) {
                 String key = keys.next();
-                addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد ذخیره‌شده", key,
+                addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد", key,
                         "نام متغیر مقصد", savedMappings.optString(key), false);
             }
         }
-        Button addMappingRow = button("＋ افزودن نگاشت فیلد به متغیر", false);
-        fields.addView(addMappingRow, new LinearLayout.LayoutParams(-1, dp(42)));
+        Button addMappingRow = button("＋ افزودن اتصال متغیر", false);
+        advanced.addView(addMappingRow, new LinearLayout.LayoutParams(-1, dp(40)));
         addMappingRow.setOnClickListener(v -> {
-            if (mappingRows.size() >= 32) { toast("حداکثر ۳۲ نگاشت مجاز است."); return; }
-            addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد ذخیره‌شده", "",
+            if (mappingRows.size() >= 32) {
+                toast("حداکثر ۳۲ اتصال مجاز است.");
+                return;
+            }
+            addDataStorePairRow(mappingContainer, mappingRows, "نام فیلد", "",
                     "نام متغیر مقصد", "", false);
         });
-        EditText limit = addIntegerField(fields, "حداکثر تعداد رکورد در فهرست", existing == null
-                ? "50" : String.valueOf(existing.config.optInt("limit", 50)));
-        fields.addView(text("شناسه به‌صورت خودکار و یکتا ساخته می‌شود؛ هر رکورد می‌تواند چندین فیلد مستقل داشته باشد. داده‌ها بر اساس ربات و محدوده مالکیت جدا می‌شوند.",
-                10, colorMuted(), false));
 
         Runnable refresh = () -> {
             int selected = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
             String code = operationCodes[selected];
             boolean create = "create".equals(code);
+            boolean update = "update".equals(code);
+            boolean get = "get".equals(code);
+            boolean delete = "delete".equals(code);
             boolean list = "list".equals(code);
-            boolean hasId = !create && !list;
-            recordId.setVisibility(hasId ? View.VISIBLE : View.GONE);
-            prefix.setVisibility(create ? View.VISIBLE : View.GONE);
-            idVariable.setVisibility(create ? View.VISIBLE : View.GONE);
-            dataFieldsContainer.setVisibility(create || "update".equals(code) ? View.VISIBLE : View.GONE);
-            addFieldRow.setVisibility(create || "update".equals(code) ? View.VISIBLE : View.GONE);
-            mappingContainer.setVisibility(!list && !"delete".equals(code) ? View.VISIBLE : View.GONE);
-            addMappingRow.setVisibility(!list && !"delete".equals(code) ? View.VISIBLE : View.GONE);
-            limit.setVisibility(list ? View.VISIBLE : View.GONE);
-            setFieldVisibility(limit, list ? View.VISIBLE : View.GONE);
+            boolean needsRecordId = get || update || delete;
+
+            recordIdContainer.setVisibility(needsRecordId ? View.VISIBLE : View.GONE);
+            dataFieldsContainer.setVisibility(create || update ? View.VISIBLE : View.GONE);
+            addFieldRow.setVisibility(create || update ? View.VISIBLE : View.GONE);
+            setFieldVisibility(itemsPerMessage, list ? View.VISIBLE : View.GONE);
+            browseContainer.setVisibility(list ? View.VISIBLE : View.GONE);
+            setFieldVisibility(customRecordId, create ? View.VISIBLE : View.GONE);
+            setFieldVisibility(prefix, create ? View.VISIBLE : View.GONE);
+            setFieldVisibility(idVariable, create ? View.VISIBLE : View.GONE);
+            setFieldVisibility(resultVariable, !list ? View.VISIBLE : View.GONE);
+            mappingTitle.setVisibility(get || update ? View.VISIBLE : View.GONE);
+            mappingContainer.setVisibility(get || update ? View.VISIBLE : View.GONE);
+            addMappingRow.setVisibility(get || update ? View.VISIBLE : View.GONE);
+            setAdvancedSectionVisible(advanced, true);
         };
         operation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+            @Override public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
                 refresh.run();
             }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
+            @Override public void onNothingSelected(AdapterView<?> parentView) { }
         });
         refresh.run();
 
-        showFormDialog(existing == null ? "ذخیره‌سازی اطلاعات" : "ویرایش ذخیره‌سازی اطلاعات", fields, () -> {
+        showFormDialog(existing == null ? "مخزن داده" : "ویرایش مخزن داده", fields, () -> {
             int selected = Math.max(0, Math.min(operation.getSelectedItemPosition(), operationCodes.length - 1));
             String operationCode = operationCodes[selected];
+            boolean writesFields = "create".equals(operationCode) || "update".equals(operationCode);
             JSONObject config = new JSONObject();
+            int selectedScope = Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1));
             config.put("operation", operationCode);
             config.put("collection", collection.getText().toString().trim());
-            config.put("scope", scopeCodes[Math.max(0, Math.min(scope.getSelectedItemPosition(), scopeCodes.length - 1))]);
-            config.put("record_id", recordId.getText().toString().trim());
+            config.put("scope", scopeCodes[selectedScope]);
+            config.put("record_id", "create".equals(operationCode)
+                    ? customRecordId.getText().toString().trim()
+                    : recordId.getText().toString().trim());
             config.put("id_prefix", prefix.getText().toString().trim());
             config.put("id_variable", idVariable.getText().toString().trim());
             config.put("result_variable", resultVariable.getText().toString().trim());
-            config.put("limit", Integer.parseInt(limit.getText().toString().trim()));
+            config.put("items_per_message", Integer.parseInt(itemsPerMessage.getText().toString().trim()));
+            config.put("display_template", displayTemplate.getText().toString());
+            config.put("inline_navigation", inlineNavigation.isChecked());
+
             JSONObject fieldObject = new JSONObject();
-            if ("create".equals(operationCode) || "update".equals(operationCode)) {
-                for (EditText[] row : dataRows) {
-                    String key = row[0].getText().toString().trim();
-                    String value = row[1].getText().toString();
-                    if (key.isEmpty() && value.trim().isEmpty()) continue;
+            JSONObject fieldTypes = new JSONObject();
+            if (writesFields) {
+                String[] typeCodes = {"text", "number", "boolean"};
+                for (DataStoreFieldRow row : dataRows) {
+                    String key = row.name.getText().toString().trim();
+                    if (key.isEmpty() && row.value.getText().toString().trim().isEmpty()) continue;
                     if (key.isEmpty()) throw new IllegalArgumentException("نام هر فیلد را وارد کن.");
+                    int selectedType = Math.max(0, Math.min(row.type.getSelectedItemPosition(), typeCodes.length - 1));
+                    String typeCode = typeCodes[selectedType];
+                    Object value;
+                    if ("boolean".equals(typeCode)) {
+                        value = row.booleanValue.getSelectedItemPosition() == 0;
+                    } else {
+                        String raw = row.value.getText().toString();
+                        if ("number".equals(typeCode) && raw.trim().isEmpty())
+                            throw new IllegalArgumentException("مقدار عددی «" + key + "» را وارد کن.");
+                        value = raw;
+                    }
                     fieldObject.put(key, value);
+                    fieldTypes.put(key, typeCode);
                 }
             }
             config.put("fields", fieldObject);
+            config.put("field_types", fieldTypes);
+
             JSONObject mappingObject = new JSONObject();
             for (EditText[] row : mappingRows) {
                 String source = row[0].getText().toString().trim();
@@ -2312,7 +2581,7 @@ public final class MainActivity extends Activity {
             }
             config.put("field_variables", mappingObject);
             savePrimitiveConfig(existing, "data.store", config,
-                    "بلوک ذخیره‌سازی اطلاعات اضافه شد؛ خروجی موفق و پیدا نشد را در صورت نیاز وصل کن.");
+                    "تنظیمات مخزن داده ذخیره شد.");
         });
     }
 
@@ -2749,17 +3018,48 @@ public final class MainActivity extends Activity {
     private void addHandoff() {
         LinearLayout fields = formContainer();
         SharedPreferences supportPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        EditText operator = addField(fields, "شناسه گفتگوی اپراتور در روبیکا", supportPrefs.getString(OPERATOR_CHAT, ""));
-        EditText operatorSender = addField(fields, "شناسه کاربری مجاز برای پاسخ‌گویی", supportPrefs.getString(OPERATOR_SENDER, ""));
-        fields.addView(text("هر دو شناسه را وارد کن. در گروه، فقط کاربری با شناسهٔ دوم اجازهٔ پاسخ و بستن تیکت را دارد.",
+        EditText operator = addField(fields, "شناسه گفت‌وگوی مشترک پشتیبانی در روبیکا",
+                supportPrefs.getString(OPERATOR_CHAT, ""));
+        EditText operatorSender = addMultilineField(fields,
+                "شناسه‌های اپراتورهای مجاز؛ هر شناسه در یک خط",
+                supportPrefs.getString(OPERATOR_SENDER, ""));
+        fields.addView(text("پیام هر تیکت به این گفت‌وگو ارسال می‌شود. فقط شناسه‌های ثبت‌شده اجازه پاسخ‌گویی و بستن درخواست را دارند.",
                 11, colorMuted(), false));
-        showFormDialog("ارجاع به پشتیبان انسانی", fields, () -> {
+        showFormDialog("ارجاع درخواست به پشتیبانی", fields, () -> {
             JSONObject config = new JSONObject();
-            config.put("operator_chat_id", operator.getText().toString().trim());
-            config.put("operator_sender_id", operatorSender.getText().toString().trim());
+            String chatId = operator.getText().toString().trim();
+            String senderIds = normalizeOperatorSenderIds(operatorSender.getText().toString());
+            if (chatId.isEmpty() != senderIds.isEmpty())
+                throw new IllegalArgumentException("شناسه گفت‌وگو و اپراتورهای مجاز باید با هم تنظیم شوند.");
+            config.put("operator_chat_id", chatId);
+            config.put("operator_sender_id", senderIds);
             graph.addBranchAction("support.handoff", config,
                     new String[] {"sent", "unconfigured"});
-            changed("بلوک ارجاع اضافه شد.");
+            changed("اتصال به گفت‌وگوی پشتیبانی اضافه شد.");
+        });
+    }
+
+    private void addGroupAction(String kind, JSONObject config, String message) {
+        try {
+            graph.addAction(kind, config);
+            GraphValidator.validate(graph);
+            changed(message);
+        } catch (Exception error) {
+            toast("افزودن عملیات مدیریت گروه انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private void addGroupSlowMode() {
+        LinearLayout fields = formContainer();
+        EditText seconds = addField(fields, "فاصلهٔ مجاز بین پیام‌ها (ثانیه، ۱ تا ۳۶۰۰)", "3");
+        fields.addView(text("پیام‌های زودتر از موعد حذف می‌شوند؛ برای هر پیام هشدار جداگانه ارسال نمی‌شود.", 10, colorMuted(), false));
+        showFormDialog("محدودیت سرعت پیام", fields, () -> {
+            int value = Integer.parseInt(seconds.getText().toString().trim());
+            JSONObject config = new JSONObject();
+            config.put("seconds", value);
+            graph.addBranchAction("group.slow_mode", config, new String[] {"allowed", "limited"});
+            GraphValidator.validate(graph);
+            changed("بلوک محدودیت سرعت پیام با دو مسیر مجاز و محدود اضافه شد.");
         });
     }
 
@@ -2959,7 +3259,52 @@ public final class MainActivity extends Activity {
         if (node == null || "trigger.message".equals(node.kind)) return;
         LinearLayout fields = formContainer();
 
-        if ("message.send_text".equals(node.kind)) {
+        if ("group.slow_mode".equals(node.kind)) {
+            EditText seconds = addField(fields, "فاصلهٔ مجاز بین پیام‌ها (ثانیه)", String.valueOf(node.config.optInt("seconds", 3)));
+            showFormDialog("ویرایش محدودیت سرعت پیام", fields, () -> updateConfig(node, () -> {
+                node.config.put("seconds", Integer.parseInt(seconds.getText().toString().trim()));
+                node.config.remove("exempt_admins");
+            }));
+        } else if ("group.check_admin".equals(node.kind)) {
+            EditText userId = addField(fields, "شناسه کاربر (خالی = فرستنده پیام)",
+                    node.config.optString("user_id", ""));
+            fields.addView(text("در حالت پیش‌فرض نقش فرستندهٔ همین پیام بررسی می‌شود.", 10, colorMuted(), false));
+            showFormDialog("ویرایش بررسی مدیر گروه", fields, () -> updateConfig(node, () -> {
+                String id = userId.getText().toString().trim();
+                if (id.isEmpty()) node.config.remove("user_id");
+                else node.config.put("user_id", id);
+            }));
+        } else if ("group.delete_message".equals(node.kind)) {
+            EditText messageId = addField(fields, "شناسه پیام (خالی = پیام جاری)",
+                    node.config.optString("message_id", ""));
+            showFormDialog("ویرایش حذف پیام گروه", fields, () -> updateConfig(node, () -> {
+                String id = messageId.getText().toString().trim();
+                if (id.isEmpty()) node.config.remove("message_id");
+                else node.config.put("message_id", id);
+            }));
+        } else if ("group.ban_member".equals(node.kind)
+                || "group.unban_member".equals(node.kind)) {
+            EditText userId = addField(fields, "شناسه عضو گروه", node.config.optString("user_id", ""));
+            showFormDialog("ویرایش عملیات عضو", fields, () -> updateConfig(node, () -> {
+                node.config.put("user_id", userId.getText().toString().trim());
+            }));
+        } else if ("group.get_member".equals(node.kind)) {
+            EditText userId = addField(fields, "شناسه عضو گروه", node.config.optString("user_id", "{{sender_id}}"));
+            EditText result = addField(fields, "نام متغیر نتیجه",
+                    node.config.optString("result_variable", "group_member"));
+            showFormDialog("ویرایش اطلاعات عضو", fields, () -> updateConfig(node, () -> {
+                node.config.put("user_id", userId.getText().toString().trim());
+                node.config.put("result_variable", result.getText().toString().trim());
+            }));
+        } else if ("group.member_count".equals(node.kind)
+                || "group.get_administrators".equals(node.kind)) {
+            EditText result = addField(fields, "نام متغیر نتیجه",
+                    node.config.optString("result_variable",
+                            "group.member_count".equals(node.kind) ? "group_member_count" : "group_admins"));
+            showFormDialog("ویرایش اطلاعات گروه", fields, () -> updateConfig(node, () -> {
+                node.config.put("result_variable", result.getText().toString().trim());
+            }));
+        } else if ("message.send_text".equals(node.kind)) {
             EditText input = addMultilineField(fields, "متن پیام", node.config.optString("text"));
             addVariableInsertionRow(fields, input);
             showFormDialog("ویرایش پیام", fields, () -> updateConfig(node, () -> {
@@ -3703,40 +4048,6 @@ public final class MainActivity extends Activity {
         return RETENTION_SECONDS[index];
     }
 
-    private void enableVariableAutocomplete(EditText target) {
-        final boolean[] chooserOpen = {false};
-        target.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                int cursor = target.getSelectionStart();
-                if (chooserOpen[0] || count == 0 || cursor <= 0 || cursor > s.length()
-                        || s.charAt(cursor - 1) != '{') return;
-                chooserOpen[0] = true;
-                target.post(() -> {
-                    String[][] choices = availableVariableChoices();
-                    AlertDialog chooser = new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("متغیر موردنظر را انتخاب کن")
-                            .setItems(choices[1], (dialog, which) -> {
-                                target.setSelection(Math.max(0, cursor - 1), cursor);
-                                insertVariableToken(target, choices[0][which]);
-                            })
-                            .setNeutralButton("نام دلخواه", (dialog, which) -> {
-                                target.setSelection(Math.max(0, cursor - 1), cursor);
-                                promptCustomVariable(target);
-                            })
-                            .setNegativeButton("ادامه نوشتن", null)
-                            .create();
-                    chooser.setOnDismissListener(dialog -> chooserOpen[0] = false);
-                    chooser.show();
-                    if (chooser.getWindow() != null)
-                        chooser.getWindow().setBackgroundDrawable(
-                                gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
-                });
-            }
-            @Override public void afterTextChanged(android.text.Editable s) { }
-        });
-    }
-
     private Typeface techTypeface(int style) {
         if (bundledTypeface == null) {
             try {
@@ -4075,9 +4386,89 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void addTemplateCustomization() {
+        GraphDocument.Node existing = null;
+        for (GraphDocument.Node node : graph.nodes) {
+            if ("template.customization".equals(node.kind)) {
+                existing = node;
+                break;
+            }
+        }
+        if (existing != null) {
+            openTemplateCustomization(existing);
+            return;
+        }
+        try {
+            JSONObject inner = TemplateCustomizationActivity.createDefaultGraphJson();
+            GraphDocument.Node container = graph.addTemplateCustomizationNode(inner);
+            GraphValidator.validate(graph);
+            changed("محفظهٔ شخصی‌سازی اضافه شد؛ برای ساخت فرم و منطق آن، ویرایشگر داخلی را باز کن.");
+            if (canvas != null) {
+                canvas.focusNode(container.id);
+                showNodeMenu(container);
+            }
+        } catch (Exception error) {
+            toast("ساخت محفظهٔ شخصی‌سازی انجام نشد: " + error.getMessage());
+        }
+    }
+
+    private JSONObject migrateLegacyCustomization(GraphDocument.Node container) throws Exception {
+        JSONObject legacy = container.config.optJSONObject("schema");
+        GraphDocument nested = new GraphDocument();
+        if (legacy != null) {
+            org.json.JSONArray fields = legacy.optJSONArray("fields");
+            if (fields != null) {
+                for (int i = 0; i < fields.length(); i++) {
+                    JSONObject field = fields.optJSONObject(i);
+                    if (field == null) continue;
+                    nested.addAction("template.form_field", new JSONObject(field.toString()));
+
+                    String key = field.optString("key", "").trim();
+                    if (!key.matches("[a-z][a-z0-9_]{0,47}")) continue;
+                    JSONObject output = new JSONObject();
+                    output.put("key", key);
+                    output.put("value", "{{form." + key + "}}");
+                    nested.addAction("template.output", output);
+                }
+            }
+        }
+        JSONObject document = nested.toProjectJson();
+        document.put("customizationTitle",
+                legacy == null ? "تنظیمات ربات" : legacy.optString("title", "تنظیمات ربات"));
+        document.put("customizationDescription",
+                legacy == null ? "" : legacy.optString("description", ""));
+        return document;
+    }
+
+    private void openTemplateCustomization(GraphDocument.Node container) {
+        if (container == null || !"template.customization".equals(container.kind)) return;
+        try {
+            JSONObject inner = container.config.optJSONObject("graph");
+            if (inner == null) {
+                // Upgrade the original flat form manifest without losing existing owner fields.
+                inner = migrateLegacyCustomization(container);
+            }
+            templateContainerToEdit = container.id;
+            Intent intent = new Intent(this, TemplateCustomizationActivity.class);
+            intent.putExtra(TemplateCustomizationActivity.EXTRA_GRAPH_JSON, inner.toString());
+            startActivityForResult(intent, EDIT_TEMPLATE_CUSTOMIZATION);
+        } catch (Exception error) {
+            templateContainerToEdit = "";
+            toast("باز کردن ویرایشگر داخلی انجام نشد: " + error.getMessage());
+        }
+    }
+
     private void createSupportBlueprint() {
         try {
             graph = GraphDocument.createSupportBlueprint();
+            SharedPreferences supportPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String operatorChatId = supportPrefs.getString(OPERATOR_CHAT, "");
+            String operatorSenderId = supportPrefs.getString(OPERATOR_SENDER, "");
+            for (GraphDocument.Node node : graph.nodes) {
+                if (!"support.handoff".equals(node.kind)) continue;
+                node.config.put("operator_chat_id", operatorChatId);
+                node.config.put("operator_sender_id", operatorSenderId);
+            }
             GraphValidator.validate(graph);
             buildScreen();
             supportProjectUri = null;
@@ -4162,6 +4553,27 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EDIT_TEMPLATE_CUSTOMIZATION) {
+            if (resultCode != RESULT_OK || data == null) return;
+            String json = data.getStringExtra(TemplateCustomizationActivity.EXTRA_RESULT_GRAPH_JSON);
+            GraphDocument.Node container = graph.findNode(templateContainerToEdit);
+            if (json == null || container == null) {
+                toast("گراف شخصی‌سازی یا محفظهٔ والد پیدا نشد.");
+                return;
+            }
+            try {
+                JSONObject nested = new JSONObject(json);
+                container.config.put("graph", nested);
+                container.config.remove("schema");
+                GraphValidator.validate(graph);
+                changed("گراف داخلی شخصی‌سازی ذخیره شد.");
+                if (canvas != null) canvas.focusNode(container.id);
+            } catch (Exception error) {
+                toast("ذخیرهٔ محفظه انجام نشد: " + error.getMessage());
+            }
+            templateContainerToEdit = "";
+            return;
+        }
         if (resultCode != RESULT_OK || data == null) return;
         if (requestCode == OPEN_TEST_LAB) {
             String nodeId = data.getStringExtra(TestLabActivity.EXTRA_TRACE_NODE_ID);
@@ -4268,7 +4680,7 @@ public final class MainActivity extends Activity {
             case "support.ticket_create": return "ثبت درخواست";
             case "support.ticket_lookup": return "پیگیری درخواست";
             case "support.ticket_update": return "تغییر وضعیت درخواست";
-            case "support.handoff": return "ارجاع به پشتیبان انسانی";
+            case "support.handoff": return "ارسال به گفت‌وگوی پشتیبانی";
             case "input.capture": return "دریافت پاسخ کاربر";
             case "flow.repeat": return "تکرار محدود";
             case "flow.while": return "حلقه شرطی";
@@ -4287,13 +4699,16 @@ public final class MainActivity extends Activity {
             case "data.set_conversation": return "ذخیره در حافظه";
             case "data.delete_conversation": return "حذف از حافظه";
             case "data.record": return "بلوک قدیمی";
-            case "data.store": return "ذخیره‌سازی اطلاعات";
+            case "data.store": return "مخزن داده";
             case "time.now": return "تاریخ و زمان فعلی";
             case "time.format": return "قالب‌بندی تاریخ و زمان";
             case "time.diff": return "اختلاف زمانی";
             case "value.generate": return "تولید شناسه یا مقدار";
             case "flow.delay": return "مکث کوتاه";
             case "trigger.message": return "شروع ربات";
+            case "template.customization": return "محفظهٔ شخصی‌سازی";
+            case "template.form_field": return "فیلد فرم";
+            case "template.output": return "خروجی شخصی‌سازی";
             default: return "پایان مسیر";
         }
     }

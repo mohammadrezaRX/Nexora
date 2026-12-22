@@ -38,6 +38,7 @@ import java.util.concurrent.Executors;
 
 public final class TestLabActivity extends Activity {
     public static final String EXTRA_NXB_PATH = "nexora.testlab.nxb_path";
+    public static final String EXTRA_FAST_MODE = "nexora.testlab.fast_mode";
     public static final String EXTRA_TRACE_NODE_ID = "nexora.testlab.trace_node_id";
 
     private static final String PREFS = "nexora_test_lab";
@@ -75,6 +76,7 @@ public final class TestLabActivity extends Activity {
     private ProgressBar progress;
     private boolean connected;
     private boolean busy;
+    private boolean fastMode;
     private volatile boolean destroyed;
 
     @Override
@@ -83,6 +85,7 @@ public final class TestLabActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
+        fastMode = getIntent().getBooleanExtra(EXTRA_FAST_MODE, false);
 
         try {
             snapshotFile = resolveSnapshotFile(getIntent().getStringExtra(EXTRA_NXB_PATH));
@@ -101,7 +104,9 @@ public final class TestLabActivity extends Activity {
         bearerToken = getPreferences().getString(PREF_TOKEN, "");
 
         buildScreen();
-        addSystemMessage("این محیط فقط Preview محلی است. گراف از یک snapshot آزمایشی اجرا می‌شود؛ هیچ پیام واقعی به روبیکا ارسال نمی‌شود.");
+        addSystemMessage(fastMode
+                ? "این یک گفت‌وگوی آزمایشی است؛ پیام‌ها فقط در همین محیط نمایش داده می‌شوند و به روبیکا ارسال نمی‌شوند."
+                : "این محیط فقط Preview محلی است. گراف از یک snapshot آزمایشی اجرا می‌شود؛ هیچ پیام واقعی به روبیکا ارسال نمی‌شود.");
         if (bearerToken.isEmpty()) {
             showConnectionSettings(true);
         } else {
@@ -127,8 +132,8 @@ public final class TestLabActivity extends Activity {
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setPadding(dp(10), 0, dp(10), 0);
-        TextView title = makeText("آزمایش محلی", 17, TEXT, true);
-        TextView subtitle = makeText("Test Lab · BotEngine Preview", 10, MUTED, false);
+        TextView title = makeText("آزمایش ربات", 17, TEXT, true);
+        TextView subtitle = makeText(fastMode ? "Fast · گفت‌وگوی آزمایشی" : "Test Lab · BotEngine Preview", 10, MUTED, false);
         titleBox.addView(title);
         titleBox.addView(subtitle);
         header.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -247,9 +252,11 @@ public final class TestLabActivity extends Activity {
                     return;
                 }
                 connected = true;
-                updateStatus("Preview آماده است · نشست مستقل و آفلاین", false);
+                updateStatus(fastMode ? "ربات آمادهٔ آزمایش است" : "Preview آماده است · نشست مستقل و آفلاین", false);
                 setComposerEnabled(true);
-                addSystemMessage("snapshot پروژه با موفقیت بارگذاری شد. حالا می‌توانی پیام آزمایشی بفرستی.");
+                addSystemMessage(fastMode
+                        ? "ربات آماده است. گزینه‌های منو را انتخاب کن یا یک پیام دیگر بفرست."
+                        : "snapshot پروژه با موفقیت بارگذاری شد. حالا می‌توانی پیام آزمایشی بفرستی.");
             });
         });
     }
@@ -265,7 +272,8 @@ public final class TestLabActivity extends Activity {
 
     private void sendButton(String label, String buttonId) {
         if (!connected || busy || buttonId == null || buttonId.isEmpty()) return;
-        addBubble("شما · " + label, "شناسه: " + buttonId, true);
+        if (fastMode) addBubble("شما", label, true);
+        else addBubble("شما · " + label, "شناسه: " + buttonId, true);
         submitTurn("", buttonId);
     }
 
@@ -273,7 +281,7 @@ public final class TestLabActivity extends Activity {
         if (!connected || sessionId == null || busy) return;
         busy = true;
         setComposerEnabled(false);
-        updateStatus("در حال اجرای گراف…", true);
+        updateStatus(fastMode ? "در حال آماده‌سازی پاسخ…" : "در حال اجرای گراف…", true);
         String currentSession = sessionId;
         String host = baseUrl;
         String token = bearerToken;
@@ -302,7 +310,7 @@ public final class TestLabActivity extends Activity {
                     return;
                 }
                 renderTurn(result);
-                updateStatus("Preview آماده است", false);
+                updateStatus(fastMode ? "آمادهٔ پیام بعدی" : "Preview آماده است", false);
             });
         });
     }
@@ -316,9 +324,9 @@ public final class TestLabActivity extends Activity {
             }
         }
         JSONObject result = turn.optJSONObject("result");
-        if (result != null) renderTrace(result);
+        if (!fastMode && result != null) renderTrace(result);
         JSONObject variables = turn.optJSONObject("variables");
-        if (variables != null) renderVariableSnapshot(variables);
+        if (!fastMode && variables != null) renderVariableSnapshot(variables);
         scrollToBottom();
     }
 
@@ -521,7 +529,7 @@ public final class TestLabActivity extends Activity {
                     transcript.removeAllViews();
                     keypadPanel = null;
                     addSystemMessage("نشست آزمایشی پاک شد. حافظه، پیام‌ها و رد اجرا از ابتدا شروع شدند.");
-                    updateStatus("Preview آماده است", false);
+                    updateStatus(fastMode ? "آمادهٔ پیام بعدی" : "Preview آماده است", false);
                 }
                 setComposerEnabled(connected);
             });

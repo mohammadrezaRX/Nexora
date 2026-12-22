@@ -4,6 +4,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -16,7 +17,7 @@ public final class GraphValidator {
     private static final int MAX_MESSAGE_CHARS = 4096;
     private static final Set<String> RESERVED = values(
             "message_text", "chat_id", "sender_id", "message_id", "button_id",
-            "store_found", "store_id", "store_count"
+            "store_found", "store_id", "store_count", "store_page", "store_pages", "store_total"
     );
     private static final Set<String> KINDS = values(
             "trigger.message", "message.send_text", "message.send_keypad", "message.remove_keypad", "data.set_variable",
@@ -26,8 +27,10 @@ public final class GraphValidator {
             "file.receive", "file.project", "file.send", "file.inspect",
             "file.exists", "file.delete", "file.list",
             "support.ticket_create", "support.ticket_lookup",
-            "support.ticket_update", "support.handoff", "time.now", "time.format", "time.diff",
-            "value.generate", "data.store", "flow.end"
+            "support.ticket_update", "support.handoff", "group.moderate_message", "group.slow_mode", "group.check_admin", "group.delete_message",
+            "group.ban_member", "group.unban_member", "group.get_member", "group.member_count",
+            "group.get_administrators", "time.now", "time.format", "time.diff",
+            "value.generate", "data.store", "template.form_field", "template.output", "flow.end"
     );
     private static final Set<String> OPERATORS = values(
             "eq", "ne", "contains", "not_contains", "starts_with", "ends_with",
@@ -144,12 +147,12 @@ public final class GraphValidator {
         int triggers = 0;
 
         for (GraphDocument.Node node : graph.nodes) {
+            if ("trigger.message".equals(node.kind)) triggers++;
             if (!reachable.contains(node.id)) continue;
             if (nodes.put(node.id, node) != null)
                 throw new IllegalStateException("در پروژه بلوک تکراری وجود دارد.");
             if (!KINDS.contains(node.kind))
                 throw new IllegalStateException("یکی از بلوک‌ها با این نسخه سازگار نیست.");
-            if ("trigger.message".equals(node.kind)) triggers++;
             outputs.put(node.id, new HashSet<>());
             adjacency.put(node.id, new HashSet<>());
 
@@ -314,6 +317,19 @@ public final class GraphValidator {
                         || dataFields == null || dataFields.length() > 32
                         || (mappings != null && mappings.length() > 32))
                     throw new IllegalStateException("تنظیمات ذخیره‌سازی اطلاعات معتبر نیست.");
+                JSONObject fieldTypes = node.config.optJSONObject("field_types");
+                if (fieldTypes != null) {
+                    if (fieldTypes.length() > 32)
+                        throw new IllegalStateException("تعداد نوع‌های فیلد بیش از حد مجاز است.");
+                    java.util.Iterator<String> typeKeys = fieldTypes.keys();
+                    while (typeKeys.hasNext()) {
+                        String fieldName = typeKeys.next();
+                        String fieldType = fieldTypes.optString(fieldName, "");
+                        if (!dataFields.has(fieldName)
+                                || !values("text", "number", "boolean").contains(fieldType))
+                            throw new IllegalStateException("نوع یکی از فیلدهای مخزن داده معتبر نیست.");
+                    }
+                }
                 if (!validJsonValue(dataFields, 0) || dataFields.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 16384)
                     throw new IllegalStateException("فیلدهای اطلاعات باید ساختار معتبر و حداکثر ۱۶ کیلوبایت باشند.");
                 String prefix = node.config.optString("id_prefix", "");
@@ -334,9 +350,51 @@ public final class GraphValidator {
                             throw new IllegalStateException("نگاشت فیلد به متغیر معتبر نیست.");
                     }
                 }
-                int limit = node.config.optInt("limit", 50);
-                if (limit < 1 || limit > 100)
-                    throw new IllegalStateException("حد فهرست باید بین ۱ تا ۱۰۰ باشد.");
+                int itemsPerMessage = node.config.optInt("items_per_message",
+                        node.config.optInt("page_size", node.config.optInt("limit", 5)));
+                int startPage = node.config.optInt("start_page", 1);
+                if (itemsPerMessage < 1 || itemsPerMessage > 100 || startPage < 1 || startPage > 1000000)
+                    throw new IllegalStateException("تعداد جایگاه در هر پیام مخزن داده معتبر نیست.");
+                for (String key : new String[] {"category_field", "filter_field"}) {
+                    String fieldName = node.config.optString(key, "");
+                    if (!fieldName.isEmpty() && (!identifier(fieldName) || fieldName.length() > 64))
+                        throw new IllegalStateException("نام فیلد دسته‌بندی یا فیلتر معتبر نیست.");
+                }
+                if (!values("eq", "ne", "contains").contains(node.config.optString("filter_operator", "eq"))
+                        || !values("created_at", "updated_at", "id").contains(node.config.optString("sort_by", "updated_at"))
+                        || !values("asc", "desc").contains(node.config.optString("sort_order", "desc")))
+                    throw new IllegalStateException("تنظیمات فیلتر یا مرتب‌سازی مخزن داده معتبر نیست.");
+                for (String key : new String[] {"display_template", "page_footer", "empty_template"}) {
+                    String value = node.config.optString(key, "");
+                    if (value.length() > 3500)
+                        throw new IllegalStateException("قالب نمایش مخزن داده بیش از حد طولانی است.");
+                }
+                for (String key : new String[] {"previous_label", "next_label"}) {
+                    String value = node.config.optString(key, "");
+                    if (value.length() > 64)
+                        throw new IllegalStateException("عنوان دکمه پیمایش بیش از حد طولانی است.");
+                }
+            } else if ("template.form_field".equals(node.kind)) {
+                String key = node.config.optString("key", "");
+                String label = node.config.optString("label", "");
+                String type = node.config.optString("type", "");
+                Object required = node.config.opt("required");
+                if (!key.matches("[a-z][a-z0-9_]{0,47}") || key.length() > 48
+                        || label.trim().isEmpty()
+                        || label.length() > 80
+                        || !values("text", "textarea", "number", "boolean", "select", "multiselect").contains(type)
+                        || (required != null && !(required instanceof Boolean)))
+                    throw new IllegalStateException("تنظیمات فیلد فرم شخصی‌سازی معتبر نیست.");
+                if ("select".equals(type) || "multiselect".equals(type)) {
+                    org.json.JSONArray options = node.config.optJSONArray("options");
+                    if (options == null || options.length() < 2 || options.length() > 20)
+                        throw new IllegalStateException("گزینه‌های فیلد باید بین ۲ تا ۲۰ مورد باشند.");
+                }
+            } else if ("template.output".equals(node.kind)) {
+                String key = node.config.optString("key", "");
+                String value = node.config.optString("value", "");
+                if (!key.matches("[a-z][a-z0-9_]{0,47}") || value.length() > 4096)
+                    throw new IllegalStateException("تنظیمات خروجی شخصی‌سازی معتبر نیست.");
             } else if ("logic.condition".equals(node.kind)) {
                 String conditionType = node.config.optString("condition_type", "variable");
                 if ("permission".equals(conditionType)) {
@@ -349,7 +407,9 @@ public final class GraphValidator {
                     String op = node.config.optString("operator");
                     boolean validVariable = identifier(variable)
                             || (variable.startsWith("user.") && identifier(variable.substring(5)))
-                            || (variable.startsWith("bot.") && identifier(variable.substring(4)));
+                            || (variable.startsWith("bot.") && identifier(variable.substring(4)))
+                            || (variable.startsWith("template.") && identifier(variable.substring(9)))
+                            || (variable.startsWith("form.") && identifier(variable.substring(5)));
                     if (!validVariable || !OPERATORS.contains(op)
                             || (!values("exists", "not_exists", "is_true", "is_false",
                             "is_empty", "not_empty").contains(op)
@@ -506,9 +566,75 @@ public final class GraphValidator {
             } else if ("support.handoff".equals(node.kind)) {
                 String operatorChat = node.config.optString("operator_chat_id");
                 String operatorSender = node.config.optString("operator_sender_id");
-                if (operatorChat.length() > 128 || operatorSender.length() > 128
-                        || operatorChat.trim().isEmpty() != operatorSender.trim().isEmpty())
-                    throw new IllegalStateException("شناسه گفتگو و شناسه کاربری اپراتور باید هر دو معتبر باشند.");
+                Set<String> authorizedIds = new HashSet<>();
+                boolean invalidOperatorIds = false;
+                if (!operatorSender.trim().isEmpty()) {
+                    String[] rawIds = operatorSender.split("[,،;\\r\\n]+");
+                    for (String rawId : rawIds) {
+                        String id = rawId.trim();
+                        if (id.isEmpty()) continue;
+                        if (id.length() > 128 || !authorizedIds.add(id))
+                            invalidOperatorIds = true;
+                        if (authorizedIds.size() > 20) invalidOperatorIds = true;
+                    }
+                    if (authorizedIds.isEmpty()) invalidOperatorIds = true;
+                }
+                if (operatorChat.length() > 128 || operatorSender.length() > 2600
+                        || operatorChat.trim().isEmpty() != operatorSender.trim().isEmpty()
+                        || invalidOperatorIds)
+                    throw new IllegalStateException("شناسه گفت‌وگوی پشتیبانی یا فهرست اپراتورهای مجاز معتبر نیست.");
+            }
+        }
+
+        for (GraphDocument.Node node : nodes.values()) {
+            JSONObject config = node.config;
+            if ("group.moderate_message".equals(node.kind)) {
+                String[] booleanKeys = {"link_filter", "keyword_filter", "log_activity"};
+                for (String key : booleanKeys) {
+                    if (config.has(key) && !(config.opt(key) instanceof Boolean))
+                        throw new IllegalStateException("تنظیم «" + key + "» معتبر نیست.");
+                }
+                String[] numericKeys = {"slow_mode_seconds", "flood_window_seconds", "flood_max_messages", "duplicate_window_seconds", "max_repeats", "warning_limit", "report_retention_days"};
+                int[] limits = {3600, 120, 100, 3600, 100, 100, 365};
+                for (int i = 0; i < numericKeys.length; i++) {
+                    int value = config.optInt(numericKeys[i], i == 2 ? 5 : i == 4 ? 3 : i == 6 ? 30 : 0);
+                    if (value < (i == 2 ? 2 : i == 4 || i == 6 ? 1 : 0) || value > limits[i])
+                        throw new IllegalStateException("مقدار «" + numericKeys[i] + "» معتبر نیست.");
+                }
+                String action = config.optString("warning_action", "warn");
+                if (!"warn".equals(action) && !"ban".equals(action))
+                    throw new IllegalStateException("اقدام سیستم اخطار معتبر نیست.");
+                if (config.optString("keywords", "").length() > 8000
+                        || config.optString("warning_text", "").length() > MAX_MESSAGE_CHARS)
+                    throw new IllegalStateException("متن تنظیمات مدیریت گروه بیش از حد طولانی است.");
+            } else if ("group.slow_mode".equals(node.kind)) {
+                int seconds = config.optInt("seconds", -1);
+                if (seconds < 1 || seconds > 3600)
+                    throw new IllegalStateException("مدت محدودیت سرعت باید بین ۱ تا ۳۶۰۰ ثانیه باشد.");
+            } else if ("group.check_admin".equals(node.kind)) {
+                String userId = config.optString("user_id", "");
+                if (!userId.isEmpty() && userId.length() > 256)
+                    throw new IllegalStateException("شناسه کاربر برای بررسی مدیر گروه معتبر نیست.");
+            } else if ("group.delete_message".equals(node.kind)) {
+                String messageId = config.optString("message_id", "");
+                if (!messageId.isEmpty() && messageId.length() > 256)
+                    throw new IllegalStateException("شناسه پیام برای حذف معتبر نیست.");
+            } else if ("group.ban_member".equals(node.kind)
+                    || "group.unban_member".equals(node.kind)) {
+                String userId = config.optString("user_id", "").trim();
+                if (userId.isEmpty() || userId.length() > 256)
+                    throw new IllegalStateException("شناسه عضو گروه برای مسدودسازی یا آزادسازی معتبر نیست.");
+            } else if ("group.get_member".equals(node.kind)) {
+                String userId = config.optString("user_id", "").trim();
+                String result = config.optString("result_variable", "").trim();
+                if (userId.isEmpty() || userId.length() > 256
+                        || !identifier(result) || result.length() > 64 || RESERVED.contains(result))
+                    throw new IllegalStateException("تنظیمات دریافت اطلاعات عضو گروه معتبر نیست.");
+            } else if ("group.member_count".equals(node.kind)
+                    || "group.get_administrators".equals(node.kind)) {
+                String result = config.optString("result_variable", "").trim();
+                if (!identifier(result) || result.length() > 64 || RESERVED.contains(result))
+                    throw new IllegalStateException("نام متغیر نتیجه اطلاعات گروه معتبر نیست.");
             }
         }
 
@@ -527,14 +653,33 @@ public final class GraphValidator {
                 throw new IllegalStateException("یکی از بلوک‌ها به فایل پروژه‌ای ناموجود اشاره می‌کند.");
         }
 
-        if (validateVariables)
-            VariableRegistry.validate(new ArrayList<>(nodes.values()));
+        boolean customizationWorkflow = false;
+        for (GraphDocument.Node node : nodes.values()) {
+            if ("template.form_field".equals(node.kind) || "template.output".equals(node.kind)) {
+                customizationWorkflow = true;
+                break;
+            }
+        }
+        // Form.* references belong to the isolated nested workflow namespace.
+        // Its complete symbol validation is performed by BotEngine when packaging.
+        if (validateVariables && !customizationWorkflow) {
+            List<GraphDocument.Node> symbolNodes = new ArrayList<>(nodes.values());
+            // The customization container is intentionally disconnected from the
+            // executable graph, but its declared outputs are visible to main-flow text.
+            for (GraphDocument.Node candidate : graph.nodes) {
+                if ("template.customization".equals(candidate.kind))
+                    symbolNodes.add(candidate);
+            }
+            VariableRegistry.validate(symbolNodes);
+        }
 
         if (triggers != 1 || !nodes.containsKey(graph.entryNodeId)
                 || !"trigger.message".equals(nodes.get(graph.entryNodeId).kind))
             throw new IllegalStateException("ربات باید دقیقاً یک نقطه شروع داشته باشد.");
 
         for (GraphDocument.Edge edge : graph.edges) {
+            if (edge.to.equals(graph.entryNodeId))
+                throw new IllegalStateException("نقطه شروع نمی‌تواند ورودی اتصال داشته باشد.");
             if (!reachable.contains(edge.from) || !reachable.contains(edge.to)) continue;
             if (!nodes.containsKey(edge.from) || !nodes.containsKey(edge.to))
                 throw new IllegalStateException("یکی از اتصال‌ها به بلوک ناموجود اشاره می‌کند.");
@@ -553,6 +698,8 @@ public final class GraphValidator {
             else if ("support.ticket_lookup".equals(source.kind)) allowed = values("found", "not_found");
             else if ("support.ticket_update".equals(source.kind)) allowed = values("updated", "not_found");
             else if ("support.handoff".equals(source.kind)) allowed = values("sent", "unconfigured");
+            else if ("group.check_admin".equals(source.kind)) allowed = values("true", "false");
+            else if ("group.slow_mode".equals(source.kind)) allowed = values("allowed", "limited");
             else if ("data.record".equals(source.kind)) allowed = values("success", "not_found");
             else if ("data.store".equals(source.kind)) allowed = values("success", "not_found");
             else allowed = "flow.end".equals(source.kind)

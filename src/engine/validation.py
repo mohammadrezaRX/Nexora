@@ -7,7 +7,9 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from src.engine.models import BotDefinition
-from src.engine.template_customization import TemplateCustomizationError, validate_schema
+from src.engine.template_customization import (
+    TemplateCustomizationError, validate_schema, validate_customization_graph,
+)
 from src.engine.variables import VariableRegistry, VariableSchemaError
 from src.engine.registry import (
     BlockRegistry,
@@ -30,7 +32,10 @@ def _validate_node_config(node) -> None:
 
     if node.kind == "template.customization":
         try:
-            validate_schema(config.get("schema"))
+            if "graph" in config:
+                validate_customization_graph(config.get("graph"))
+            else:
+                validate_schema(config.get("schema"))
         except TemplateCustomizationError as exc:
             raise GraphValidationError(str(exc)) from None
 
@@ -230,6 +235,95 @@ def _validate_node_config(node) -> None:
         ):
             raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
 
+
+    elif node.kind == "data.store":
+        operation = config.get("operation")
+        collection = config.get("collection")
+        scope = config.get("scope")
+        record_id = config.get("record_id", "")
+        fields = config.get("fields")
+        if operation not in {"create", "get", "update", "delete", "list"}:
+            raise GraphValidationError(f"Node {node.node_id} uses an unsupported data operation.")
+        if not isinstance(collection, str) or not collection.isascii() or not collection.isidentifier() or len(collection) > 64:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data collection.")
+        if scope not in {"conversation", "user", "bot"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data scope.")
+        if not isinstance(record_id, str) or len(record_id) > 128:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data record ID.")
+        if operation in {"get", "update", "delete"} and not record_id.strip():
+            raise GraphValidationError(f"Node {node.node_id} requires a data record ID.")
+        if not isinstance(fields, dict) or len(fields) > 32:
+            raise GraphValidationError(f"Node {node.node_id} must define at most 32 data fields.")
+        for field_name in fields:
+            if not isinstance(field_name, str) or not field_name.isascii() or not field_name.isidentifier() or len(field_name) > 64:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data field name.")
+        field_types = config.get("field_types", {})
+        if not isinstance(field_types, dict) or len(field_types) > 32:
+            raise GraphValidationError(f"Node {node.node_id} has invalid data field types.")
+        for field_name, field_type in field_types.items():
+            if (not isinstance(field_name, str) or field_name not in fields
+                    or not isinstance(field_type, str)
+                    or field_type not in {"text", "number", "boolean"}):
+                raise GraphValidationError(f"Node {node.node_id} has an unsupported data field type.")
+        try:
+            encoded_fields = __import__("json").dumps(fields, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raise GraphValidationError(f"Node {node.node_id} has invalid JSON-compatible data fields.") from None
+        if len(encoded_fields.encode("utf-8")) > 16384:
+            raise GraphValidationError(f"Node {node.node_id} data fields exceed 16 KB.")
+        prefix = config.get("id_prefix", "")
+        if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,20}", prefix):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data ID prefix.")
+        reserved = {
+            "message_text", "chat_id", "sender_id", "message_id", "button_id",
+            "store_found", "store_id", "store_count", "store_page", "store_pages", "store_total",
+        }
+        for key in ("id_variable", "result_variable"):
+            name = config.get(key, "")
+            if name and (
+                not isinstance(name, str) or not name.isascii() or not name.isidentifier()
+                or len(name) > 64 or name in reserved
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data output variable.")
+        mappings = config.get("field_variables", {})
+        if not isinstance(mappings, dict) or len(mappings) > 32:
+            raise GraphValidationError(f"Node {node.node_id} has invalid data field mappings.")
+        for source_name, target_name in mappings.items():
+            if (
+                not isinstance(source_name, str) or not source_name.isascii() or not source_name.isidentifier()
+                or len(source_name) > 64 or not isinstance(target_name, str) or not target_name.isascii()
+                or not target_name.isidentifier() or len(target_name) > 64 or target_name in reserved
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data field mapping.")
+        items_per_message = config.get("items_per_message", config.get("page_size", config.get("limit", 5)))
+        start_page = config.get("start_page", 1)
+        if type(items_per_message) is not int or not 1 <= items_per_message <= 100:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid number of items per message.")
+        if type(start_page) is not int or not 1 <= start_page <= 1000000:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid starting page.")
+        for key in ("category_field", "filter_field"):
+            field_name = config.get(key, "")
+            if field_name and (
+                not isinstance(field_name, str) or not field_name.isascii()
+                or not field_name.isidentifier() or len(field_name) > 64
+            ):
+                raise GraphValidationError(f"Node {node.node_id} has an invalid data filter field.")
+        if config.get("filter_operator", "eq") not in {"eq", "ne", "contains"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data filter operator.")
+        if config.get("sort_by", "updated_at") not in {"created_at", "updated_at", "id"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data sort field.")
+        if config.get("sort_order", "desc") not in {"asc", "desc"}:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid data sort order.")
+        for key in ("display_template", "page_footer", "empty_template"):
+            value = config.get(key, "")
+            if not isinstance(value, str) or len(value) > 3500:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid display template.")
+        for key in ("previous_label", "next_label"):
+            value = config.get(key, "")
+            if not isinstance(value, str) or len(value) > 64:
+                raise GraphValidationError(f"Node {node.node_id} has an invalid page navigation label.")
+        if "inline_navigation" in config and not isinstance(config["inline_navigation"], bool):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid inline navigation setting.")
 
     elif node.kind in {"time.now", "time.format", "time.diff"}:
         result_name = config.get("result_variable")
@@ -477,13 +571,88 @@ def _validate_node_config(node) -> None:
     elif node.kind == "support.handoff":
         operator_chat_id = config.get("operator_chat_id")
         operator_sender_id = config.get("operator_sender_id")
+        parsed_operator_ids = (
+            [item.strip() for item in re.split(r"[,،;\r\n]+", operator_sender_id) if item.strip()]
+            if isinstance(operator_sender_id, str) else []
+        )
+        invalid_operator_ids = (
+            not parsed_operator_ids
+            or len(parsed_operator_ids) > 20
+            or any(len(item) > 128 for item in parsed_operator_ids)
+            or len(set(parsed_operator_ids)) != len(parsed_operator_ids)
+        ) if isinstance(operator_sender_id, str) and operator_sender_id.strip() else False
         if (
             not isinstance(operator_chat_id, str) or len(operator_chat_id) > 128
-            or not isinstance(operator_sender_id, str) or len(operator_sender_id) > 128
+            or not isinstance(operator_sender_id, str) or len(operator_sender_id) > 2600
             or bool(operator_chat_id.strip()) != bool(operator_sender_id.strip())
+            or invalid_operator_ids
         ):
-            raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or sender.")
+            raise GraphValidationError(f"Node {node.node_id} has an invalid operator destination or authorized sender list.")
 
+
+    elif node.kind == "group.moderate_message":
+        for key in ("link_filter", "keyword_filter", "log_activity"):
+            if not isinstance(config.get(key, key == "log_activity"), bool):
+                raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
+        for key, maximum in (("slow_mode_seconds", 3600), ("flood_window_seconds", 120),
+                             ("flood_max_messages", 100), ("duplicate_window_seconds", 3600),
+                             ("max_repeats", 100), ("warning_limit", 100), ("report_retention_days", 365)):
+            value = config.get(key, 5 if key == "flood_max_messages" else 3 if key == "max_repeats" else 30 if key == "report_retention_days" else 0)
+            minimum = 2 if key == "flood_max_messages" else 1 if key in {"max_repeats", "report_retention_days"} else 0
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise GraphValidationError(f"Node {node.node_id} has invalid {key} setting.")
+        keywords = config.get("keywords", "")
+        if not isinstance(keywords, str) or len(keywords) > 8000:
+            raise GraphValidationError(f"Node {node.node_id} has invalid keyword list.")
+        warning_text = config.get("warning_text", "")
+        if not isinstance(warning_text, str) or len(warning_text) > MAX_MESSAGE_CHARS:
+            raise GraphValidationError(f"Node {node.node_id} has invalid warning text.")
+        if config.get("warning_action", "warn") not in {"warn", "ban"}:
+            raise GraphValidationError(f"Node {node.node_id} has invalid warning action.")
+
+    elif node.kind == "group.slow_mode":
+        seconds = config.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= 3600:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid slow-mode duration.")
+    elif node.kind == "group.check_admin":
+        user_id = config.get("user_id")
+        if user_id is not None and (
+            not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 256
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid group-admin user ID.")
+
+    elif node.kind == "group.delete_message":
+        message_id = config.get("message_id")
+        if message_id is not None and (
+            not isinstance(message_id, str) or not message_id.strip() or len(message_id) > 256
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid message ID.")
+
+    elif node.kind in {"group.ban_member", "group.unban_member"}:
+        user_id = config.get("user_id")
+        if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 256:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid group member ID.")
+
+    elif node.kind == "group.get_member":
+        user_id = config.get("user_id")
+        result_variable = config.get("result_variable")
+        if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 256:
+            raise GraphValidationError(f"Node {node.node_id} has an invalid group member ID.")
+        if (
+            not isinstance(result_variable, str) or not result_variable.isidentifier()
+            or len(result_variable) > 64
+            or result_variable in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
+
+    elif node.kind in {"group.member_count", "group.get_administrators"}:
+        result_variable = config.get("result_variable")
+        if (
+            not isinstance(result_variable, str) or not result_variable.isidentifier()
+            or len(result_variable) > 64
+            or result_variable in {"message_text", "chat_id", "sender_id", "message_id", "button_id"}
+        ):
+            raise GraphValidationError(f"Node {node.node_id} has an invalid result variable.")
 
     elif node.kind == "flow.repeat":
         iterations = config.get("iterations")

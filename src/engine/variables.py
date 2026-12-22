@@ -28,6 +28,9 @@ SYSTEM_VARIABLES = {
     "store_found": "boolean",
     "store_id": "text",
     "store_count": "number",
+    "store_page": "number",
+    "store_pages": "number",
+    "store_total": "number",
 }
 
 
@@ -150,18 +153,42 @@ class VariableRegistry:
                 mode = str(config.get("mode", "uuid"))
                 value_type = "number" if mode in {"random_integer", "random_decimal"} else "text"
                 registry.add(result_name, value_type, "temporary", node_id)
+            elif kind == "group.get_member":
+                registry.add(
+                    str(config.get("result_variable", "")).strip(), "any", "temporary", node_id,
+                )
+            elif kind == "group.member_count":
+                registry.add(
+                    str(config.get("result_variable", "")).strip(), "number", "temporary", node_id,
+                )
+            elif kind == "group.get_administrators":
+                registry.add(
+                    str(config.get("result_variable", "")).strip(), "any", "temporary", node_id,
+                )
             elif kind == "template.customization":
-                from src.engine.template_customization import validate_schema
-                schema = validate_schema(config.get("schema"))
-                for item in schema["fields"]:
-                    kind_to_type = {
-                        "text": "text", "textarea": "text", "number": "number",
-                        "boolean": "boolean", "select": "text", "multiselect": "any",
-                    }
-                    registry.add(
-                        item["key"], kind_to_type[item["type"]], "template", node_id,
-                        declaration=True,
-                    )
+                from src.engine.template_customization import (
+                    validate_schema, customization_graph_from_nodes,
+                )
+                if "graph" in config:
+                    workflow = customization_graph_from_nodes((node,))
+                    for item in workflow["nodes"]:
+                        if item["kind"] == "template.output":
+                            registry.add(
+                                item["config"]["key"], "text", "template", node_id,
+                                declaration=False,
+                            )
+                else:
+                    # Compatibility for schema-only NXB v8 packages.
+                    schema = validate_schema(config.get("schema"))
+                    for item in schema["fields"]:
+                        kind_to_type = {
+                            "text": "text", "textarea": "text", "number": "number",
+                            "boolean": "boolean", "select": "text", "multiselect": "any",
+                        }
+                        registry.add(
+                            item["key"], kind_to_type[item["type"]], "template", node_id,
+                            declaration=True,
+                        )
             elif kind == "data.store":
                 # store_found/store_id/store_count are built-in system variables.
                 id_name = str(config.get("id_variable", "")).strip()

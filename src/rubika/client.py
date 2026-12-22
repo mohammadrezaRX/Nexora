@@ -132,12 +132,15 @@ class RubikaClient:
         *,
         chat_keypad: dict[str, Any] | None = None,
         chat_keypad_type: str | None = None,
+        inline_keypad: dict[str, Any] | None = None,
     ) -> str:
         payload: dict[str, Any] = {"chat_id": chat_id, "text": text}
         if chat_keypad is not None:
             payload["chat_keypad"] = chat_keypad
         if chat_keypad_type is not None:
             payload["chat_keypad_type"] = chat_keypad_type
+        if inline_keypad is not None:
+            payload["inline_keypad"] = inline_keypad
 
         response = await self.call("sendMessage", payload)
         data = response.get("data", {})
@@ -166,6 +169,111 @@ class RubikaClient:
         })
         logger.info("editChatKeypad API accepted keypad removal")
 
+
+    async def delete_message(self, chat_id: str, message_id: str) -> None:
+        """Delete a message from a chat using the bot API."""
+        if not isinstance(chat_id, str) or not chat_id or len(chat_id) > 128:
+            raise ValueError("Invalid chat ID.")
+        if not isinstance(message_id, str) or not message_id or len(message_id) > 128:
+            raise ValueError("Invalid message ID.")
+        await self.call("deleteMessage", {
+            "chat_id": chat_id,
+            "message_id": message_id,
+        })
+
+    async def get_chat_member(self, chat_id: str, user_id: str) -> dict[str, Any]:
+        """Return one member record without exposing raw API errors."""
+        if not isinstance(chat_id, str) or not chat_id or len(chat_id) > 128:
+            raise ValueError("Invalid chat ID.")
+        if not isinstance(user_id, str) or not user_id or len(user_id) > 128:
+            raise ValueError("Invalid user ID.")
+        response = await self.call("getChatMember", {
+            "chat_id": chat_id,
+            "user_id": user_id,
+        })
+        data = response.get("data")
+        if not isinstance(data, dict):
+            raise RubikaAPIError("Rubika getChatMember response is missing member data.")
+        member = (
+            data.get("chat_member") or data.get("member")
+            or data.get("chatMember") or data
+        )
+        if not isinstance(member, dict):
+            raise RubikaAPIError("Rubika getChatMember response contains invalid member data.")
+        return member
+
+    async def is_chat_admin(self, chat_id: str, user_id: str) -> bool:
+        """Check admin status; callers should treat API failures as no permission."""
+        member = await self.get_chat_member(chat_id, user_id)
+        status = str(member.get("status", "")).strip().lower()
+        role = str(member.get("role", "")).strip().lower()
+        return (
+            status in {"creator", "administrator", "admin", "owner"}
+            or role in {"creator", "administrator", "admin", "owner"}
+            or member.get("is_admin") is True
+            or member.get("can_manage_chat") is True
+        )
+
+    async def get_chat_member_count(self, chat_id: str) -> int:
+        """Return the member count for a group or channel."""
+        if not isinstance(chat_id, str) or not chat_id or len(chat_id) > 128:
+            raise ValueError("Invalid chat ID.")
+        response = await self.call("getChatMemberCount", {"chat_id": chat_id})
+        data = response.get("data")
+        if isinstance(data, dict):
+            value = data.get("member_count", data.get("count"))
+        else:
+            value = data
+        if isinstance(value, bool):
+            raise RubikaAPIError("Rubika returned an invalid member count.")
+        try:
+            count = int(value)
+        except (TypeError, ValueError):
+            raise RubikaAPIError("Rubika returned an invalid member count.") from None
+        if count < 0:
+            raise RubikaAPIError("Rubika returned an invalid member count.")
+        return count
+
+    async def get_chat_administrators(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return the administrators of a chat."""
+        if not isinstance(chat_id, str) or not chat_id or len(chat_id) > 128:
+            raise ValueError("Invalid chat ID.")
+        response = await self.call("getChatAdministrators", {"chat_id": chat_id})
+        data = response.get("data")
+        if isinstance(data, list):
+            admins = data
+        elif isinstance(data, dict):
+            admins = (
+                data.get("administrators") or data.get("admins")
+                or data.get("members") or data.get("chat_members")
+            )
+        else:
+            admins = None
+        if not isinstance(admins, list) or not all(isinstance(item, dict) for item in admins):
+            raise RubikaAPIError("Rubika returned an invalid administrator list.")
+        return admins
+
+    async def ban_chat_member(self, chat_id: str, user_id: str) -> None:
+        """Ban a group member. The bot must have the required group permission."""
+        if not isinstance(chat_id, str) or not chat_id or len(chat_id) > 128:
+            raise ValueError("Invalid chat ID.")
+        if not isinstance(user_id, str) or not user_id or len(user_id) > 128:
+            raise ValueError("Invalid user ID.")
+        await self.call("banChatMember", {
+            "chat_id": chat_id,
+            "user_id": user_id,
+        })
+
+    async def unban_chat_member(self, chat_id: str, user_id: str) -> None:
+        """Lift a previous member ban."""
+        if not isinstance(chat_id, str) or not chat_id or len(chat_id) > 128:
+            raise ValueError("Invalid chat ID.")
+        if not isinstance(user_id, str) or not user_id or len(user_id) > 128:
+            raise ValueError("Invalid user ID.")
+        await self.call("unbanChatMember", {
+            "chat_id": chat_id,
+            "user_id": user_id,
+        })
 
     async def get_file(self, file_id: str) -> str:
         if not isinstance(file_id, str) or not file_id or len(file_id) > 512:

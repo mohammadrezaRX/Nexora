@@ -3,6 +3,7 @@ import unittest
 
 from src.engine.models import BotDefinition, Edge, Node
 from src.engine.runtime import BotEngine
+from src.storage.data_store import InMemoryDataStore
 
 
 class FakeSender:
@@ -41,6 +42,43 @@ def condition_graph(operator: str, value: str, variable: str = "message_text") -
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_data_store_converts_typed_fields_to_json_values(self) -> None:
+        sender = FakeSender()
+        store = InMemoryDataStore()
+        definition = BotDefinition(
+            bot_id="bot-typed", version=1, entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("save", "data.store", {
+                    "operation": "create", "collection": "products", "scope": "conversation",
+                    "record_id": "product-1", "fields": {
+                        "name": "کتاب", "price": "{{message_text}}", "available": "true",
+                    },
+                    "field_types": {
+                        "name": "text", "price": "number", "available": "boolean",
+                    },
+                }),
+                Node("end", "flow.end"),
+                Node("missing", "flow.end"),
+            ),
+            edges=(
+                Edge("start", "next", "save"),
+                Edge("save", "success", "end"),
+                Edge("save", "not_found", "missing"),
+            ),
+        )
+
+        result = await BotEngine(sender, data_store=store).execute(
+            definition, chat_id="chat-typed", message_text="۱۲٫۵"
+        )
+
+        self.assertEqual(result.status, "succeeded")
+        saved = store.get("bot-typed", "conversation", "chat-typed", "products", "product-1")
+        self.assertEqual(saved["fields"]["name"], "کتاب")
+        self.assertEqual(saved["fields"]["price"], 12.5)
+        self.assertIs(saved["fields"]["available"], True)
+
 
     async def test_generic_record_block_upserts_then_reads_fields(self) -> None:
         class Records:
@@ -131,6 +169,73 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result.status, "succeeded")
         self.assertEqual(sender.messages[0][2], "yes")
+
+    async def test_fast_editor_routing_uses_button_id_and_default_reply_then_reopens_menu(self) -> None:
+        class FastSender(FakeSender):
+            def __init__(self) -> None:
+                super().__init__()
+                self.keypads = []
+
+            async def send_keypad(self, bot_id, chat_id, text, rows, button_ids=None):
+                self.keypads.append((bot_id, chat_id, text, rows, button_ids))
+                return "fast-menu"
+
+        definition = BotDefinition(
+            bot_id="fast-bot",
+            version=1,
+            entry_node_id="start",
+            nodes=(
+                Node("start", "trigger.message"),
+                Node("check_one", "logic.condition", {
+                    "variable": "button_id", "operator": "eq", "value": "fast_choice_1",
+                }),
+                Node("check_two", "logic.condition", {
+                    "variable": "button_id", "operator": "eq", "value": "fast_choice_2",
+                }),
+                Node("reply_one", "message.send_text", {"text": "پاسخ گزینه اول"}),
+                Node("reply_two", "message.send_text", {"text": "پاسخ گزینه دوم"}),
+                Node("fallback", "message.send_text", {"text": "پاسخ پیش‌فرض"}),
+                Node("menu", "message.send_keypad", {
+                    "text": "یکی از گزینه‌ها را انتخاب کن",
+                    "rows": [["گزینه اول", "گزینه دوم"]],
+                    "button_ids": [["fast_choice_1", "fast_choice_2"]],
+                }),
+            ),
+            edges=(
+                Edge("start", "next", "check_one"),
+                Edge("check_one", "true", "reply_one"),
+                Edge("check_one", "false", "check_two"),
+                Edge("check_two", "true", "reply_two"),
+                Edge("check_two", "false", "fallback"),
+                Edge("reply_one", "next", "menu"),
+                Edge("reply_two", "next", "menu"),
+                Edge("fallback", "next", "menu"),
+            ),
+        )
+
+        cases = (
+            (None, "پیام آغازین", "پاسخ پیش‌فرض"),
+            ("fast_choice_2", "", "پاسخ گزینه دوم"),
+            ("unknown_button", "پیام دیگر", "پاسخ پیش‌فرض"),
+        )
+        for button_id, message_text, expected_reply in cases:
+            with self.subTest(button_id=button_id):
+                sender = FastSender()
+                result = await BotEngine(sender).execute(
+                    definition,
+                    chat_id="chat-fast",
+                    message_text=message_text,
+                    button_id=button_id,
+                )
+                self.assertEqual(result.status, "succeeded")
+                self.assertEqual(sender.messages, [("fast-bot", "chat-fast", expected_reply)])
+                self.assertEqual(sender.keypads, [(
+                    "fast-bot",
+                    "chat-fast",
+                    "یکی از گزینه‌ها را انتخاب کن",
+                    [["گزینه اول", "گزینه دوم"]],
+                    [["fast_choice_1", "fast_choice_2"]],
+                )])
 
     async def test_string_condition_operators(self) -> None:
         cases = [

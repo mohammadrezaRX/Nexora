@@ -194,6 +194,109 @@ class SupportEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("درخواست جدید ثبت شد", message)
         self.assertIn("در حال بررسی توسط پشتیبان", message)
 
+    async def test_new_support_ticket_is_forwarded_to_configured_operator(self):
+        definition = BotDefinition(
+            "bot-a", 1, "start",
+            (
+                Node("start", "trigger.message"),
+                Node("subject", "data.set_variable", {
+                    "name": "subject_input", "value": "مشکل ورود به حساب",
+                }),
+                Node("description", "data.set_variable", {
+                    "name": "description_input", "value": "کد تأیید برای من ارسال نمی‌شود.",
+                }),
+                Node("create", "support.ticket_create", {
+                    "subject_variable": "subject_input",
+                    "description_variable": "description_input",
+                    "category": "general",
+                }),
+                Node("handoff", "support.handoff", {
+                    "operator_chat_id": "operator-chat",
+                    "operator_sender_id": "operator-user",
+                }),
+                Node("sent", "message.send_text", {
+                    "text": "درخواست {{ticket_id}} برای پشتیبان ارسال شد.",
+                }),
+                Node("unconfigured", "message.send_text", {
+                    "text": "مقصد اپراتور تنظیم نشده است.",
+                }),
+                Node("end", "flow.end"),
+            ),
+            (
+                Edge("start", "next", "subject"),
+                Edge("subject", "next", "description"),
+                Edge("description", "next", "create"),
+                Edge("create", "next", "handoff"),
+                Edge("handoff", "sent", "sent"),
+                Edge("handoff", "unconfigured", "unconfigured"),
+                Edge("sent", "next", "end"),
+                Edge("unconfigured", "next", "end"),
+            ),
+        )
+
+        result = await self.engine.execute(
+            definition, chat_id="customer-chat", message_text="ثبت درخواست"
+        )
+
+        self.assertEqual(result.status, "succeeded", result)
+        ticket_id = self.conversation.load("bot-a", "customer-chat")["last_ticket_id"]
+        saved = self.tickets.get("bot-a", "customer-chat", ticket_id)
+        self.assertEqual(saved["status"], "waiting_operator")
+        operator_messages = [
+            message for message in self.sender.messages if message[1] == "operator-chat"
+        ]
+        self.assertEqual(len(operator_messages), 1)
+        self.assertIn(ticket_id, operator_messages[0][2])
+        self.assertIn("کد تأیید", operator_messages[0][2])
+        self.assertIn(
+            f"درخواست {ticket_id} برای پشتیبان ارسال شد.",
+            [message[2] for message in self.sender.messages if message[1] == "customer-chat"],
+        )
+
+    async def test_all_configured_operators_can_reply_in_shared_support_chat(self):
+        ticket = self.tickets.create(
+            "bot-a", "customer-chat", "مشکل ورود", "کد تأیید ارسال نمی‌شود"
+        )
+        self.assertTrue(self.tickets.assign_operator(
+            "bot-a", "customer-chat", ticket["ticket_id"],
+            "support-group", "operator-one\noperator-two",
+        ))
+        self.assertTrue(self.tickets.is_operator_chat("bot-a", "support-group"))
+        self.assertFalse(self.tickets.is_operator_chat("bot-a", "customer-chat"))
+
+        self.assertIsNotNone(self.tickets.get_for_operator(
+            "bot-a", "support-group", "operator-two", ticket["ticket_id"],
+        ))
+        self.assertIsNone(self.tickets.get_for_operator(
+            "bot-a", "support-group", "unauthorized-user", ticket["ticket_id"],
+        ))
+        self.assertIsNone(self.tickets.add_operator_reply(
+            "bot-a", "support-group", "unauthorized-user",
+            ticket["ticket_id"], "نباید پذیرفته شود",
+        ))
+
+        reply = self.tickets.add_operator_reply(
+            "bot-a", "support-group", "operator-two",
+            ticket["ticket_id"], "در حال بررسی است.",
+        )
+        self.assertIsNotNone(reply)
+        self.assertEqual(
+            self.tickets.get("bot-a", "customer-chat", ticket["ticket_id"])["status"],
+            "in_progress",
+        )
+
+        self.assertIsNone(self.tickets.resolve_for_operator(
+            "bot-a", "support-group", "unauthorized-user", ticket["ticket_id"],
+        ))
+        resolved = self.tickets.resolve_for_operator(
+            "bot-a", "support-group", "operator-one", ticket["ticket_id"],
+        )
+        self.assertIsNotNone(resolved)
+        self.assertEqual(
+            self.tickets.get("bot-a", "customer-chat", ticket["ticket_id"])["status"],
+            "resolved",
+        )
+
     async def test_ticket_create_runtime_exposes_ticket_variables(self):
         definition = BotDefinition(
             "bot-a", 1, "start",

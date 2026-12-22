@@ -67,11 +67,78 @@ class RubikaTextSender:
             chat_keypad_type="New",
         )
 
+    async def send_inline_keypad(
+        self, bot_id: str, chat_id: str, text: str,
+        rows: list[list[str]], button_ids: list[list[str]] | None = None,
+    ) -> str:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        keypad_rows = []
+        for row_index, row in enumerate(rows):
+            buttons = []
+            for column_index, label in enumerate(row):
+                supplied_id = None
+                if button_ids and row_index < len(button_ids) and column_index < len(button_ids[row_index]):
+                    supplied_id = button_ids[row_index][column_index]
+                buttons.append({
+                    "id": supplied_id or f"nxi_{row_index}_{column_index}",
+                    "type": "Simple",
+                    "button_text": label,
+                })
+            keypad_rows.append({"buttons": buttons})
+        return await client.send_message(
+            chat_id, clean_text(text),
+            inline_keypad={"rows": keypad_rows},
+        )
+
     async def remove_keypad(self, bot_id: str, chat_id: str) -> None:
         client = self._clients.get(bot_id)
         if client is None:
             raise RuntimeError("No API client is registered for this bot.")
         await client.remove_chat_keypad(chat_id)
+
+    async def is_chat_admin(self, bot_id: str, chat_id: str, user_id: str) -> bool:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.is_chat_admin(chat_id, user_id)
+
+    async def delete_message(self, bot_id: str, chat_id: str, message_id: str) -> None:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        await client.delete_message(chat_id, message_id)
+
+    async def ban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        await client.ban_chat_member(chat_id, user_id)
+
+    async def unban_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> None:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        await client.unban_chat_member(chat_id, user_id)
+
+    async def get_chat_member(self, bot_id: str, chat_id: str, user_id: str) -> dict:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.get_chat_member(chat_id, user_id)
+
+    async def get_chat_member_count(self, bot_id: str, chat_id: str) -> int:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.get_chat_member_count(chat_id)
+
+    async def get_chat_administrators(self, bot_id: str, chat_id: str) -> list[dict]:
+        client = self._clients.get(bot_id)
+        if client is None:
+            raise RuntimeError("No API client is registered for this bot.")
+        return await client.get_chat_administrators(chat_id)
 
 
 class ActiveBotRuntime:
@@ -102,6 +169,7 @@ class ActiveBotRuntime:
         self.clients: dict[str, RubikaClient] = {}
         self.platform_ids: dict[str, str] = {}
         self.engines: dict[str, BotEngine] = {}
+        self.operator_chat_ids: dict[str, set[str]] = {}
 
     def load(self, bot_id: str | None = None) -> tuple[str, ...]:
         """Load only active bots with a published active version.
@@ -204,6 +272,13 @@ class ActiveBotRuntime:
         sender = RubikaTextSender(self.clients)
         for bot_id in loaded:
             definition = next(item[3] for item in definitions if item[0] == bot_id)
+            self.operator_chat_ids[bot_id] = {
+                chat_id
+                for node in definition.nodes
+                if node.kind == "support.handoff"
+                for chat_id in [str(node.config.get("operator_chat_id") or "").strip()]
+                if chat_id
+            }
             self.capability_store.sync(bot_id, detect_capabilities(definition))
             self.engines[bot_id] = self.engine_factory(
                 sender,
@@ -239,12 +314,17 @@ class ActiveBotRuntime:
         self.clients.pop(bot_id, None)
         self.platform_ids.pop(bot_id, None)
         self.engines.pop(bot_id, None)
+        self.operator_chat_ids.pop(bot_id, None)
 
     async def __call__(self, bot_id: str, update: RubikaUpdate) -> None:
         engine = self.engines.get(bot_id)
-        if engine is None or update.event_type != "NewMessage":
+        if engine is None or update.event_type not in {"NewMessage", "ReceiveInlineMessage", "InlineMessage"}:
             return
-        message = update.new_message
+        message = (
+            update.inline_message
+            if update.event_type in {"ReceiveInlineMessage", "InlineMessage"}
+            else update.new_message
+        )
         if not isinstance(message, dict):
             return
         if str(message.get("sender_id") or "") == self.platform_ids.get(bot_id):
@@ -319,6 +399,16 @@ class ActiveBotRuntime:
                     f"درخواست {saved['ticket_id']} توسط پشتیبان حل‌شده اعلام شد. اگر هنوز مشکلی داری، درخواست تازه ثبت کن.",
                 )
                 await client.send_message(operator_chat_id, "درخواست حل‌شده شد و به کاربر اطلاع داده شد.")
+            return
+
+        # Messages written by support staff in the shared operator room must not
+        # start the customer-facing graph or create accidental support tickets.
+        if (
+            operator_chat_id in self.operator_chat_ids.get(bot_id, set())
+            or await asyncio.to_thread(
+                self.support_store.is_operator_chat, bot_id, operator_chat_id,
+            )
+        ):
             return
 
         try:
