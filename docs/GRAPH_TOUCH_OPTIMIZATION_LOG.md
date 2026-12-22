@@ -6,6 +6,7 @@
 - [x] Returning from multi-touch to one finger continues canvas panning.
 - [x] Three-or-more pointer transitions no longer leave the canvas in a stuck gesture state.
 - [x] Android touch-slop thresholds distinguish taps from drags.
+- [x] Sub-slop finger jitter no longer moves nodes or pans the canvas.
 - [x] Long-press on empty canvas starts region selection.
 - [x] Double-tap timing and movement thresholds follow Android system settings.
 - [x] Parent scroll interception is disabled during an active canvas gesture and restored on release/cancel.
