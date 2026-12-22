@@ -119,7 +119,7 @@ public final class GraphCanvasView extends View {
                 float focusY = detector.getFocusY();
                 float worldX = (focusX - panX) / (density * zoom);
                 float worldY = (focusY - panY) / (density * zoom);
-                zoom = clamp(zoom * detector.getScaleFactor(), 0.38f, 2.4f);
+                zoom = clamp(zoom * detector.getScaleFactor(), 0.18f, 6.0f);
                 panX = focusX - worldX * density * zoom;
                 panY = focusY - worldY * density * zoom;
                 invalidate();
@@ -307,7 +307,7 @@ public final class GraphCanvasView extends View {
     private void zoomAround(float focusX, float focusY, float factor) {
         float worldX = (focusX - panX) / (density * zoom);
         float worldY = (focusY - panY) / (density * zoom);
-        zoom = clamp(zoom * factor, 0.38f, 2.4f);
+        zoom = clamp(zoom * factor, 0.18f, 6.0f);
         panX = focusX - worldX * density * zoom;
         panY = focusY - worldY * density * zoom;
         invalidate();
@@ -328,7 +328,7 @@ public final class GraphCanvasView extends View {
         float availableW = Math.max(dp(120), getWidth() - dp(56));
         float availableH = Math.max(dp(120), getHeight() - dp(72));
         zoom = clamp(Math.min(availableW / (worldW * density),
-                availableH / (worldH * density)), 0.38f, 1.4f);
+                availableH / (worldH * density)), 0.18f, 1.4f);
         panX = (getWidth() - worldW * density * zoom) / 2f - minX * density * zoom;
         panY = (getHeight() - worldH * density * zoom) / 2f - minY * density * zoom;
         invalidate();
@@ -1255,11 +1255,17 @@ public final class GraphCanvasView extends View {
         return null;
     }
 
-    private GraphDocument.Node hitInput(float x, float y) {
-        for (GraphDocument.Node node : graph.nodes) {
-            if ("trigger.message".equals(node.kind)) continue;
-            float cx = node.x + NODE_W / 2f;
-            if (Math.hypot(x - cx, y - node.y) <= PORT_R * 2.6f) return node;
+    /**
+     * Connection targets use the whole block as a drop zone. The input socket
+     * remains visible as a visual guide, but developers no longer need to land
+     * on a tiny circle to complete a connection.
+     */
+    private GraphDocument.Node hitConnectionTarget(float x, float y, String sourceId) {
+        for (int i = graph.nodes.size() - 1; i >= 0; i--) {
+            GraphDocument.Node node = graph.nodes.get(i);
+            if (node.id.equals(sourceId) || "trigger.message".equals(node.kind)) continue;
+            if (x >= node.x && x <= node.x + NODE_W
+                    && y >= node.y && y <= node.y + NODE_H) return node;
         }
         return null;
     }
@@ -1271,7 +1277,7 @@ public final class GraphCanvasView extends View {
             String[] options = outputKeys(node);
             for (String key : options) {
                 if (Math.hypot(x - outputX(node, key), y - (node.y + NODE_H))
-                        <= PORT_R * 2.8f) {
+                        <= PORT_R * 4.2f) {
                     output[0] = key;
                     return node;
                 }
@@ -1565,7 +1571,7 @@ public final class GraphCanvasView extends View {
                     selectingRegion = false;
                     notifyMultiSelectionChanged();
                 } else if (connectingFrom != null) {
-                    GraphDocument.Node target = hitInput(x, y);
+                    GraphDocument.Node target = hitConnectionTarget(x, y, connectingFrom);
                     try {
                         if (target != null) {
                             graph.reconnect(connectingFrom, connectingOutput, target.id);
