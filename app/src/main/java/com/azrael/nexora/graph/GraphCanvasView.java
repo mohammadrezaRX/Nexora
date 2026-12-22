@@ -142,6 +142,9 @@ public final class GraphCanvasView extends View {
                         || hitEdge(worldX, worldY) != null
                         || hitOutput(worldX, worldY, output) != null) return;
 
+                lastBlankTapTime = 0;
+                lastTapTime = 0;
+                lastTapNodeId = null;
                 // Long-press on empty canvas, then drag, selects a region.
                 selectionAnchorX = worldX;
                 selectionAnchorY = worldY;
@@ -1511,6 +1514,9 @@ public final class GraphCanvasView extends View {
             connectingOutput = null;
             pendingEdgeSelection = null;
             clearSelectedEdge();
+            lastBlankTapTime = 0;
+            lastTapTime = 0;
+            lastTapNodeId = null;
             moved = true;
             invalidate();
             return true;
@@ -1557,6 +1563,9 @@ public final class GraphCanvasView extends View {
                 String[] output = new String[1];
                 GraphDocument.Node source = hitOutput(x, y, output);
                 if (source != null) {
+                    lastBlankTapTime = 0;
+                    lastTapTime = 0;
+                    lastTapNodeId = null;
                     selectedNodeIds.clear();
                     dragStartPositions.clear();
                     notifyMultiSelectionChanged();
@@ -1572,6 +1581,9 @@ public final class GraphCanvasView extends View {
                 } else {
                     GraphDocument.Edge edge = hitEdge(x, y);
                     if (edge != null) {
+                        lastBlankTapTime = 0;
+                        lastTapTime = 0;
+                        lastTapNodeId = null;
                         selectedNodeIds.clear();
                         dragStartPositions.clear();
                         notifyMultiSelectionChanged();
@@ -1586,6 +1598,11 @@ public final class GraphCanvasView extends View {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
                         GraphDocument.Node hit = hitNode(x, y);
+                        if (hit != null) lastBlankTapTime = 0;
+                        else {
+                            lastTapTime = 0;
+                            lastTapNodeId = null;
+                        }
                         if (hit == null && (selectionModeEnabled || isDoubleTapOnBlank(event))) {
                             selectionAnchorX = x;
                             selectionAnchorY = y;
@@ -1632,8 +1649,10 @@ public final class GraphCanvasView extends View {
                 if (!moved && Math.hypot(event.getX() - touchStartX,
                         event.getY() - touchStartY) > touchSlop) {
                     moved = true;
-                    // A drag/pan is not a tap and must not become the first half of a double tap.
+                    // A drag/pan is not a tap and must not become half of a later double-tap action.
                     lastBlankTapTime = 0;
+                    lastTapTime = 0;
+                    lastTapNodeId = null;
                     if (pendingEdgeSelection != null) {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
