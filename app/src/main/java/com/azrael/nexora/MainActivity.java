@@ -139,7 +139,9 @@ public final class MainActivity extends Activity {
     private static final class VariablePicker {
         Spinner spinner;
         EditText custom;
+        Button modeToggle;
         String[] codes;
+        boolean customMode;
     }
 
     private static final class ButtonValuePicker {
@@ -1742,17 +1744,47 @@ public final class MainActivity extends Activity {
         picker.codes = choices[0];
         parent.addView(text(title, 11, colorMuted(), true));
         picker.spinner = spinner(choices[1]);
-        parent.addView(picker.spinner, spinnerParams());
-        picker.custom = addField(parent, "نام دلخواه بدون آکولاد؛ مثال: customer_name", "");
+        picker.custom = addField(parent, "نام متغیر دلخواه", "");
         int selected = indexOf(picker.codes, defaultValue == null ? "" : defaultValue);
+        picker.customMode = selected < 0;
         if (selected >= 0) picker.spinner.setSelection(selected);
         else picker.custom.setText(defaultValue == null ? "" : defaultValue);
+
+        picker.spinner.setVisibility(picker.customMode ? View.GONE : View.VISIBLE);
+        picker.custom.setVisibility(picker.customMode ? View.VISIBLE : View.GONE);
+        picker.modeToggle = button(
+                picker.customMode ? "انتخاب از متغیرهای موجود" : "استفاده از نام دلخواه", false);
+        picker.modeToggle.setTextSize(10);
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-1, dp(36));
+        toggleParams.bottomMargin = dp(7);
+        parent.addView(picker.spinner, spinnerParams());
+        parent.addView(picker.custom, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(picker.modeToggle, toggleParams);
+        picker.modeToggle.setOnClickListener(v -> {
+            picker.customMode = !picker.customMode;
+            if (picker.customMode) {
+                picker.custom.setText("");
+                picker.spinner.setVisibility(View.GONE);
+                picker.custom.setVisibility(View.VISIBLE);
+                picker.modeToggle.setText("انتخاب از متغیرهای موجود");
+                picker.custom.requestFocus();
+            } else {
+                picker.custom.setText("");
+                picker.custom.setVisibility(View.GONE);
+                picker.spinner.setVisibility(View.VISIBLE);
+                picker.modeToggle.setText("استفاده از نام دلخواه");
+            }
+        });
         return picker;
     }
 
     private String selectedVariable(VariablePicker picker) {
-        String custom = picker.custom.getText().toString().trim();
-        if (!custom.isEmpty()) return custom;
+        if (picker.customMode) {
+            String custom = picker.custom.getText().toString().trim();
+            if (custom.isEmpty())
+                throw new IllegalArgumentException("نام متغیر دلخواه را وارد کن.");
+            return custom;
+        }
         int position = Math.max(0,
                 Math.min(picker.spinner.getSelectedItemPosition(), picker.codes.length - 1));
         return picker.codes[position];
