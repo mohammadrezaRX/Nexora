@@ -1276,8 +1276,10 @@ public final class GraphCanvasView extends View {
             if ("flow.end".equals(node.kind)) continue;
             String[] options = outputKeys(node);
             for (String key : options) {
+                // Keep the output touch target comfortably large at every zoom level.
+                float touchRadius = Math.max(PORT_R * 4.2f, 28f / Math.max(0.18f, zoom));
                 if (Math.hypot(x - outputX(node, key), y - (node.y + NODE_H))
-                        <= PORT_R * 4.2f) {
+                        <= touchRadius) {
                     output[0] = key;
                     return node;
                 }
