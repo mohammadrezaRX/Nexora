@@ -492,7 +492,7 @@ public final class GraphCanvasView extends View {
         float dotStep = gridStep * 5f;
         for (float x = startX; x <= visibleRight + dotStep; x += dotStep) {
             for (float y = startY; y <= visibleBottom + dotStep; y += dotStep) {
-                canvas.drawCircle(x, y, 0.8f, paint);
+                canvas.drawCircle(x, y, 0.8f / zoom, paint);
             }
         }
         if (textureTile != null && !textureTile.isRecycled()) {
@@ -1345,21 +1345,43 @@ public final class GraphCanvasView extends View {
     }
 
     private GraphDocument.Node hitOutput(float x, float y, String[] output) {
+        GraphDocument.Node bestNode = null;
+        String bestOutput = null;
+        float bestDistance = Float.MAX_VALUE;
+        float baseTouchRadius = Math.max(4f, 18f / Math.max(0.18f, zoom));
+
         for (int i = graph.nodes.size() - 1; i >= 0; i--) {
             GraphDocument.Node node = graph.nodes.get(i);
             if ("flow.end".equals(node.kind)) continue;
             String[] options = outputKeys(node);
+            float touchRadius = baseTouchRadius;
+
+            // Keep branch hit areas separate so true/false (and other parallel
+            // outputs) remain individually selectable when zoomed far out.
+            if (options.length > 1) {
+                float closestGap = Float.MAX_VALUE;
+                for (int a = 0; a < options.length; a++) {
+                    for (int b = a + 1; b < options.length; b++) {
+                        closestGap = Math.min(closestGap,
+                                Math.abs(outputX(node, options[a]) - outputX(node, options[b])));
+                    }
+                }
+                if (closestGap < Float.MAX_VALUE)
+                    touchRadius = Math.min(touchRadius, closestGap * 0.44f);
+            }
+
             for (String key : options) {
-                // Keep the output touch target comfortably large at every zoom level.
-                float touchRadius = Math.max(4f, 18f / Math.max(0.18f, zoom));
-                if (Math.hypot(x - outputX(node, key), y - (node.y + NODE_H))
-                        <= touchRadius) {
-                    output[0] = key;
-                    return node;
+                float distance = (float) Math.hypot(
+                        x - outputX(node, key), y - (node.y + NODE_H));
+                if (distance <= touchRadius && distance < bestDistance) {
+                    bestDistance = distance;
+                    bestNode = node;
+                    bestOutput = key;
                 }
             }
         }
-        return null;
+        if (bestNode != null) output[0] = bestOutput;
+        return bestNode;
     }
 
     private GraphDocument.Edge hitEdge(float x, float y) {
