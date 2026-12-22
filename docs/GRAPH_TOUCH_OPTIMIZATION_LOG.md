@@ -27,6 +27,7 @@
 - [x] Visible-node culling avoids temporary bounds allocations.
 - [x] Edge rendering reuses its Bézier path and avoids temporary endpoint rectangles.
 - [x] Node endpoint lookups use a change-aware index instead of repeated linear scans.
+- [x] Graph indexes are invalidated when switching to a different project document.
 - [x] Output port definitions are reused instead of allocated repeatedly during rendering.
 - [x] Connected outputs are indexed once instead of rescanning every edge for every visible port.
 - [x] Bézier edge culling uses the curve's control bounds so off-screen endpoints do not hide visible curves.
