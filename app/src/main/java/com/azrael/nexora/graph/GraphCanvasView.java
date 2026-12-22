@@ -211,11 +211,18 @@ public final class GraphCanvasView extends View {
     public void setGraph(GraphDocument value) {
         if (value == null) throw new IllegalArgumentException("Graph cannot be null.");
         graph = value;
-        selected = null;
+        setSelectedNode(null);
         connectingFrom = null;
         connectingOutput = null;
         pendingEdgeSelection = null;
         clearSelectedEdge();
+        multiTouch = false;
+        suppressClickAfterMultitouch = false;
+        longPressSelecting = false;
+        hasScaleFocus = false;
+        lastTapTime = 0;
+        lastTapNodeId = null;
+        lastBlankTapTime = 0;
         selectedNodeIds.clear();
         dragStartPositions.clear();
         selectionRect = null;
@@ -279,6 +286,13 @@ public final class GraphCanvasView extends View {
 
     public void clearSelection() {
         pendingEdgeSelection = null;
+        connectingFrom = null;
+        connectingOutput = null;
+        draggingNode = false;
+        panning = false;
+        multiTouch = false;
+        longPressSelecting = false;
+        hasScaleFocus = false;
         clearSelectedEdge();
         selectedNodeIds.clear();
         dragStartPositions.clear();
@@ -334,6 +348,7 @@ public final class GraphCanvasView extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (selected != null) setSelectedNode(selected);
         if (!graph.edges.isEmpty()) {
             edgeAnimator = ValueAnimator.ofFloat(0f, 18f);
             edgeAnimator.setDuration(3600);
