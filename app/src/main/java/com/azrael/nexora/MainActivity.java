@@ -1638,9 +1638,21 @@ public final class MainActivity extends Activity {
         };
     }
 
+    private String suggestedVariableName(String preferred) {
+        String base = preferred == null ? "variable" : preferred.trim();
+        if (!base.matches("[A-Za-z_][A-Za-z0-9_]*")) base = "variable";
+        java.util.Set<String> used = new java.util.HashSet<>(
+                java.util.Arrays.asList(availableVariableChoices()[0]));
+        if (!used.contains(base)) return base;
+        for (int suffix = 2; suffix < 10000; suffix++) {
+            String candidate = base + "_" + suffix;
+            if (!used.contains(candidate)) return candidate;
+        }
+        throw new IllegalStateException("امکان ساخت نام یکتای متغیر وجود ندارد.");
+    }
+
     private void addVariableInsertionRow(LinearLayout parent, EditText target) {
-        enableVariableAutocomplete(target);
-        TextView hint = text("با نوشتن { فهرست متغیرها باز می‌شود؛ قالب نهایی مثل {{customer_name}} است.",
+        TextView hint = text("برای افزودن اطلاعات پویا، متغیر را از فهرست زیر انتخاب کن؛ لازم نیست نام یا قالب آن را تایپ کنی.",
                 10, colorMuted(), false);
         hint.setPadding(0, dp(2), 0, dp(5));
         parent.addView(hint);
@@ -1804,7 +1816,7 @@ public final class MainActivity extends Activity {
         String[] typeCodes = {"text", "number", "boolean"};
 
         fields.addView(text("همهٔ کارهای مربوط به یک متغیر از همین بلوک مدیریت می‌شوند.", 11, colorMuted(), false));
-        EditText name = addField(fields, "نام متغیر؛ مثال: counter", "");
+        EditText name = addField(fields, "نام متغیر (پیشنهادی؛ قابل تغییر)", suggestedVariableName("variable"));
         Spinner operation = spinner(operationLabels);
         fields.addView(text("عملیات", 11, colorMuted(), true));
         fields.addView(operation, spinnerParams());
@@ -2078,8 +2090,8 @@ public final class MainActivity extends Activity {
                 existing == null ? "gregorian" : existing.config.optString("calendar", "gregorian"))));
         fields.addView(text("نوع تقویم", 11, colorMuted(), true));
         fields.addView(calendar, spinnerParams());
-        EditText result = addField(fields, "نام متغیر خروجی", existing == null
-                ? "current_time" : existing.config.optString("result_variable", "current_time"));
+        EditText result = addField(fields, "نام متغیر خروجی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("current_time") : existing.config.optString("result_variable", "current_time"));
         EditText timezone = addField(fields, "منطقه زمانی", existing == null
                 ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
         fields.addView(text("هر دو تقویم از یک بلوک استفاده می‌کنند؛ فقط این گزینه را تغییر بده. زمان به منطقهٔ انتخاب‌شده وابسته است.",
@@ -2112,8 +2124,8 @@ public final class MainActivity extends Activity {
         fields.addView(calendar, spinnerParams());
         EditText timezone = addField(fields, "منطقه زمانی", existing == null
                 ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
-        EditText result = addField(fields, "نام متغیر خروجی", existing == null
-                ? "formatted_time" : existing.config.optString("result_variable", "formatted_time"));
+        EditText result = addField(fields, "نام متغیر خروجی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("formatted_time") : existing.config.optString("result_variable", "formatted_time"));
         showFormDialog(existing == null ? "قالب‌بندی تاریخ و زمان" : "ویرایش قالب‌بندی زمان", fields, () -> {
             JSONObject config = new JSONObject();
             config.put("value", input.getText().toString().trim());
@@ -2150,8 +2162,8 @@ public final class MainActivity extends Activity {
         fields.addView(calendar, spinnerParams());
         EditText timezone = addField(fields, "منطقه زمانی برای زمان‌های بدون منطقه",
                 existing == null ? "Asia/Tehran" : existing.config.optString("timezone", "Asia/Tehran"));
-        EditText result = addField(fields, "نام متغیر خروجی عددی", existing == null
-                ? "time_difference" : existing.config.optString("result_variable", "time_difference"));
+        EditText result = addField(fields, "نام متغیر خروجی عددی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("time_difference") : existing.config.optString("result_variable", "time_difference"));
         showFormDialog(existing == null ? "اختلاف زمانی" : "ویرایش اختلاف زمانی", fields, () -> {
             JSONObject config = new JSONObject();
             config.put("start", start.getText().toString().trim());
@@ -2174,8 +2186,8 @@ public final class MainActivity extends Activity {
                 existing == null ? "uuid" : existing.config.optString("mode", "uuid"))));
         fields.addView(text("نوع مقدار", 11, colorMuted(), true));
         fields.addView(mode, spinnerParams());
-        EditText result = addField(fields, "نام متغیر خروجی", existing == null
-                ? "generated_value" : existing.config.optString("result_variable", "generated_value"));
+        EditText result = addField(fields, "نام متغیر خروجی (پیشنهادی؛ قابل تغییر)", existing == null
+                ? suggestedVariableName("generated_value") : existing.config.optString("result_variable", "generated_value"));
         EditText prefix = addField(fields, "پیشوند شناسه (اختیاری)", existing == null
                 ? "" : existing.config.optString("prefix", ""));
         EditText minimum = addDecimalField(fields, "کمترین مقدار", existing == null
@@ -4003,40 +4015,6 @@ public final class MainActivity extends Activity {
     private int selectedRetentionSeconds(Spinner control) {
         int index = Math.max(0, Math.min(control.getSelectedItemPosition(), RETENTION_SECONDS.length - 1));
         return RETENTION_SECONDS[index];
-    }
-
-    private void enableVariableAutocomplete(EditText target) {
-        final boolean[] chooserOpen = {false};
-        target.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                int cursor = target.getSelectionStart();
-                if (chooserOpen[0] || count == 0 || cursor <= 0 || cursor > s.length()
-                        || s.charAt(cursor - 1) != '{') return;
-                chooserOpen[0] = true;
-                target.post(() -> {
-                    String[][] choices = availableVariableChoices();
-                    AlertDialog chooser = new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("متغیر موردنظر را انتخاب کن")
-                            .setItems(choices[1], (dialog, which) -> {
-                                target.setSelection(Math.max(0, cursor - 1), cursor);
-                                insertVariableToken(target, choices[0][which]);
-                            })
-                            .setNeutralButton("نام دلخواه", (dialog, which) -> {
-                                target.setSelection(Math.max(0, cursor - 1), cursor);
-                                promptCustomVariable(target);
-                            })
-                            .setNegativeButton("ادامه نوشتن", null)
-                            .create();
-                    chooser.setOnDismissListener(dialog -> chooserOpen[0] = false);
-                    chooser.show();
-                    if (chooser.getWindow() != null)
-                        chooser.getWindow().setBackgroundDrawable(
-                                gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
-                });
-            }
-            @Override public void afterTextChanged(android.text.Editable s) { }
-        });
     }
 
     private Typeface techTypeface(int style) {
