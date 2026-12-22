@@ -1679,7 +1679,7 @@ public final class GraphCanvasView extends View {
                 } else if (connectingFrom != null) {
                     pointerX = event.getX();
                     pointerY = event.getY();
-                } else if (draggingNode && selected != null) {
+                } else if (draggingNode && selected != null && moved) {
                     float worldDx = dx / (density * zoom);
                     float worldDy = dy / (density * zoom);
                     if (!dragStartPositions.isEmpty()) {
@@ -1693,7 +1693,7 @@ public final class GraphCanvasView extends View {
                         selected.x = nodeStartX + worldDx;
                         selected.y = nodeStartY + worldDy;
                     }
-                } else if (panning) {
+                } else if (panning && moved) {
                     panX += dx;
                     panY += dy;
                     downX = event.getX();
