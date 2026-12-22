@@ -61,6 +61,7 @@ public final class GraphCanvasView extends View {
     private final ScaleGestureDetector scaleDetector;
     private final GestureDetector gestureDetector;
     private final int touchSlop;
+    private final int doubleTapSlop;
     private GraphDocument.Node selected;
     private SelectionListener selectionListener;
     private ConnectionListener connectionListener;
@@ -125,6 +126,7 @@ public final class GraphCanvasView extends View {
         int textureResource = getResources().getIdentifier("grain_tile", "drawable", context.getPackageName());
         if (textureResource != 0) textureTile = BitmapFactory.decodeResource(getResources(), textureResource);
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        doubleTapSlop = ViewConfiguration.get(context).getScaledDoubleTapSlop();
         gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent event) {
                 return true;
@@ -134,7 +136,10 @@ public final class GraphCanvasView extends View {
                 if (multiTouch || connectingFrom != null) return;
                 float worldX = (event.getX() - panX) / (density * zoom);
                 float worldY = (event.getY() - panY) / (density * zoom);
-                if (hitNode(worldX, worldY) != null) return;
+                String[] output = new String[1];
+                if (hitNode(worldX, worldY) != null
+                        || hitEdge(worldX, worldY) != null
+                        || hitOutput(worldX, worldY, output) != null) return;
 
                 // Long-press on empty canvas, then drag, selects a region.
                 selectionAnchorX = worldX;
@@ -429,6 +434,7 @@ public final class GraphCanvasView extends View {
         RectF viewport = new RectF(left - NODE_W, top - NODE_H,
                 left + getWidth() / (density * zoom) + NODE_W,
                 top + getHeight() / (density * zoom) + NODE_H);
+        drawGrid(screen);
         drawEdges(screen, viewport);
         for (GraphDocument.Node node : graph.nodes) {
             RectF nodeBounds = new RectF(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
@@ -1368,6 +1374,14 @@ public final class GraphCanvasView extends View {
             float x2 = x3;
             float y2 = y3 - curve;
 
+            // A cubic Bézier curve remains inside its control-point bounds.
+            // Skip the 24-segment distance test when the touch is clearly outside.
+            float minX = Math.min(Math.min(x0, x1), Math.min(x2, x3)) - tolerance;
+            float maxX = Math.max(Math.max(x0, x1), Math.max(x2, x3)) + tolerance;
+            float minY = Math.min(Math.min(y0, y1), Math.min(y2, y3)) - tolerance;
+            float maxY = Math.max(Math.max(y0, y1), Math.max(y2, y3)) + tolerance;
+            if (x < minX || x > maxX || y < minY || y > maxY) continue;
+
             float previousX = x0;
             float previousY = y0;
             for (int sample = 1; sample <= 24; sample++) {
@@ -1411,8 +1425,8 @@ public final class GraphCanvasView extends View {
         long eventTime = event.getEventTime();
         float screenX = event.getX();
         float screenY = event.getY();
-        boolean doubleTap = lastBlankTapTime > 0 && eventTime - lastBlankTapTime < 360
-                && Math.hypot(screenX - lastBlankTapX, screenY - lastBlankTapY) < dp(36);
+        boolean doubleTap = lastBlankTapTime > 0 && eventTime - lastBlankTapTime < ViewConfiguration.getDoubleTapTimeout()
+                && Math.hypot(screenX - lastBlankTapX, screenY - lastBlankTapY) < doubleTapSlop;
         lastBlankTapTime = doubleTap ? 0 : eventTime;
         lastBlankTapX = screenX;
         lastBlankTapY = screenY;
@@ -1421,8 +1435,8 @@ public final class GraphCanvasView extends View {
 
     private boolean isDoubleTap(GraphDocument.Node node, long eventTime, float x, float y) {
         boolean doubleTap = node != null && node.id.equals(lastTapNodeId)
-                && lastTapTime > 0 && eventTime - lastTapTime < 360
-                && Math.hypot(x - lastTapX, y - lastTapY) < dp(30);
+                && lastTapTime > 0 && eventTime - lastTapTime < ViewConfiguration.getDoubleTapTimeout()
+                && Math.hypot(x - lastTapX, y - lastTapY) < doubleTapSlop;
         lastTapTime = doubleTap ? 0 : eventTime;
         lastTapNodeId = doubleTap || node == null ? null : node.id;
         lastTapX = x;
@@ -1552,7 +1566,7 @@ public final class GraphCanvasView extends View {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
                         GraphDocument.Node hit = hitNode(x, y);
-                        if (hit == null && isDoubleTapOnBlank(event)) {
+                        if (hit == null && (selectionModeEnabled || isDoubleTapOnBlank(event))) {
                             selectionAnchorX = x;
                             selectionAnchorY = y;
                             selectionRect = new RectF(x, y, x, y);
@@ -1598,6 +1612,8 @@ public final class GraphCanvasView extends View {
                 if (!moved && Math.hypot(event.getX() - touchStartX,
                         event.getY() - touchStartY) > touchSlop) {
                     moved = true;
+                    // A drag/pan is not a tap and must not become the first half of a double tap.
+                    lastBlankTapTime = 0;
                     if (pendingEdgeSelection != null) {
                         pendingEdgeSelection = null;
                         clearSelectedEdge();
@@ -1735,6 +1751,9 @@ public final class GraphCanvasView extends View {
                 longPressSelecting = false;
                 hasScaleFocus = false;
                 suppressClickAfterMultitouch = false;
+                String focusId = selectedNodeIds.isEmpty()
+                        ? null : selectedNodeIds.iterator().next();
+                setSelectedNode(focusId == null ? null : graph.findNode(focusId));
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 invalidate();
                 return true;
