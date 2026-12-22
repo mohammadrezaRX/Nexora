@@ -35,14 +35,14 @@ public final class GroupManagerActivity extends Activity {
     private LinearLayout content;
 
     private static final String[][] MODULES = {
-        {"link_filter","فیلتر لینک","حذف پیام‌های دارای لینک","نظارت و ضداسپم"},
-        {"slow_mode","Slow Mode","محدودکردن فاصلهٔ ارسال پیام هر عضو","نظارت و ضداسپم"},
-        {"flood","کنترل سیل پیام","شناسایی ارسال چند پیام در بازهٔ کوتاه","نظارت و ضداسپم"},
-        {"duplicate","پیام تکراری","شناسایی پیام‌های تکراری در بازهٔ زمانی","نظارت و ضداسپم"},
-        {"keyword_filter","فیلتر کلمات","مدیریت واژه‌ها و عبارت‌های ممنوع","نظارت و ضداسپم"},
-        {"warnings","سیستم اخطار","شمارش تخلف و اجرای سیاست اخطار خودکار","اقدامات خودکار"},
-        {"rules","قوانین گروه","متن قوانین و دستور مشاهدهٔ آن","قوانین و گزارش‌ها"},
-        {"reports","گزارش فعالیت","ثبت پیام‌ها و تخلفات برای بررسی بعدی","قوانین و گزارش‌ها"}
+        {"link_filter","حذف پیوندهای تبلیغاتی","پیام‌هایی را که نشانی سایت یا کانال دارند شناسایی و حذف می‌کند.","نظارت بر پیام‌ها","مثلاً اگر عضوی نشانی یک کانال تبلیغاتی را در گروه بفرستد، پیامش حذف می‌شود."},
+        {"slow_mode","فاصلهٔ ارسال پیام","برای پیام‌های هر عضو فاصلهٔ زمانی تعیین می‌کند تا گفتگو پشت سر هم و شلوغ نشود.","نظارت بر پیام‌ها","مثلاً با تنظیم ۱۰ ثانیه، هر عضو باید پس از ارسال یک پیام ۱۰ ثانیه صبر کند."},
+        {"flood","جلوگیری از پیام‌های پیاپی","تعداد پیام‌های هر عضو را در یک بازهٔ کوتاه می‌شمارد و ارسال بیش از حد را تشخیص می‌دهد.","نظارت بر پیام‌ها","مثلاً اگر حد را ۵ پیام در ۱۰ ثانیه بگذاری، پیام ششم در همان بازه تخلف محسوب می‌شود."},
+        {"duplicate","جلوگیری از پیام تکراری","فرستادن یک متن یکسان را چند بار در فاصلهٔ کوتاه تشخیص می‌دهد.","نظارت بر پیام‌ها","مثلاً فرستادن چندبارهٔ «یکی جواب بده» در کمتر از نیم دقیقه شناسایی می‌شود."},
+        {"keyword_filter","حذف واژه‌های ممنوع","واژه‌ها و عبارت‌هایی را که خودت مشخص می‌کنی در پیام‌ها جست‌وجو می‌کند.","نظارت بر پیام‌ها","مثلاً اگر عبارت «تبلیغ کانال» را اضافه کنی، پیام‌های شامل آن عبارت شناسایی می‌شوند."},
+        {"warnings","اخطار به اعضا","تخلف‌های عضو را می‌شمارد و پس از رسیدن به حد تعیین‌شده، اخطار یا مسدودسازی را اجرا می‌کند.","واکنش به تخلف","مثلاً پس از ۳ تخلف، ربات یک اخطار نهایی می‌دهد یا عضو را مسدود می‌کند."},
+        {"rules","قوانین گروه","متن قوانین را نگه می‌دارد و با دستور مشخص‌شده برای اعضا می‌فرستد.","راهنما و گزارش","مثلاً عضو دستور «/قوانین» را می‌فرستد و متن قوانین گروه را دریافت می‌کند."},
+        {"reports","ثبت گزارش فعالیت","پیام‌ها و تخلف‌های شناسایی‌شده را برای بررسی بعدی ثبت می‌کند.","راهنما و گزارش","مثلاً می‌توانی بعداً بررسی کنی چه تخلف‌هایی ثبت شده‌اند؛ نمایش این گزارش‌ها در برنامه هنوز در حال تکمیل است."}
     };
 
     @Override protected void onCreate(Bundle state) {
@@ -105,19 +105,19 @@ public final class GroupManagerActivity extends Activity {
         content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18),dp(22),dp(18),dp(28)); content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         scroll.addView(content);
-        content.addView(text("NEXORA  /  GROUP MANAGER",11,ACCENT,true));
-        addText("مدیریت گروه",27,TEXT,true,8,0);
-        addText("ماژول‌ها را فعال کن و تنظیمات هرکدام را جداگانه تعیین کن. تنظیمات به‌صورت محلی ذخیره می‌شوند.",13,MUTED,false,6,16);
+        content.addView(text("NEXORA",11,ACCENT,true));
+        addText("مدیریت گروه",27,TEXT,true,7,0);
+        addText("رفتار ربات را برای گروهت تنظیم کن. هر قابلیتی را که لازم داری روشن کن و نمونه و توضیحش را قبل از تغییر تنظیمات بخوان.",13,MUTED,false,7,16);
         addSummary();
         String last="";
         for(String[] m:MODULES) {
             if(!last.equals(m[3])) { section(m[3]); last=m[3]; }
             addModule(m);
         }
-        section("ابزارها");
-        content.addView(button("اعتبارسنجی تنظیمات",true,v->validateConfig()));
-        content.addView(button("پیش‌نمایش پیکربندی",false,v->showPreview()));
-        content.addView(button("ورود به گراف حرفه‌ای",false,v->openGraph()));
+        section("ابزارهای مدیریت");
+        content.addView(button("بررسی تنظیمات",true,v->validateConfig()));
+        content.addView(button("دیدن خلاصهٔ تنظیمات",false,v->showPreview()));
+        content.addView(button("ویرایش منطق پیشرفته",false,v->openGraph()));
         content.addView(button("بازگشت",false,v->finish()));
         setContentView(scroll);
     }
@@ -125,58 +125,105 @@ public final class GroupManagerActivity extends Activity {
     private void addSummary() {
         LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(13),dp(12),dp(13),dp(12));
         box.setBackground(panel(0xFF10283A,BORDER,14));
-        TextView title=text("وضعیت پیکربندی",13,TEXT,true); box.addView(title);
-        TextView desc=text(enabledCount()+" ماژول از "+MODULES.length+" ماژول فعال است. تغییرات به‌صورت خودکار ذخیره می‌شوند.",11,MUTED,false);
+        TextView title=text("وضعیت ربات",14,TEXT,true); box.addView(title);
+        TextView desc=text(enabledCount()+" قابلیت از "+MODULES.length+" قابلیت روشن است. تغییرات بعد از هر بار ذخیره، روی همین دستگاه نگهداری می‌شوند.",12,MUTED,false);
         LinearLayout.LayoutParams p=params(-1,-2); p.topMargin=dp(5); box.addView(desc,p);
         LinearLayout.LayoutParams bp=params(-1,-2); bp.bottomMargin=dp(12); content.addView(box,bp);
     }
 
     private int enabledCount() { int n=0; for(String[] m:MODULES) if(enabled(m[0])) n++; return n; }
 
-    private void section(String title) { addText(title,17,TEXT,true,18,3); }
+    private void section(String title) { addText(title,17,TEXT,true,22,4); }
     private void addModule(String[] m) {
-        String key=m[0]; LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(13),dp(10),dp(13),dp(10)); card.setBackground(panel(CARD,BORDER,14));
-        LinearLayout.LayoutParams cp=params(-1,-2); cp.topMargin=dp(8); content.addView(card,cp);
-        LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView name=text(m[1],14,TEXT,true); row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        String key=m[0];
+        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15),dp(13),dp(15),dp(13)); card.setBackground(panel(CARD,BORDER,17));
+        LinearLayout.LayoutParams cp=params(-1,-2); cp.topMargin=dp(9); content.addView(card,cp);
+
+        LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView name=text(m[1],15,TEXT,true);
+        row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        TextView state=text(enabled(key)?"روشن":"خاموش",10,enabled(key)?0xFF69D8EF:MUTED,true);
+        state.setPadding(dp(8),dp(4),dp(8),dp(4));
+        state.setBackground(panel(enabled(key)?0xFF173B43:0xFF202D3B,enabled(key)?0xFF28606A:BORDER,20));
+        row.addView(state);
         Switch toggle=new Switch(this); toggle.setChecked(enabled(key));
-        toggle.setOnCheckedChangeListener((b,on)->{setEnabled(key,on);});
-        row.addView(toggle); card.addView(row);
-        TextView desc=text(m[2],11,MUTED,false); LinearLayout.LayoutParams dpv=params(-1,-2); dpv.topMargin=dp(4); card.addView(desc,dpv);
+        toggle.setOnCheckedChangeListener((b,on)->{
+            setEnabled(key,on);
+            state.setText(on?"روشن":"خاموش");
+            state.setTextColor(on?0xFF69D8EF:MUTED);
+            state.setBackground(panel(on?0xFF173B43:0xFF202D3B,on?0xFF28606A:BORDER,20));
+        });
+        LinearLayout.LayoutParams tp=params(-2,-2); tp.setMarginStart(dp(9)); row.addView(toggle,tp);
+        card.addView(row);
+
+        TextView desc=text(m[2],12,MUTED,false);
+        desc.setLineSpacing(dp(3),1f);
+        LinearLayout.LayoutParams dpv=params(-1,-2); dpv.topMargin=dp(8); card.addView(desc,dpv);
+
+        TextView example=text("مثال: "+m[4],11,0xFFC1D2E0,false);
+        example.setLineSpacing(dp(3),1f);
+        example.setPadding(dp(10),dp(9),dp(10),dp(9));
+        example.setBackground(panel(0xFF101D2B,0xFF20364A,10));
+        LinearLayout.LayoutParams xp=params(-1,-2); xp.topMargin=dp(10); card.addView(example,xp);
+
         if(!"link_filter".equals(key)) {
-            TextView edit=text("تنظیمات ماژول  ›",11,ACCENT,true); LinearLayout.LayoutParams ep=params(-1,dp(34)); ep.topMargin=dp(5);
+            TextView edit=text("تغییر تنظیمات  ←",12,ACCENT,true);
+            edit.setGravity(Gravity.CENTER_VERTICAL|Gravity.RIGHT);
+            edit.setPadding(0,dp(5),0,0);
+            LinearLayout.LayoutParams ep=params(-1,dp(38)); ep.topMargin=dp(5);
             card.addView(edit,ep); edit.setOnClickListener(v->editModule(m));
         }
     }
 
     private void editModule(String[] m) {
         final String key=m[0]; final JSONObject old=item(key);
-        LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL); form.setPadding(dp(4),dp(4),dp(4),dp(4));
+        LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(8),dp(8),dp(8),dp(8));
+        TextView explanation=text(m[2],12,MUTED,false);
+        explanation.setLineSpacing(dp(3),1f); form.addView(explanation);
+        TextView example=text("نمونه: "+m[4],11,0xFFC1D2E0,false);
+        example.setLineSpacing(dp(3),1f); example.setPadding(dp(10),dp(9),dp(10),dp(9));
+        example.setBackground(panel(0xFF10283A,BORDER,10));
+        LinearLayout.LayoutParams exampleParams=params(-1,-2); exampleParams.topMargin=dp(10); exampleParams.bottomMargin=dp(7);
+        form.addView(example,exampleParams);
         java.util.ArrayList<EditText> fields=new java.util.ArrayList<>();
         java.util.ArrayList<String> fieldKeys=new java.util.ArrayList<>();
         java.util.ArrayList<CheckBox> checks=new java.util.ArrayList<>();
         java.util.ArrayList<String> checkKeys=new java.util.ArrayList<>();
         if("slow_mode".equals(key)) {
-            addField(form,fields,fieldKeys,old,"seconds","فاصله ارسال (ثانیه)", "10",InputType.TYPE_CLASS_NUMBER);
+            addField(form,fields,fieldKeys,old,"seconds","چند ثانیه بین دو پیام هر عضو فاصله باشد؟","10",InputType.TYPE_CLASS_NUMBER);
         } else if("flood".equals(key)) {
-            addField(form,fields,fieldKeys,old,"window_seconds","بازه بررسی (ثانیه)","10",InputType.TYPE_CLASS_NUMBER);
-            addField(form,fields,fieldKeys,old,"max_messages","حداکثر پیام مجاز در بازه","5",InputType.TYPE_CLASS_NUMBER);
+            addField(form,fields,fieldKeys,old,"window_seconds","بازهٔ بررسی چند ثانیه باشد؟","10",InputType.TYPE_CLASS_NUMBER);
+            addField(form,fields,fieldKeys,old,"max_messages","در این مدت چند پیام مجاز باشد؟","5",InputType.TYPE_CLASS_NUMBER);
         } else if("duplicate".equals(key)) {
-            addField(form,fields,fieldKeys,old,"window_seconds","بازه تشخیص (ثانیه)","30",InputType.TYPE_CLASS_NUMBER);
-            addField(form,fields,fieldKeys,old,"max_repeats","حداکثر تکرار مجاز","3",InputType.TYPE_CLASS_NUMBER);
+            addField(form,fields,fieldKeys,old,"window_seconds","پیام‌های تکراری در چه بازه‌ای بررسی شوند؟ (ثانیه)","30",InputType.TYPE_CLASS_NUMBER);
+            addField(form,fields,fieldKeys,old,"max_repeats","چند بار تکرار، تخلف محسوب شود؟","3",InputType.TYPE_CLASS_NUMBER);
         } else if("keyword_filter".equals(key)) {
-            addField(form,fields,fieldKeys,old,"keywords","کلمات ممنوع (هر خط یک مورد)","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            addField(form,fields,fieldKeys,old,"keywords","واژه‌ها یا عبارت‌های ممنوع را هرکدام در یک خط بنویس.","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("warnings".equals(key)) {
-            addField(form,fields,fieldKeys,old,"warning_limit","حد اخطار پیش از اقدام","3",InputType.TYPE_CLASS_NUMBER);
-            addField(form,fields,fieldKeys,old,"action","اقدام خودکار (warn/ban)","ban",InputType.TYPE_CLASS_TEXT);
-            addField(form,fields,fieldKeys,old,"warning_text","متن اخطار","لطفاً قوانین گروه را رعایت کن.",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            addField(form,fields,fieldKeys,old,"warning_limit","پس از چند تخلف اقدام انجام شود؟","3",InputType.TYPE_CLASS_NUMBER);
+            TextView actionLabel=text("پس از رسیدن به این تعداد تخلف چه کاری انجام شود؟",11,MUTED,true);
+            LinearLayout.LayoutParams alp=params(-1,-2); alp.topMargin=dp(10); form.addView(actionLabel,alp);
+            android.widget.RadioGroup actionGroup=new android.widget.RadioGroup(this);
+            actionGroup.setOrientation(android.widget.RadioGroup.VERTICAL);
+            android.widget.RadioButton warnChoice=new android.widget.RadioButton(this);
+            warnChoice.setText("ارسال اخطار نهایی"); warnChoice.setTextColor(TEXT); warnChoice.setId(View.generateViewId());
+            android.widget.RadioButton banChoice=new android.widget.RadioButton(this);
+            banChoice.setText("مسدود کردن عضو"); banChoice.setTextColor(TEXT); banChoice.setId(View.generateViewId());
+            actionGroup.setTag("warning_action");
+            actionGroup.addView(warnChoice); actionGroup.addView(banChoice);
+            boolean ban="ban".equals(old.optString("action","ban"));
+            actionGroup.check(ban?banChoice.getId():warnChoice.getId());
+            form.addView(actionGroup);
+            addField(form,fields,fieldKeys,old,"warning_text","متنی که همراه اخطار فرستاده می‌شود","لطفاً از فرستادن پیام تبلیغاتی خودداری کن.",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("rules".equals(key)) {
-            addField(form,fields,fieldKeys,old,"command","دستور نمایش قوانین","/rules",InputType.TYPE_CLASS_TEXT);
-            addField(form,fields,fieldKeys,old,"rules_text","متن قوانین","۱. احترام به اعضا\n۲. ارسال اسپم ممنوع\n۳. تبلیغات بدون اجازه ممنوع",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            addField(form,fields,fieldKeys,old,"command","اعضای گروه با فرستادن چه دستوری قوانین را ببینند؟","/قوانین",InputType.TYPE_CLASS_TEXT);
+            addField(form,fields,fieldKeys,old,"rules_text","متن قوانینی که برای عضو فرستاده می‌شود","لطفاً پیش از ارسال پیام، این چند نکته را رعایت کن:\n۱. از فرستادن پیام‌های پشت سر هم خودداری کن.\n۲. تبلیغ کانال یا گروه دیگر فقط با اجازهٔ مدیران مجاز است.\n۳. با دیگر اعضا محترمانه گفتگو کن.",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         } else if("reports".equals(key)) {
-            addField(form,fields,fieldKeys,old,"retention_days","مدت نگهداری گزارش (روز)","30",InputType.TYPE_CLASS_NUMBER);
-            addCheck(form,checks,checkKeys,old,"log_activity","ثبت پیام‌ها و تخلفات",true);
+            addField(form,fields,fieldKeys,old,"retention_days","گزارش‌ها چند روز نگهداری شوند؟","30",InputType.TYPE_CLASS_NUMBER);
+            addCheck(form,checks,checkKeys,old,"log_activity","ثبت پیام‌ها و تخلف‌های شناسایی‌شده",true);
         }
         new AlertDialog.Builder(this).setTitle("تنظیمات: "+m[1]).setView(form)
             .setNegativeButton("انصراف",null).setPositiveButton("ذخیره",(d,w)->{
@@ -184,6 +231,11 @@ public final class GroupManagerActivity extends Activity {
                     JSONObject updated=new JSONObject(old.toString());
                     for(int i=0;i<fields.size();i++) updated.put(fieldKeys.get(i),fields.get(i).getText().toString().trim());
                     for(int i=0;i<checks.size();i++) updated.put(checkKeys.get(i),checks.get(i).isChecked());
+                    if("warnings".equals(key)) {
+                        android.widget.RadioGroup group=(android.widget.RadioGroup)form.findViewWithTag("warning_action");
+                        android.widget.RadioButton choice=group.findViewById(group.getCheckedRadioButtonId());
+                        updated.put("action",choice!=null && choice.getText().toString().contains("مسدود")?"ban":"warn");
+                    }
                     String error=validateModule(key,updated);
                     if(error!=null) { Toast.makeText(this,error,Toast.LENGTH_LONG).show(); return; }
                     config.put(key,updated); persist(); buildScreen();
@@ -193,10 +245,11 @@ public final class GroupManagerActivity extends Activity {
 
     private void addField(LinearLayout parent,java.util.List<EditText> fields,java.util.List<String> keys,
                           JSONObject old,String key,String label,String fallback,int type) {
-        TextView caption=text(label,11,MUTED,true); LinearLayout.LayoutParams cp=params(-1,-2); cp.topMargin=dp(7); parent.addView(caption,cp);
-        EditText input=new EditText(this); input.setText(old.optString(key,fallback)); input.setTextSize(13); input.setTextColor(TEXT);
-        input.setHintTextColor(MUTED); input.setHint(label); input.setInputType(type); input.setSingleLine((type&InputType.TYPE_TEXT_FLAG_MULTI_LINE)==0);
-        input.setPadding(dp(9),dp(6),dp(9),dp(6)); input.setBackground(panel(0xFF0B1725,BORDER,9)); parent.addView(input,params(-1,-2));
+        TextView caption=text(label,12,TEXT,true); LinearLayout.LayoutParams cp=params(-1,-2); cp.topMargin=dp(7); parent.addView(caption,cp);
+        EditText input=new EditText(this); input.setText(old.optString(key,fallback)); input.setTextSize(14); input.setTextColor(TEXT);
+        input.setHintTextColor(MUTED); input.setHint("اینجا بنویس"); input.setInputType(type); input.setSingleLine((type&InputType.TYPE_TEXT_FLAG_MULTI_LINE)==0);
+        input.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL); input.setPadding(dp(12),dp(9),dp(12),dp(9));
+        input.setBackground(panel(0xFF0B1725,BORDER,11)); parent.addView(input,params(-1,-2));
         fields.add(input); keys.add(key);
     }
     private void addCheck(LinearLayout parent,java.util.List<CheckBox> checks,java.util.List<String> keys,
@@ -225,7 +278,7 @@ public final class GroupManagerActivity extends Activity {
         }
         if("reports".equals(key)) return range(value.optString("retention_days"),1,365,"نگهداری گزارش باید بین ۱ تا ۳۶۵ روز باشد.");
         if("rules".equals(key)) {
-            if(!value.optString("command","/rules").trim().startsWith("/")) return "دستور قوانین باید با / شروع شود.";
+            if(!value.optString("command","/قوانین").trim().startsWith("/")) return "دستور باید با / شروع شود؛ برای نمونه /قوانین.";
             if(value.optString("rules_text").trim().isEmpty()) return "متن قوانین نمی‌تواند خالی باشد.";
         }
         if("keyword_filter".equals(key) && value.optString("keywords").trim().isEmpty()) return "حداقل یک کلمه ممنوع وارد کن.";
@@ -241,15 +294,15 @@ public final class GroupManagerActivity extends Activity {
             String error=validateModule(m[0],item(m[0]));
             if(error!=null) { Toast.makeText(this,m[1]+": "+error,Toast.LENGTH_LONG).show(); return; }
         }
-        Toast.makeText(this,"تنظیمات ماژول‌های مدیریت گروه معتبر هستند.",Toast.LENGTH_LONG).show();
+        Toast.makeText(this,"تنظیمات همهٔ قابلیت‌های روشن معتبر هستند.",Toast.LENGTH_LONG).show();
     }
 
     private void showPreview() {
-        StringBuilder out=new StringBuilder("پیکربندی مدیریت گروه\n\n");
+        StringBuilder out=new StringBuilder("خلاصهٔ تنظیمات مدیریت گروه\n\n");
         for(String[] m:MODULES) {
             JSONObject value=item(m[0]); out.append(enabled(m[0])?"● ":"○ ").append(m[1]);
-            if("slow_mode".equals(m[0])&&enabled(m[0])) out.append(" — هر ").append(value.optString("seconds","10")).append(" ثانیه");
-            if("duplicate".equals(m[0])&&enabled(m[0])) out.append(" — بازه ").append(value.optString("window_seconds","30")).append(" ثانیه");
+            if("slow_mode".equals(m[0])&&enabled(m[0])) out.append(" — هر ").append(value.optString("seconds","10")).append(" ثانیه یک پیام");
+            if("duplicate".equals(m[0])&&enabled(m[0])) out.append(" — ").append(value.optString("max_repeats","3")).append(" بار در ").append(value.optString("window_seconds","30")).append(" ثانیه");
             if("flood".equals(m[0])&&enabled(m[0])) out.append(" — ").append(value.optString("max_messages","5")).append(" پیام در ").append(value.optString("window_seconds","10")).append(" ثانیه");
             out.append("\n");
         }
@@ -267,8 +320,8 @@ public final class GroupManagerActivity extends Activity {
             JSONObject reports = item("reports");
             JSONObject rules = item("rules");
             moderation.put("rules_enabled", enabled("rules"));
-            moderation.put("rules_command", rules.optString("command", "/rules"));
-            moderation.put("rules_text", rules.optString("rules_text", "۱. احترام به اعضا الزامی است."));
+            moderation.put("rules_command", rules.optString("command", "/قوانین"));
+            moderation.put("rules_text", rules.optString("rules_text", "لطفاً از فرستادن پیام‌های پشت سر هم و تبلیغ بدون اجازه خودداری کن."));
             moderation.put("link_filter", enabled("link_filter"));
             moderation.put("keyword_filter", enabled("keyword_filter"));
             moderation.put("keywords", words.optString("keywords", ""));
