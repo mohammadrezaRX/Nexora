@@ -147,12 +147,12 @@ public final class GraphValidator {
         int triggers = 0;
 
         for (GraphDocument.Node node : graph.nodes) {
+            if ("trigger.message".equals(node.kind)) triggers++;
             if (!reachable.contains(node.id)) continue;
             if (nodes.put(node.id, node) != null)
                 throw new IllegalStateException("در پروژه بلوک تکراری وجود دارد.");
             if (!KINDS.contains(node.kind))
                 throw new IllegalStateException("یکی از بلوک‌ها با این نسخه سازگار نیست.");
-            if ("trigger.message".equals(node.kind)) triggers++;
             outputs.put(node.id, new HashSet<>());
             adjacency.put(node.id, new HashSet<>());
 
@@ -678,6 +678,8 @@ public final class GraphValidator {
             throw new IllegalStateException("ربات باید دقیقاً یک نقطه شروع داشته باشد.");
 
         for (GraphDocument.Edge edge : graph.edges) {
+            if (edge.to.equals(graph.entryNodeId))
+                throw new IllegalStateException("نقطه شروع نمی‌تواند ورودی اتصال داشته باشد.");
             if (!reachable.contains(edge.from) || !reachable.contains(edge.to)) continue;
             if (!nodes.containsKey(edge.from) || !nodes.containsKey(edge.to))
                 throw new IllegalStateException("یکی از اتصال‌ها به بلوک ناموجود اشاره می‌کند.");
