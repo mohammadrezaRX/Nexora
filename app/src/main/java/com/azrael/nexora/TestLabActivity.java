@@ -541,7 +541,8 @@ public final class TestLabActivity extends Activity {
     private void showConnectionSettings(boolean required) {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(16), dp(8), dp(16), dp(4));
+        fields.setPadding(dp(14), dp(11), dp(14), dp(11));
+        fields.setBackground(NexoraVisuals.panelSurface(this, SURFACE, accentColor, 15));
 
         TextView hostLabel = makeText("نشانی سرویس محلی", 12, TEXT, true);
         fields.addView(hostLabel);
@@ -553,7 +554,7 @@ public final class TestLabActivity extends Activity {
         hostInput.setHintTextColor(MUTED);
         hostInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         hostInput.setTextDirection(View.TEXT_DIRECTION_LTR);
-        hostInput.setBackground(shape(CARD, BORDER, 10));
+        hostInput.setBackground(NexoraVisuals.field(this, CARD, accentColor, 10));
         hostInput.setPadding(dp(10), dp(7), dp(10), dp(7));
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, dp(46));
         hostParams.topMargin = dp(5);
