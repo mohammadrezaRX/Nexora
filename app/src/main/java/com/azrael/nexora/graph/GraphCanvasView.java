@@ -1715,7 +1715,6 @@ public final class GraphCanvasView extends View {
         }
 
         if (multiTouch || event.getPointerCount() > 1) {
-            int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_POINTER_UP) {
                 int remainingPointers = event.getPointerCount() - 1;
                 if (remainingPointers == 1) {
