@@ -558,7 +558,7 @@ public final class TemplateCustomizationActivity extends Activity {
             }
         }).create();
         optionsDialog.show();
-        NexoraMotion.animateDialog(optionsDialog);
+        NexoraMotion.animateDialog(optionsDialog, colorAccent());
     }
 
     private void editLocalVariable(GraphDocument.Node node) {
@@ -648,7 +648,8 @@ public final class TemplateCustomizationActivity extends Activity {
     private LinearLayout formContainer() {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(8), dp(8), dp(8), dp(8));
+        fields.setPadding(dp(12), dp(11), dp(12), dp(11));
+        fields.setBackground(NexoraVisuals.panelSurface(this, colorSurface(), colorAccent(), 15));
         return fields;
     }
 
@@ -667,7 +668,7 @@ public final class TemplateCustomizationActivity extends Activity {
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
         input.setPadding(dp(11), dp(7), dp(11), dp(7));
-        input.setBackground(roundRect(colorButton(), colorBorder(), 10));
+        input.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 10));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(44));
         params.bottomMargin = dp(6);
         input.setLayoutParams(params);
@@ -691,7 +692,7 @@ public final class TemplateCustomizationActivity extends Activity {
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
         input.setPadding(dp(11), dp(8), dp(11), dp(8));
-        input.setBackground(roundRect(colorButton(), colorBorder(), 10));
+        input.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 10));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(7);
         parent.addView(input, params);
@@ -827,7 +828,7 @@ public final class TemplateCustomizationActivity extends Activity {
                     finish();
                 }).create();
         confirmationDialog.show();
-        NexoraMotion.animateDialog(confirmationDialog);
+        NexoraMotion.animateDialog(confirmationDialog, colorAccent());
     }
 
     private String label(String kind) {
