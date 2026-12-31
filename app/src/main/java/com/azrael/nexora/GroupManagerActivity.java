@@ -146,7 +146,7 @@ public final class GroupManagerActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         TextView name=text(m[1],15,TEXT,true);
         row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-        TextView state=text(enabled(key)?"روشن":"خاموش",10,enabled(key)?0xFF69D8EF:MUTED,true);
+        TextView state=text(enabled(key)?"روشن":"خاموش",10,enabled(key)?ACCENT:MUTED,true);
         state.setPadding(dp(8),dp(4),dp(8),dp(4));
         state.setBackground(panel(enabled(key)?0xFF173B43:0xFF202D3B,enabled(key)?0xFF28606A:BORDER,20));
         row.addView(state);
@@ -154,7 +154,7 @@ public final class GroupManagerActivity extends Activity {
         toggle.setOnCheckedChangeListener((b,on)->{
             setEnabled(key,on);
             state.setText(on?"روشن":"خاموش");
-            state.setTextColor(on?0xFF69D8EF:MUTED);
+            state.setTextColor(on?ACCENT:MUTED);
             state.setBackground(panel(on?0xFF173B43:0xFF202D3B,on?0xFF28606A:BORDER,20));
         });
         LinearLayout.LayoutParams tp=params(-2,-2); tp.setMarginStart(dp(9)); row.addView(toggle,tp);
