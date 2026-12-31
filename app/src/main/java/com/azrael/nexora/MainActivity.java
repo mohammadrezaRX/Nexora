@@ -1101,7 +1101,7 @@ public final class MainActivity extends Activity {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(13), dp(11), dp(13), dp(11));
-                row.setBackground(gradientRect(colorCard(), colorSurface(), 13, colorBorder()));
+                row.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 13));
                 TextView marker = text("›", 22, colorAccent(), true);
                 marker.setGravity(Gravity.CENTER);
                 row.addView(marker, new LinearLayout.LayoutParams(dp(28), dp(34)));
@@ -1688,8 +1688,7 @@ public final class MainActivity extends Activity {
                 .create();
         dialog.show();
         if (dialog.getWindow() != null)
-            dialog.getWindow().setBackgroundDrawable(
-                    gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+            NexoraMotion.animateDialog(dialog, colorAccent());
     }
 
     private void insertVariableToken(EditText target, String name) {
@@ -4069,7 +4068,7 @@ public final class MainActivity extends Activity {
                         i == getSelectedItemPosition() ? colorAccent() : colorText(), true);
                 choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
                 choice.setPadding(dp(14), dp(12), dp(14), dp(12));
-                choice.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+                choice.setBackground(NexoraVisuals.listItem(MainActivity.this, colorAccent()));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.bottomMargin = dp(5);
                 options.addView(choice, lp);
@@ -4117,7 +4116,7 @@ public final class MainActivity extends Activity {
                 view.setTextColor(colorText());
                 view.setTextSize(13);
                 view.setTypeface(techTypeface(Typeface.BOLD));
-                view.setBackground(gradientRect(colorCard(), colorSurface(), 10, colorBorder()));
+                view.setBackground(NexoraVisuals.listItem(MainActivity.this, colorAccent()));
                 view.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
                 view.setMinHeight(dp(46));
                 view.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -4126,9 +4125,9 @@ public final class MainActivity extends Activity {
         };
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
-        spinner.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        spinner.setBackground(NexoraVisuals.field(this, colorCard(), colorAccent(), 12));
         spinner.setPadding(dp(8), 0, dp(8), 0);
-        spinner.setPopupBackgroundDrawable(roundRect(colorSurface(), colorBorder(), 14));
+        spinner.setPopupBackgroundDrawable(NexoraVisuals.card(this, colorSurface(), colorAccent(), 14));
         return spinner;
     }
 
@@ -4203,7 +4202,6 @@ public final class MainActivity extends Activity {
             dialogSurface.setTranslationY(dp(9));
             dialogSurface.animate().alpha(1f).translationY(0f).setDuration(190)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-            NexoraVisuals.styleDialog(dialog, colorAccent());
             android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
             window.width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(520));
             window.dimAmount = 0.78f;
