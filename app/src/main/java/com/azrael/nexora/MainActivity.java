@@ -917,7 +917,7 @@ public final class MainActivity extends Activity {
                         .setPositiveButton("جایگزینی", (dialog, which) -> writeLocalProject(destination, safe))
                         .create();
                 confirmationDialog.show();
-                NexoraMotion.animateDialog(confirmationDialog);
+                NexoraMotion.animateDialog(confirmationDialog, colorAccent());
             } else {
                 writeLocalProject(destination, safe);
             }
@@ -1133,7 +1133,7 @@ public final class MainActivity extends Activity {
             }
         }
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, colorAccent());
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
@@ -1225,7 +1225,7 @@ public final class MainActivity extends Activity {
                 "این بلوک را حذف کن؛ اتصال‌های ورودیِ بدون ادامه باز می‌مانند.", 0xFFFF829C,
                 () -> { dialog.dismiss(); confirmDelete(node); });
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, colorAccent());
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
@@ -1274,7 +1274,7 @@ public final class MainActivity extends Activity {
                 })
                 .create();
         confirmationDialog.show();
-        NexoraMotion.animateDialog(confirmationDialog);
+        NexoraMotion.animateDialog(confirmationDialog, colorAccent());
     }
 
     private void addText() {
@@ -1672,7 +1672,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("بستن", null)
                     .create();
             chooser.show();
-            NexoraMotion.animateDialog(chooser);
+            NexoraMotion.animateDialog(chooser, colorAccent());
             if (chooser.getWindow() != null)
                 chooser.getWindow().setBackgroundDrawable(
                         gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
@@ -3460,7 +3460,7 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("متوجه شدم", null)
                     .create();
             infoDialog.show();
-            NexoraMotion.animateDialog(infoDialog);
+            NexoraMotion.animateDialog(infoDialog, colorAccent());
         } else if ("flow.repeat".equals(node.kind)) {
             EditText iterations = addIntegerField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
@@ -3901,7 +3901,7 @@ public final class MainActivity extends Activity {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(14), dp(12), dp(14), dp(12));
-        fields.setBackground(roundRect(colorSurface(), colorBorder(), 16));
+        fields.setBackground(NexoraVisuals.panelSurface(this, colorSurface(), colorAccent(), 16));
         return fields;
     }
 
@@ -3928,7 +3928,7 @@ public final class MainActivity extends Activity {
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
         input.setPadding(dp(12), dp(7), dp(12), dp(7));
-        input.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        input.setBackground(NexoraVisuals.field(this, colorCard(), colorAccent(), 12));
         field.addView(input, new LinearLayout.LayoutParams(-1, dp(46)));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -3974,7 +3974,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(11), dp(10), dp(11), dp(9));
-        content.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        content.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 14));
         content.setVisibility(View.GONE);
         content.setTag(toggle);
         if (description != null && !description.trim().isEmpty()) {
@@ -4024,7 +4024,7 @@ public final class MainActivity extends Activity {
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
-        input.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        input.setBackground(NexoraVisuals.field(this, colorCard(), colorAccent(), 12));
         field.addView(input, new LinearLayout.LayoutParams(-1, dp(112)));
 
         LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, -2);
@@ -4094,7 +4094,7 @@ public final class MainActivity extends Activity {
                 });
             }
             dialog.show();
-            NexoraMotion.animateDialog(dialog);
+            NexoraMotion.animateDialog(dialog, colorAccent());
             if (dialog.getWindow() != null)
                 dialog.getWindow().setBackgroundDrawable(
                         gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
@@ -4734,10 +4734,7 @@ public final class MainActivity extends Activity {
         button.setLetterSpacing(0.005f);
         button.setTextColor(primary ? 0xFF1B1025 : colorText());
         GradientDrawable surface = primary ? NexoraVisuals.actionButton(this, colorAccent())
-                : new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        new int[] {colorButton(), colorSurface()});
-        surface.setCornerRadius(dp(13));
-        if (!primary) surface.setStroke(dp(1f), colorBorder());
+                : NexoraVisuals.panel(this, colorButton(), colorAccent(), 13);
         button.setBackground(surface);
         button.setElevation(dp(primary ? 2 : 0));
         button.setStateListAnimator(null);
@@ -4754,11 +4751,7 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable roundRect(int fill, int stroke, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(radius));
-        shape.setStroke(dp(1), stroke);
-        return shape;
+        return NexoraVisuals.panel(this, fill, colorAccent(), radius);
     }
 
     private GradientDrawable gradientRect(int top, int bottom, int radius, int stroke) {
