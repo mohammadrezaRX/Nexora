@@ -539,7 +539,7 @@ public final class TemplateCustomizationActivity extends Activity {
         options.add("حذف");
         options.add("لغو");
         String[] items = options.toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle(label(node.kind)).setItems(items, (dialog, which) -> {
+        AlertDialog optionsDialog = new AlertDialog.Builder(this).setTitle(label(node.kind)).setItems(items, (dialog, which) -> {
             String selected = items[which];
             if ("لغو".equals(selected)) return;
             if ("حذف".equals(selected)) {
@@ -556,7 +556,9 @@ public final class TemplateCustomizationActivity extends Activity {
             } else if ("data.set_variable".equals(node.kind)) {
                 editLocalVariable(node);
             }
-        }).show();
+        }).create();
+        optionsDialog.show();
+        NexoraMotion.animateDialog(optionsDialog);
     }
 
     private void editLocalVariable(GraphDocument.Node node) {
@@ -816,14 +818,16 @@ public final class TemplateCustomizationActivity extends Activity {
     }
 
     private void confirmDiscard() {
-        new AlertDialog.Builder(this)
+        AlertDialog confirmationDialog = new AlertDialog.Builder(this)
                 .setTitle("بستن ویرایشگر")
                 .setMessage("تغییرات ذخیره‌نشده کنار گذاشته شوند؟")
                 .setNegativeButton("ادامه ویرایش", null)
                 .setPositiveButton("بستن بدون ذخیره", (dialog, which) -> {
                     setResult(RESULT_CANCELED);
                     finish();
-                }).show();
+                }).create();
+        confirmationDialog.show();
+        NexoraMotion.animateDialog(confirmationDialog);
     }
 
     private String label(String kind) {
