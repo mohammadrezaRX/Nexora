@@ -149,14 +149,14 @@ public final class GroupManagerActivity extends Activity {
         row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         TextView state=text(enabled(key)?"روشن":"خاموش",10,enabled(key)?ACCENT:MUTED,true);
         state.setPadding(dp(8),dp(4),dp(8),dp(4));
-        state.setBackground(panel(enabled(key)?0xFF173B43:0xFF202D3B,enabled(key)?0xFF28606A:BORDER,20));
+        state.setBackground(NexoraVisuals.chip(this, ACCENT, enabled(key)));
         row.addView(state);
         Switch toggle=new Switch(this); toggle.setChecked(enabled(key));
         toggle.setOnCheckedChangeListener((b,on)->{
             setEnabled(key,on);
             state.setText(on?"روشن":"خاموش");
             state.setTextColor(on?ACCENT:MUTED);
-            state.setBackground(panel(on?0xFF173B43:0xFF202D3B,on?0xFF28606A:BORDER,20));
+            state.setBackground(NexoraVisuals.chip(this, ACCENT, on));
         });
         LinearLayout.LayoutParams tp=params(-2,-2); tp.setMarginStart(dp(9)); row.addView(toggle,tp);
         card.addView(row);
@@ -189,7 +189,7 @@ public final class GroupManagerActivity extends Activity {
         explanation.setLineSpacing(dp(3),1f); form.addView(explanation);
         TextView example=text("نمونه: "+m[4],11,0xFFC1D2E0,false);
         example.setLineSpacing(dp(3),1f); example.setPadding(dp(10),dp(9),dp(10),dp(9));
-        example.setBackground(panel(0xFF10283A,BORDER,10));
+        example.setBackground(NexoraVisuals.panelSurface(this,0xFF10283A,ACCENT,10));
         LinearLayout.LayoutParams exampleParams=params(-1,-2); exampleParams.topMargin=dp(10); exampleParams.bottomMargin=dp(7);
         form.addView(example,exampleParams);
         java.util.ArrayList<EditText> fields=new java.util.ArrayList<>();
