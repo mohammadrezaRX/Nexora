@@ -4091,8 +4091,7 @@ public final class MainActivity extends Activity {
             dialog.show();
             NexoraMotion.animateDialog(dialog, colorAccent());
             if (dialog.getWindow() != null)
-                dialog.getWindow().setBackgroundDrawable(
-                        gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+                NexoraVisuals.styleDialog(dialog, colorAccent());
             return true;
         }
     }
