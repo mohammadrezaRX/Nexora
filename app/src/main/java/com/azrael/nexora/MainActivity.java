@@ -212,12 +212,12 @@ public final class MainActivity extends Activity {
 
     private void buildScreen() {
         rootFrame = new FrameLayout(this);
-        rootFrame.setBackgroundColor(colorBackground());
+        rootFrame.setBackground(NexoraVisuals.backdrop(this, NexoraVisuals.PRO_VIOLET));
         rootFrame.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackground(gradientRect(colorBackground(), colorSurface(), 0, 0));
+        page.setBackground(NexoraVisuals.backdrop(this, NexoraVisuals.PRO_VIOLET));
         rootFrame.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
         page.addView(buildHeader(), new LinearLayout.LayoutParams(-1, dp(62)));
@@ -4731,14 +4731,12 @@ public final class MainActivity extends Activity {
         button.setMinHeight(dp(42));
         button.setPadding(dp(13), dp(5), dp(13), dp(5));
         button.setLetterSpacing(0.005f);
-        button.setTextColor(primary ? 0xFF06131D : colorText());
-        GradientDrawable surface = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                primary ? new int[] {0xFF83EAF8, 0xFF43BEDF}
-                        : new int[] {colorButton(), colorSurface()});
+        button.setTextColor(primary ? 0xFF1B1025 : colorText());
+        GradientDrawable surface = primary ? NexoraVisuals.actionButton(this, colorAccent())
+                : new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        new int[] {colorButton(), colorSurface()});
         surface.setCornerRadius(dp(13));
-        surface.setStroke(dp(primary ? 1.4f : 1f),
-                primary ? 0xFF91F0FC : colorBorder());
+        if (!primary) surface.setStroke(dp(1f), colorBorder());
         button.setBackground(surface);
         button.setElevation(dp(primary ? 2 : 0));
         button.setStateListAnimator(null);
@@ -4793,7 +4791,7 @@ public final class MainActivity extends Activity {
     private int colorBorder() { return darkMode ? 0xFF263F56 : 0xFFD7E2ED; }
     private int colorText() { return darkMode ? 0xFFEEF7FF : 0xFF17283B; }
     private int colorMuted() { return darkMode ? 0xFF91A9BD : 0xFF657D91; }
-    private int colorAccent() { return darkMode ? 0xFF6ADCF2 : 0xFF167FA5; }
+    private int colorAccent() { return darkMode ? NexoraVisuals.PRO_VIOLET : 0xFF8750B6; }
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
