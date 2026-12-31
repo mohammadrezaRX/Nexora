@@ -422,27 +422,45 @@ public final class GraphCanvasView extends View {
     }
 
     public void zoomIn() {
-        zoomAround(getWidth() / 2f, getHeight() / 2f, 1.18f);
+        zoomAroundAnimated(getWidth() / 2f, getHeight() / 2f, 1.18f);
     }
 
     public void zoomOut() {
-        zoomAround(getWidth() / 2f, getHeight() / 2f, 1f / 1.18f);
+        zoomAroundAnimated(getWidth() / 2f, getHeight() / 2f, 1f / 1.18f);
     }
 
     public void resetView() {
-        zoom = 0.88f;
-        panX = dp(18);
-        panY = dp(30);
-        invalidate();
+        animateCameraTo(0.88f, dp(18), dp(30), 245L,
+                new android.view.animation.DecelerateInterpolator(1.4f));
     }
 
-    private void zoomAround(float focusX, float focusY, float factor) {
+    private void zoomAroundAnimated(float focusX, float focusY, float factor) {
         float worldX = (focusX - panX) / (density * zoom);
         float worldY = (focusY - panY) / (density * zoom);
-        zoom = clamp(zoom * factor, 0.18f, 6.0f);
-        panX = focusX - worldX * density * zoom;
-        panY = focusY - worldY * density * zoom;
-        invalidate();
+        float targetZoom = clamp(zoom * factor, 0.18f, 6.0f);
+        float targetPanX = focusX - worldX * density * targetZoom;
+        float targetPanY = focusY - worldY * density * targetZoom;
+        animateCameraTo(targetZoom, targetPanX, targetPanY, 190L,
+                new android.view.animation.DecelerateInterpolator(1.55f));
+    }
+
+    private void animateCameraTo(float targetZoom, float targetPanX, float targetPanY,
+                                 long durationMs, android.view.animation.Interpolator interpolator) {
+        if (cameraAnimator != null) cameraAnimator.cancel();
+        final float startZoom = zoom;
+        final float startPanX = panX;
+        final float startPanY = panY;
+        cameraAnimator = ValueAnimator.ofFloat(0f, 1f);
+        cameraAnimator.setDuration(durationMs);
+        cameraAnimator.setInterpolator(interpolator);
+        cameraAnimator.addUpdateListener(animation -> {
+            float t = (float) animation.getAnimatedValue();
+            zoom = startZoom + (targetZoom - startZoom) * t;
+            panX = startPanX + (targetPanX - startPanX) * t;
+            panY = startPanY + (targetPanY - startPanY) * t;
+            invalidate();
+        });
+        cameraAnimator.start();
     }
 
     /** Smoothly frames the graph when an editor first opens. */
@@ -466,21 +484,7 @@ public final class GraphCanvasView extends View {
                 - minX * density * targetZoom;
         final float targetPanY = (getHeight() - worldH * density * targetZoom) / 2f
                 - minY * density * targetZoom;
-        if (cameraAnimator != null) cameraAnimator.cancel();
-        final float startZoom = zoom;
-        final float startPanX = panX;
-        final float startPanY = panY;
-        cameraAnimator = ValueAnimator.ofFloat(0f, 1f);
-        cameraAnimator.setDuration(380L);
-        cameraAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f));
-        cameraAnimator.addUpdateListener(animation -> {
-            float t = (float) animation.getAnimatedValue();
-            zoom = startZoom + (targetZoom - startZoom) * t;
-            panX = startPanX + (targetPanX - startPanX) * t;
-            panY = startPanY + (targetPanY - startPanY) * t;
-            invalidate();
-        });
-        cameraAnimator.start();
+reuse camera animator
     }
 
     public void fitToContent() {
