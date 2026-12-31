@@ -608,7 +608,7 @@ public final class TestLabActivity extends Activity {
         NexoraMotion.animateDialog(dialog, accentColor);
         Window window = dialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(shape(SURFACE, BORDER, 18));
+            NexoraVisuals.styleDialog(dialog, accentColor);
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28),
                     dp(480)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
