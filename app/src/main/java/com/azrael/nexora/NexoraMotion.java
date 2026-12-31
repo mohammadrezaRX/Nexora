@@ -1,5 +1,6 @@
 package com.azrael.nexora;
 
+import android.app.Dialog;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -60,6 +61,21 @@ public final class NexoraMotion {
                     .setInterpolator(ENTRY)
                     .start();
         });
+    }
+
+    /** A compact fade-and-rise transition for modal surfaces. */
+    public static void animateDialog(Dialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        View surface = dialog.getWindow().getDecorView();
+        surface.animate().cancel();
+        surface.setAlpha(0f);
+        surface.setTranslationY(dp(surface, 9f));
+        surface.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(195L)
+                .setInterpolator(ENTRY)
+                .start();
     }
 
     /** Press feedback that never consumes touch events or interferes with click listeners. */
