@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,7 +25,7 @@ public final class EditorModeActivity extends Activity {
     private static final int CYAN = 0xFF69D8EF;
     private static final int AMBER = 0xFFFFC45C;
     private static final int BLUE = 0xFF75B9FF;
-    private static final int PURPLE = 0xFFB39AFF;
+    private static final int PURPLE = NexoraVisuals.PRO_VIOLET;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -36,7 +37,7 @@ public final class EditorModeActivity extends Activity {
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackground(NexoraVisuals.backdrop(this, CYAN));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -49,14 +50,18 @@ public final class EditorModeActivity extends Activity {
         scroll.addView(content);
 
         TextView brand = text("NEXORA", 27, TEXT, true);
-        brand.setLetterSpacing(0.12f);
+        brand.setLetterSpacing(0.14f);
+        brand.setShadowLayer(dp(12), 0, 0, 0x666ADCF2);
         content.addView(brand);
         TextView subtitle = text("BOT DEVELOPMENT STUDIO", 10, CYAN, true);
         subtitle.setLetterSpacing(0.16f);
         content.addView(subtitle);
 
         View divider = new View(this);
-        divider.setBackgroundColor(BORDER);
+        GradientDrawable dividerGlow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {0x006ADCF2, 0xAA6ADCF2, 0x006ADCF2});
+        dividerGlow.setCornerRadius(dp(1));
+        divider.setBackground(dividerGlow);
         LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
         dividerParams.topMargin = dp(22);
         dividerParams.bottomMargin = dp(22);
@@ -102,7 +107,7 @@ public final class EditorModeActivity extends Activity {
         content.addView(editorCard(
                 "مدیریت گروه", "مدیریت گروه", "ساخت ربات برای رسیدگی به پیام‌های گروه",
                 "قابلیت‌هایی مثل حذف پیوندهای تبلیغاتی، جلوگیری از پیام‌های پیاپی، تنظیم قوانین و ثبت تخلف‌ها را روشن و تنظیم کن.",
-                "ساخت ربات مدیریت گروه", 0xFFFF9A78, true,
+                "ساخت ربات مدیریت گروه", NexoraVisuals.GROUP_TEAL, true,
                 v -> startActivity(new Intent(this, GroupManagerActivity.class))), new LinearLayout.LayoutParams(-1, -2));
 
         TextView footer = text("هر سه ویرایشگر از موتور اجرایی مشترک Nexora استفاده می‌کنند.", 11, MUTED, false);
@@ -133,7 +138,8 @@ public final class EditorModeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setBackground(panel(CARD, BORDER, 18));
+        card.setBackground(NexoraVisuals.panel(this, CARD, accent, 18));
+        card.setElevation(dp(5));
         card.setAlpha(enabled ? 1f : 0.72f);
         card.setClickable(enabled);
         card.setFocusable(enabled);
@@ -141,7 +147,14 @@ public final class EditorModeActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text("●", 13, accent, true));
+        ImageView modeIcon = new ImageView(this);
+        int iconResource = accent == AMBER ? R.drawable.ic_mode_fast
+                : accent == BLUE ? R.drawable.ic_mode_simple
+                : accent == PURPLE ? R.drawable.ic_mode_pro : R.drawable.ic_mode_group;
+        modeIcon.setImageResource(iconResource);
+        modeIcon.setBackground(NexoraVisuals.sweepBadge(this, accent));
+        modeIcon.setPadding(dp(6), dp(6), dp(6), dp(6));
+        top.addView(modeIcon, new LinearLayout.LayoutParams(dp(34), dp(34)));
         TextView code = text(eyebrow, 10, accent, true);
         code.setLetterSpacing(0.10f);
         LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -168,7 +181,8 @@ public final class EditorModeActivity extends Activity {
         TextView cta = text(action + (enabled ? "   ›" : ""), 12, enabled ? TEXT : MUTED, true);
         cta.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         cta.setPadding(dp(12), 0, dp(12), 0);
-        cta.setBackground(panel(enabled ? 0xFF1D3449 : 0xFF172536, enabled ? accent : BORDER, 11));
+        cta.setBackground(enabled ? NexoraVisuals.actionButton(this, accent)
+                : NexoraVisuals.panel(this, 0xFF172536, BORDER, 11));
         LinearLayout.LayoutParams ctaParams = new LinearLayout.LayoutParams(-1, dp(42));
         ctaParams.topMargin = dp(15);
         card.addView(cta, ctaParams);
@@ -187,11 +201,7 @@ public final class EditorModeActivity extends Activity {
     }
 
     private GradientDrawable panel(int color, int stroke, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
-        if (stroke != 0) shape.setStroke(dp(1), stroke);
-        return shape;
+        return NexoraVisuals.panel(this, color, stroke, radius);
     }
 
     private int dp(float value) {
