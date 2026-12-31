@@ -232,7 +232,7 @@ public final class FastEditorActivity extends Activity {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(12), dp(11), dp(12), dp(12));
-            card.setBackground(NexoraVisuals.panel(this, CARD, AMBER, 14));
+            card.setBackground(NexoraVisuals.card(this, CARD, AMBER, 14));
             card.setElevation(dp(3));
 
             LinearLayout header = new LinearLayout(this);
@@ -456,7 +456,7 @@ public final class FastEditorActivity extends Activity {
         edit.setTextColor(TEXT);
         edit.setTextSize(13);
         edit.setPadding(dp(12), dp(9), dp(12), dp(9));
-        edit.setBackground(panel(SURFACE, BORDER, 11));
+        edit.setBackground(NexoraVisuals.field(this, SURFACE, AMBER, 11));
         edit.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         edit.setGravity(Gravity.RIGHT | (multiline ? Gravity.TOP : Gravity.CENTER_VERTICAL));
         if (multiline) {
