@@ -702,11 +702,30 @@ public final class TemplateCustomizationActivity extends Activity {
 
     private Spinner spinner(String[] options) {
         Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, options);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_spinner_item, options) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                TextView value = (TextView) super.getView(position, convertView, parent);
+                value.setTextColor(colorText());
+                value.setTextSize(13);
+                value.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                value.setPadding(dp(12), dp(4), dp(12), dp(4));
+                return value;
+            }
+            @Override public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView value = (TextView) super.getDropDownView(position, convertView, parent);
+                value.setTextColor(colorText());
+                value.setTextSize(13);
+                value.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                value.setMinHeight(dp(44));
+                value.setPadding(dp(14), dp(9), dp(14), dp(9));
+                value.setBackground(NexoraVisuals.listItem(TemplateCustomizationActivity.this, colorAccent()));
+                return value;
+            }
+        };
         spinner.setAdapter(adapter);
-        spinner.setPopupBackgroundDrawable(NexoraVisuals.panel(this, colorSurface(), colorAccent(), 14));
+        spinner.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 11));
+        spinner.setPopupBackgroundDrawable(NexoraVisuals.card(this, colorSurface(), colorAccent(), 14));
         return spinner;
     }
 
