@@ -205,6 +205,7 @@ public final class TemplateCustomizationActivity extends Activity {
         root.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
 
         setContentView(root);
+        NexoraMotion.revealChildren(root);
         getWindow().setStatusBarColor(colorBackground());
         getWindow().setNavigationBarColor(colorBackground());
         getWindow().getDecorView().setSystemUiVisibility(
@@ -872,6 +873,7 @@ public final class TemplateCustomizationActivity extends Activity {
         button.setBackground(primary ? NexoraVisuals.actionButton(this, colorAccent())
                 : NexoraVisuals.panel(this, colorButton(), colorAccent(), 12));
         button.setMinHeight(dp(40));
+        NexoraMotion.press(button);
         return button;
     }
 
