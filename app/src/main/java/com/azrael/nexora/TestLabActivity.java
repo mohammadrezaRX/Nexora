@@ -174,7 +174,7 @@ public final class TestLabActivity extends Activity {
         LinearLayout composerBar = new LinearLayout(this);
         composerBar.setGravity(Gravity.CENTER_VERTICAL);
         composerBar.setPadding(dp(8), dp(7), dp(8), dp(7));
-        composerBar.setBackgroundColor(SURFACE);
+        composerBar.setBackground(NexoraVisuals.header(this, accentColor));
 
         composer = new EditText(this);
         composer.setSingleLine(false);
@@ -394,7 +394,7 @@ public final class TestLabActivity extends Activity {
 
     private void renderTrace(JSONObject result) {
         String status = result.optString("status", "unknown");
-        int statusColor = "succeeded".equals(status) ? ACCENT : 0xFFFFB66D;
+        int statusColor = "succeeded".equals(status) ? accentColor : 0xFFFFB66D;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -453,7 +453,7 @@ public final class TestLabActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(11), dp(9), dp(11), dp(9));
         panel.setBackground(shape(SURFACE, BORDER, 13));
-        panel.addView(makeText("وضعیت متغیرها · پس از این اجرا", 11, ACCENT, true));
+        panel.addView(makeText("وضعیت متغیرها · پس از این اجرا", 11, accentColor, true));
 
         String[][] groups = {
                 {"execution", "اجرای جاری"},
@@ -486,7 +486,7 @@ public final class TestLabActivity extends Activity {
                 TextView name = makeText(key, 10, TEXT, true);
                 name.setTextDirection(View.TEXT_DIRECTION_LTR);
                 row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView val = makeText(value, 10, ACCENT, false);
+                TextView val = makeText(value, 10, accentColor, false);
                 val.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
                 val.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 row.addView(val, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -610,7 +610,7 @@ public final class TestLabActivity extends Activity {
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28),
                     dp(480)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(accentColor);
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(MUTED);
     }
 
