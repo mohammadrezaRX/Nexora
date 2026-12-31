@@ -569,7 +569,7 @@ public final class TestLabActivity extends Activity {
         tokenInput.setHintTextColor(MUTED);
         tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         tokenInput.setTextDirection(View.TEXT_DIRECTION_LTR);
-        tokenInput.setBackground(shape(CARD, BORDER, 10));
+        tokenInput.setBackground(NexoraVisuals.field(this, CARD, accentColor, 10));
         tokenInput.setPadding(dp(10), dp(7), dp(10), dp(7));
         fields.addView(tokenInput, new LinearLayout.LayoutParams(-1, dp(46)));
 
@@ -605,7 +605,7 @@ public final class TestLabActivity extends Activity {
                     }
                 }));
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, accentColor);
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(shape(SURFACE, BORDER, 18));
