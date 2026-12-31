@@ -402,7 +402,7 @@ public final class MainActivity extends Activity {
 
         Button fit = compactButton("همه");
         fit.setTextSize(10);
-        fit.setOnClickListener(v -> canvas.fitToContent());
+        fit.setOnClickListener(v -> canvas.fitToContentAnimated());
         LinearLayout.LayoutParams fitParams = new LinearLayout.LayoutParams(dp(40), dp(34));
         fitParams.topMargin = dp(3);
         controls.addView(fit, fitParams);
