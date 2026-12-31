@@ -63,6 +63,7 @@ public final class GraphCanvasView extends View {
     private static final String[] OUTPUT_SENT_UNCONFIGURED = {"sent", "unconfigured"};
     private static final String[] OUTPUT_NONE = new String[0];
 
+    private int workspaceAccent = 0xFFC58CF4;
     private GraphDocument graph;
     private final Map<String, GraphDocument.Node> nodeLookup = new HashMap<>();
     private long nodeLookupSignature = Long.MIN_VALUE;
@@ -241,6 +242,15 @@ public final class GraphCanvasView extends View {
         darkMode = value;
         setBackgroundColor(darkMode ? 0xFF080D17 : 0xFFF2F6FB);
         invalidate();
+    }
+
+    public void setWorkspaceAccent(int color) {
+        workspaceAccent = color;
+        invalidate();
+    }
+
+    private int workspaceAccentWithAlpha(int alpha) {
+        return (workspaceAccent & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
     }
 
     public void setGraph(GraphDocument value) {
@@ -581,8 +591,8 @@ public final class GraphCanvasView extends View {
                 (visibleLeft + visibleRight) * 0.52f,
                 (visibleTop + visibleBottom) * 0.34f,
                 Math.max(visibleRight - visibleLeft, visibleBottom - visibleTop) * 0.78f,
-                darkMode ? new int[] {0x25C58CF4, 0x0B8B62C6, 0x00080D17}
-                        : new int[] {0x187E55A4, 0x08A78BC8, 0x00F2F6FB},
+                darkMode ? new int[] {workspaceAccentWithAlpha(0x25), workspaceAccentWithAlpha(0x0B), 0x00080D17}
+                        : new int[] {workspaceAccentWithAlpha(0x18), workspaceAccentWithAlpha(0x08), 0x00F2F6FB},
                 null, android.graphics.Shader.TileMode.CLAMP));
         canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
         paint.setShader(null);
@@ -1130,12 +1140,12 @@ public final class GraphCanvasView extends View {
     private void drawSelectionRectangle(Canvas canvas) {
         if (selectionRect == null) return;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(darkMode ? 0x26C58CF4 : 0x228750B6);
+        paint.setColor(workspaceAccentWithAlpha(darkMode ? 0x26 : 0x22));
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.8f);
         paint.setPathEffect(SELECTION_DASH);
-        paint.setColor(darkMode ? 0xFFC58CF4 : 0xFF8750B6);
+        paint.setColor(workspaceAccent);
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
@@ -1152,7 +1162,7 @@ public final class GraphCanvasView extends View {
         connectionPreviewPath.reset();
         connectionPreviewPath.moveTo(sx, sy);
         connectionPreviewPath.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
-        paint.setColor(0xFFC58CF4);
+        paint.setColor(workspaceAccent);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f);
         canvas.drawPath(connectionPreviewPath, paint);
