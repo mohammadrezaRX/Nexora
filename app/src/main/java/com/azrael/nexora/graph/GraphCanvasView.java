@@ -383,15 +383,11 @@ public final class GraphCanvasView extends View {
         selectionPulse = 0f;
         if (node != null) {
             selectionAnimator = ValueAnimator.ofFloat(0f, 1f);
-            selectionAnimator.setDuration(1250);
-            selectionAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            selectionAnimator.setRepeatMode(ValueAnimator.REVERSE);
+            selectionAnimator.setDuration(340);
+            selectionAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
             selectionAnimator.addUpdateListener(animation -> {
-                float next = (float) animation.getAnimatedValue();
-                if ((int) (next * 6f) != (int) (selectionPulse * 6f)) {
-                    selectionPulse = next;
-                    invalidate();
-                }
+                selectionPulse = (float) animation.getAnimatedValue();
+                invalidate();
             });
             selectionAnimator.start();
         }
@@ -403,9 +399,8 @@ public final class GraphCanvasView extends View {
         if (selected != null) setSelectedNode(selected);
         if (!graph.edges.isEmpty()) {
             edgeAnimator = ValueAnimator.ofFloat(0f, 18f);
-            edgeAnimator.setDuration(3600);
-            edgeAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            edgeAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+            edgeAnimator.setDuration(1050);
+            edgeAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.25f));
             edgeAnimator.addUpdateListener(animation -> {
                 float next = (float) animation.getAnimatedValue();
                 if ((int) next != (int) edgePhase) {
@@ -804,13 +799,13 @@ public final class GraphCanvasView extends View {
         paint.setStyle(Paint.Style.STROKE);
         boolean selectedInGroup = selectedNodeIds.contains(node.id);
         if (node == selected) {
-            paint.setColor((0x006ADCF2) | ((int) (0x1C + selectionPulse * 0x28) << 24));
+            paint.setColor(workspaceAccentWithAlpha((int) (0x1C + selectionPulse * 0x28)));
             paint.setStrokeWidth(8f + selectionPulse * 2.5f);
             canvas.drawRoundRect(rect, 18, 18, paint);
-            paint.setColor(0xFF9CEFFF);
+            paint.setColor(workspaceAccent);
             paint.setStrokeWidth(2f + selectionPulse * 0.8f);
         } else if (selectedInGroup) {
-            paint.setColor(0xFF6ADCF2);
+            paint.setColor(workspaceAccent);
             paint.setStrokeWidth(2.0f);
         } else {
             paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
