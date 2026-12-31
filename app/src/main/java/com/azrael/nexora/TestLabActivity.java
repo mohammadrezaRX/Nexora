@@ -53,7 +53,7 @@ public final class TestLabActivity extends Activity {
     private static final int BORDER = 0xFF25465D;
     private static final int TEXT = 0xFFEAF8FF;
     private static final int MUTED = 0xFF8DA8BA;
-    private static final int ACCENT = 0xFF63E7FF;
+    private int accentColor = NexoraVisuals.BRAND_CYAN;
     private static final int USER_BUBBLE = 0xFF123047;
     private static final int BOT_BUBBLE = 0xFF142131;
 
@@ -86,6 +86,7 @@ public final class TestLabActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         fastMode = getIntent().getBooleanExtra(EXTRA_FAST_MODE, false);
+        accentColor = fastMode ? NexoraVisuals.FAST_AMBER : NexoraVisuals.PRO_VIOLET;
 
         try {
             snapshotFile = resolveSnapshotFile(getIntent().getStringExtra(EXTRA_NXB_PATH));
@@ -118,12 +119,12 @@ public final class TestLabActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setBackgroundColor(BG);
+        root.setBackground(NexoraVisuals.backdrop(this, accentColor));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(12), dp(8), dp(12), dp(8));
-        header.setBackgroundColor(SURFACE);
+        header.setBackground(NexoraVisuals.header(this, accentColor));
 
         Button back = makeButton("بازگشت", false);
         back.setOnClickListener(v -> finish());
@@ -827,7 +828,7 @@ public final class TestLabActivity extends Activity {
         bubble.setBackground(shape(fromUser ? USER_BUBBLE : BOT_BUBBLE,
                 fromUser ? 0xFF28617A : BORDER, 15));
 
-        TextView who = makeText(sender, 10, fromUser ? ACCENT : MUTED, true);
+        TextView who = makeText(sender, 10, fromUser ? accentColor : MUTED, true);
         bubble.addView(who);
         TextView body = makeText(message, 13, TEXT, false);
         body.setPadding(0, dp(3), 0, 0);
@@ -873,18 +874,14 @@ public final class TestLabActivity extends Activity {
         button.setMinHeight(dp(40));
         button.setPadding(dp(8), dp(3), dp(8), dp(3));
         button.setTextColor(primary ? 0xFF07131F : TEXT);
-        button.setBackground(shape(primary ? ACCENT : CARD,
-                primary ? ACCENT : BORDER, 12));
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, accentColor)
+                : NexoraVisuals.panel(this, CARD, accentColor, 12));
         button.setStateListAnimator(null);
         return button;
     }
 
     private GradientDrawable shape(int fill, int stroke, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(fill);
-        drawable.setCornerRadius(dp(radius));
-        drawable.setStroke(dp(1), stroke);
-        return drawable;
+        return NexoraVisuals.panel(this, fill, accentColor, radius);
     }
 
     private int dp(float value) {
