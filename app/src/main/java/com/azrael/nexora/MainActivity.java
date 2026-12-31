@@ -910,12 +910,14 @@ public final class MainActivity extends Activity {
             String safe = safeProjectName(name.getText().toString());
             File destination = new File(projectDirectory(), safe + ".nexproj");
             if (destination.exists()) {
-                new AlertDialog.Builder(this)
+                AlertDialog confirmationDialog = new AlertDialog.Builder(this)
                         .setTitle("جایگزینی پروژه")
                         .setMessage("پروژه‌ای با این نام وجود دارد. جایگزین شود؟")
                         .setNegativeButton("لغو", null)
                         .setPositiveButton("جایگزینی", (dialog, which) -> writeLocalProject(destination, safe))
-                        .show();
+                        .create();
+                confirmationDialog.show();
+                NexoraMotion.animateDialog(confirmationDialog);
             } else {
                 writeLocalProject(destination, safe);
             }
@@ -1258,7 +1260,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmDelete(GraphDocument.Node node) {
-        new AlertDialog.Builder(this)
+        AlertDialog confirmationDialog = new AlertDialog.Builder(this)
                 .setTitle("حذف بلوک")
                 .setMessage("این بلوک از گراف حذف شود؟ بلوک‌های جداشده در صفحه باقی می‌مانند تا بتوانی دوباره آن‌ها را وصل کنی.")
                 .setNegativeButton("بازگشت", null)
@@ -1270,7 +1272,9 @@ public final class MainActivity extends Activity {
                         toast(error.getMessage());
                     }
                 })
-                .show();
+                .create();
+        confirmationDialog.show();
+        NexoraMotion.animateDialog(confirmationDialog);
     }
 
     private void addText() {
@@ -1668,6 +1672,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("بستن", null)
                     .create();
             chooser.show();
+            NexoraMotion.animateDialog(chooser);
             if (chooser.getWindow() != null)
                 chooser.getWindow().setBackgroundDrawable(
                         gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
@@ -3449,11 +3454,13 @@ public final class MainActivity extends Activity {
                 node.config.put("key", key.getText().toString().trim());
             }));
         } else if ("data.record".equals(node.kind)) {
-            new AlertDialog.Builder(this)
+            AlertDialog infoDialog = new AlertDialog.Builder(this)
                     .setTitle("بلوک سازگاری قدیمی")
                     .setMessage("این بلوک فقط برای بازکردن پروژه‌های قدیمی نگه داشته شده است. تنظیمات ساختاری آن در ویرایشگر جدید نمایش داده نمی‌شود و در کتابخانهٔ بلوک‌های جدید هم قرار ندارد. برای تغییر رفتار، از بلوک‌های متغیر و حافظه استفاده کن.")
                     .setPositiveButton("متوجه شدم", null)
-                    .show();
+                    .create();
+            infoDialog.show();
+            NexoraMotion.animateDialog(infoDialog);
         } else if ("flow.repeat".equals(node.kind)) {
             EditText iterations = addIntegerField(fields, "تعداد تکرار (۱ تا ۱۰۰)",
                     String.valueOf(node.config.optInt("iterations", 3)));
@@ -4087,6 +4094,7 @@ public final class MainActivity extends Activity {
                 });
             }
             dialog.show();
+            NexoraMotion.animateDialog(dialog);
             if (dialog.getWindow() != null)
                 dialog.getWindow().setBackgroundDrawable(
                         gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
