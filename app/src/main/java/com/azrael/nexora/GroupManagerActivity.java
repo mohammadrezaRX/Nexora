@@ -125,7 +125,7 @@ public final class GroupManagerActivity extends Activity {
 
     private void addSummary() {
         LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(13),dp(12),dp(13),dp(12));
-        box.setBackground(NexoraVisuals.panel(this,0xFF10283A,ACCENT,14));
+        box.setBackground(NexoraVisuals.card(this,0xFF10283A,ACCENT,14));
         box.setElevation(dp(3));
         TextView title=text("وضعیت ربات",14,TEXT,true); box.addView(title);
         TextView desc=text(enabledCount()+" قابلیت از "+MODULES.length+" قابلیت روشن است. تغییرات بعد از هر بار ذخیره، روی همین دستگاه نگهداری می‌شوند.",12,MUTED,false);
@@ -139,7 +139,7 @@ public final class GroupManagerActivity extends Activity {
     private void addModule(String[] m) {
         String key=m[0];
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15),dp(13),dp(15),dp(13)); card.setBackground(NexoraVisuals.panel(this,CARD,ACCENT,17));
+        card.setPadding(dp(15),dp(13),dp(15),dp(13)); card.setBackground(NexoraVisuals.card(this,CARD,ACCENT,17));
         card.setElevation(dp(3));
         LinearLayout.LayoutParams cp=params(-1,-2); cp.topMargin=dp(9); content.addView(card,cp);
 
@@ -168,7 +168,7 @@ public final class GroupManagerActivity extends Activity {
         TextView example=text("مثال: "+m[4],11,0xFFC1D2E0,false);
         example.setLineSpacing(dp(3),1f);
         example.setPadding(dp(10),dp(9),dp(10),dp(9));
-        example.setBackground(panel(0xFF101D2B,0xFF20364A,10));
+        example.setBackground(NexoraVisuals.panelSurface(this,0xFF101D2B,ACCENT,10));
         LinearLayout.LayoutParams xp=params(-1,-2); xp.topMargin=dp(10); card.addView(example,xp);
 
         if(!"link_filter".equals(key)) {
@@ -246,7 +246,7 @@ public final class GroupManagerActivity extends Activity {
                 } catch(Exception e) { Toast.makeText(this,"ذخیره تنظیمات ناموفق بود.",Toast.LENGTH_SHORT).show(); }
             }).create();
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void addField(LinearLayout parent,java.util.List<EditText> fields,java.util.List<String> keys,
@@ -255,7 +255,7 @@ public final class GroupManagerActivity extends Activity {
         EditText input=new EditText(this); input.setText(old.optString(key,fallback)); input.setTextSize(14); input.setTextColor(TEXT);
         input.setHintTextColor(MUTED); input.setHint("اینجا بنویس"); input.setInputType(type); input.setSingleLine((type&InputType.TYPE_TEXT_FLAG_MULTI_LINE)==0);
         input.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL); input.setPadding(dp(12),dp(9),dp(12),dp(9));
-        input.setBackground(panel(0xFF0B1725,BORDER,11)); parent.addView(input,params(-1,-2));
+        input.setBackground(NexoraVisuals.field(this,0xFF0B1725,ACCENT,11)); parent.addView(input,params(-1,-2));
         fields.add(input); keys.add(key);
     }
     private void addCheck(LinearLayout parent,java.util.List<CheckBox> checks,java.util.List<String> keys,
@@ -315,7 +315,7 @@ public final class GroupManagerActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("پیش‌نمایش")
                 .setMessage(out.toString()).setPositiveButton("بستن",null).create();
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void openGraph() {
@@ -368,8 +368,7 @@ public final class GroupManagerActivity extends Activity {
     }
     private LinearLayout.LayoutParams params(int w,int h) { return new LinearLayout.LayoutParams(w,h); }
     private GradientDrawable panel(int fill,int stroke,int radius) {
-        GradientDrawable d=new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius));
-        if(stroke!=0)d.setStroke(dp(1),stroke); return d;
+        return NexoraVisuals.panel(this,fill,ACCENT,radius);
     }
     private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
 }
