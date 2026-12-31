@@ -220,6 +220,7 @@ public final class FastEditorActivity extends Activity {
         root.addView(footer);
 
         setContentView(root);
+        NexoraMotion.revealChildren(content);
     }
 
     private void renderButtonCards() {
@@ -271,6 +272,7 @@ public final class FastEditorActivity extends Activity {
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
             if (i > 0) cardParams.topMargin = dp(9);
             buttonContainer.addView(card, cardParams);
+            NexoraMotion.animateIn(card);
         }
         if (buttonCount != null) buttonCount.setText(buttons.size() + " / ۲۰");
     }
@@ -479,6 +481,7 @@ public final class FastEditorActivity extends Activity {
                 : NexoraVisuals.panel(this, 0xFF1D3449, AMBER, 11));
         button.setMinHeight(dp(42));
         button.setPadding(dp(9), 0, dp(9), 0);
+        NexoraMotion.press(button);
         return button;
     }
 
