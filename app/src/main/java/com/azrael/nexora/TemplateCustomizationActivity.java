@@ -210,7 +210,7 @@ public final class TemplateCustomizationActivity extends Activity {
         getWindow().setNavigationBarColor(colorBackground());
         getWindow().getDecorView().setSystemUiVisibility(
                 darkMode ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        canvas.post(() -> canvas.fitToContent());
+        canvas.post(() -> canvas.fitToContentAnimated());
         refreshDiagnostics("ویرایشگر داخلی آماده است.");
     }
 
