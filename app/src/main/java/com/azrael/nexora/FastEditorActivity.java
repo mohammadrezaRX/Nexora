@@ -220,7 +220,7 @@ public final class FastEditorActivity extends Activity {
         root.addView(footer);
 
         setContentView(root);
-        NexoraMotion.revealChildren(content);
+        NexoraMotion.revealChildren(root);
     }
 
     private void renderButtonCards() {
