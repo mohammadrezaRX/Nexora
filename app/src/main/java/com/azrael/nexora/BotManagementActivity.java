@@ -432,6 +432,7 @@ public final class BotManagementActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.addView(view);
         setContentView(scroll);
+        NexoraMotion.revealChildren(view);
     }
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
@@ -442,6 +443,7 @@ public final class BotManagementActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(8);
         view.setLayoutParams(params);
+        NexoraMotion.animateIn(view);
         return view;
     }
     private void addText(LinearLayout parent, String value, int size, boolean bold) {
@@ -472,6 +474,7 @@ public final class BotManagementActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(2), dp(4), dp(2), dp(4));
         button.setLayoutParams(params);
+        NexoraMotion.press(button);
         return button;
     }
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
