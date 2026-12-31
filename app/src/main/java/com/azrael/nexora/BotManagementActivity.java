@@ -166,9 +166,8 @@ public final class BotManagementActivity extends Activity {
             toggle.setOnClickListener(v -> mutate("PATCH", "/accounts/" + encode(userId),
                     json("is_active", !active), this::loadBot));
             assign.setOnClickListener(v -> chooseRole(userId));
-            remove.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("این اکانت و تخصیص‌های آن حذف شود؟")
-                    .setNegativeButton("لغو", null).setPositiveButton("حذف", (d,w) ->
-                            mutate("DELETE", "/accounts/" + encode(userId), null, this::loadBot)).show());
+            remove.setOnClickListener(v -> confirmAction("این اکانت و تخصیص‌های آن حذف شود؟", "حذف",
+                    () -> mutate("DELETE", "/accounts/" + encode(userId), null, this::loadBot)));
         }
 
         addText(root, "Permissionها", 18, true);
@@ -185,10 +184,9 @@ public final class BotManagementActivity extends Activity {
             Button delete = button("حذف Permission", false);
             row.addView(delete);
             String key = item.optString("permission_key");
-            delete.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setMessage("Permission حذف شود؟ تخصیص‌های وابسته نیز حذف می‌شوند.")
-                    .setNegativeButton("لغو", null).setPositiveButton("حذف", (d,w) ->
-                            mutate("DELETE", "/permissions/" + encode(key), null, this::loadBot)).show());
+            delete.setOnClickListener(v -> confirmAction(
+                    "Permission حذف شود؟ تخصیص‌های وابسته نیز حذف می‌شوند.", "حذف",
+                    () -> mutate("DELETE", "/permissions/" + encode(key), null, this::loadBot)));
             root.addView(row);
         }
 
@@ -209,9 +207,8 @@ public final class BotManagementActivity extends Activity {
             row.addView(permission);
             row.addView(delete);
             permission.setOnClickListener(v -> choosePermissionForRole(key));
-            delete.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Role حذف شود؟")
-                    .setNegativeButton("لغو", null).setPositiveButton("حذف", (d,w) ->
-                            mutate("DELETE", "/roles/" + encode(key), null, this::loadBot)).show());
+            delete.setOnClickListener(v -> confirmAction("Role حذف شود؟", "حذف",
+                    () -> mutate("DELETE", "/roles/" + encode(key), null, this::loadBot)));
             root.addView(row);
         }
         Button back = button("بازگشت به اتصال", false);
@@ -345,6 +342,16 @@ public final class BotManagementActivity extends Activity {
         if (values == null) return false;
         for (int i=0;i<values.length();i++) if (expected.equals(values.optString(i))) return true;
         return false;
+    }
+
+    private void confirmAction(String message, String positiveLabel, Runnable action) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setMessage(message)
+                .setNegativeButton("لغو", null)
+                .setPositiveButton(positiveLabel, (d, which) -> action.run())
+                .create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private interface ValueAction { void run(String value); }
