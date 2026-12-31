@@ -65,7 +65,13 @@ public final class NexoraMotion {
 
     /** A compact fade-and-rise transition for modal surfaces. */
     public static void animateDialog(Dialog dialog) {
+        animateDialog(dialog, NexoraVisuals.BRAND_CYAN);
+    }
+
+    /** Accent-aware modal styling and transition for workspace-specific dialogs. */
+    public static void animateDialog(Dialog dialog, int accent) {
         if (dialog == null || dialog.getWindow() == null) return;
+        NexoraVisuals.styleDialog(dialog, accent);
         View surface = dialog.getWindow().getDecorView();
         surface.animate().cancel();
         surface.setAlpha(0f);
