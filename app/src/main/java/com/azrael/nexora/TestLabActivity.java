@@ -199,6 +199,7 @@ public final class TestLabActivity extends Activity {
         root.addView(composerBar, new LinearLayout.LayoutParams(-1, dp(64)));
 
         setContentView(root);
+        NexoraMotion.revealChildren(root);
         setComposerEnabled(false);
     }
 
@@ -841,6 +842,7 @@ public final class TestLabActivity extends Activity {
         params.gravity = fromUser ? Gravity.START : Gravity.END;
         params.setMargins(dp(3), dp(4), dp(3), dp(4));
         transcript.addView(bubble, params);
+        NexoraMotion.animateIn(bubble);
         scrollToBottom();
     }
 
@@ -852,6 +854,7 @@ public final class TestLabActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(4), dp(5), dp(4), dp(5));
         transcript.addView(system, params);
+        NexoraMotion.animateIn(system);
         scrollToBottom();
     }
 
@@ -877,6 +880,7 @@ public final class TestLabActivity extends Activity {
         button.setBackground(primary ? NexoraVisuals.actionButton(this, accentColor)
                 : NexoraVisuals.panel(this, CARD, accentColor, 12));
         button.setStateListAnimator(null);
+        NexoraMotion.press(button);
         return button;
     }
 
