@@ -29,7 +29,7 @@ import org.json.JSONObject;
  */
 public final class GroupManagerActivity extends Activity {
     private static final int BG=0xFF080D17, CARD=0xFF142235, BORDER=0xFF263F56;
-    private static final int TEXT=0xFFEEF7FF, MUTED=0xFF91A9BD, ACCENT=0xFFFF9A78;
+    private static final int TEXT=0xFFEEF7FF, MUTED=0xFF91A9BD, ACCENT=NexoraVisuals.GROUP_TEAL;
     private static final String PREFS="nexora_group_manager", CONFIG_KEY="config_v1";
     private JSONObject config;
     private LinearLayout content;
@@ -101,7 +101,7 @@ public final class GroupManagerActivity extends Activity {
     }
 
     private void buildScreen() {
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
+        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackground(NexoraVisuals.backdrop(this, ACCENT));
         content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18),dp(22),dp(18),dp(28)); content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         scroll.addView(content);
@@ -124,7 +124,8 @@ public final class GroupManagerActivity extends Activity {
 
     private void addSummary() {
         LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(13),dp(12),dp(13),dp(12));
-        box.setBackground(panel(0xFF10283A,BORDER,14));
+        box.setBackground(NexoraVisuals.panel(this,0xFF10283A,ACCENT,14));
+        box.setElevation(dp(3));
         TextView title=text("وضعیت ربات",14,TEXT,true); box.addView(title);
         TextView desc=text(enabledCount()+" قابلیت از "+MODULES.length+" قابلیت روشن است. تغییرات بعد از هر بار ذخیره، روی همین دستگاه نگهداری می‌شوند.",12,MUTED,false);
         LinearLayout.LayoutParams p=params(-1,-2); p.topMargin=dp(5); box.addView(desc,p);
@@ -133,11 +134,12 @@ public final class GroupManagerActivity extends Activity {
 
     private int enabledCount() { int n=0; for(String[] m:MODULES) if(enabled(m[0])) n++; return n; }
 
-    private void section(String title) { addText(title,17,TEXT,true,22,4); }
+    private void section(String title) { addText(title,17,ACCENT,true,22,4); }
     private void addModule(String[] m) {
         String key=m[0];
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15),dp(13),dp(15),dp(13)); card.setBackground(panel(CARD,BORDER,17));
+        card.setPadding(dp(15),dp(13),dp(15),dp(13)); card.setBackground(NexoraVisuals.panel(this,CARD,ACCENT,17));
+        card.setElevation(dp(3));
         LinearLayout.LayoutParams cp=params(-1,-2); cp.topMargin=dp(9); content.addView(card,cp);
 
         LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
@@ -349,7 +351,7 @@ public final class GroupManagerActivity extends Activity {
     }
     private View button(String label,boolean primary,View.OnClickListener click) {
         TextView v=text(label+"   ›",13,primary?0xFF07131C:TEXT,true); v.setGravity(Gravity.CENTER);
-        v.setBackground(panel(primary?ACCENT:CARD,primary?ACCENT:BORDER,12)); v.setOnClickListener(click);
+        v.setBackground(primary?NexoraVisuals.actionButton(this,ACCENT):NexoraVisuals.panel(this,CARD,ACCENT,12)); v.setOnClickListener(click);
         LinearLayout.LayoutParams p=params(-1,dp(46)); p.topMargin=dp(9); v.setLayoutParams(p); return v;
     }
     private TextView text(String value,int size,int color,boolean bold) {
