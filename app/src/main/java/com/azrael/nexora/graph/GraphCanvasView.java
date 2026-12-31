@@ -1479,6 +1479,10 @@ public final class GraphCanvasView extends View {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
+    private int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
     private int blendColor(int from, int to, float amount) {
         float t = Math.max(0f, Math.min(1f, amount));
         int a = Math.round(((from >>> 24) & 255) * (1f - t) + ((to >>> 24) & 255) * t);
