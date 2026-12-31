@@ -484,7 +484,8 @@ public final class GraphCanvasView extends View {
                 - minX * density * targetZoom;
         final float targetPanY = (getHeight() - worldH * density * targetZoom) / 2f
                 - minY * density * targetZoom;
-reuse camera animator
+        animateCameraTo(targetZoom, targetPanX, targetPanY, 380L,
+                new android.view.animation.DecelerateInterpolator(1.35f));
     }
 
     public void fitToContent() {
