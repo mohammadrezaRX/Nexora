@@ -118,6 +118,7 @@ public final class EditorModeActivity extends Activity {
         content.addView(footer, footerParams);
 
         setContentView(root);
+        NexoraMotion.revealChildren(content);
     }
 
     private void openGroupManagementSample() {
@@ -143,7 +144,10 @@ public final class EditorModeActivity extends Activity {
         card.setAlpha(enabled ? 1f : 0.72f);
         card.setClickable(enabled);
         card.setFocusable(enabled);
-        if (enabled) card.setOnClickListener(listener);
+        if (enabled) {
+            card.setOnClickListener(listener);
+            NexoraMotion.press(card);
+        }
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
