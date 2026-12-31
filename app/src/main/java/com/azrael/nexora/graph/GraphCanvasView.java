@@ -982,10 +982,10 @@ public final class GraphCanvasView extends View {
             case "message.remove_keypad":
                 drawRoundRectScratch(canvas, x + 6, y + 2, x + 24, y + 28, 4, 4);
                 canvas.drawLine(x + 10, y + 8, x + 20, y + 8, paint);
-                canvas.drawLine(x + 10, y + 15, x + 20, y + 15, paint);
-                canvas.drawLine(x + 10, y + 20, x + 20, y + 20, paint);
-                canvas.drawLine(x + 11, y + 24, x + 19, y + 24, paint);
-                canvas.drawLine(x + 10, y + 12, x + 20, y + 12, paint);
+                canvas.drawLine(x + 10, y + 13, x + 20, y + 13, paint);
+                canvas.drawCircle(x + 12, y + 19, 1.1f, paint);
+                canvas.drawCircle(x + 17, y + 19, 1.1f, paint);
+                canvas.drawLine(x + 19, y + 24, x + 27, y + 24, paint);
                 break;
 
             case "logic.condition":
@@ -1212,8 +1212,7 @@ public final class GraphCanvasView extends View {
                 break;
 
             case "support.handoff":
-                canvas.drawArc(new RectF(x + 4, y + 3, x + 26, y + 26),
-                        205, 130, false, paint);
+                drawArcScratch(canvas, x + 4, y + 3, x + 26, y + 26, 205, 130, false);
                 drawRoundRectScratch(canvas, x + 2, y + 14, x + 7, y + 23, 2, 2);
                 drawRoundRectScratch(canvas, x + 23, y + 14, x + 28, y + 23, 2, 2);
                 canvas.drawLine(x + 8, y + 24, x + 18, y + 27, paint);
@@ -1265,15 +1264,15 @@ public final class GraphCanvasView extends View {
             case "group.member_count":
                 canvas.drawCircle(x + 10, y + 9, 4, paint);
                 canvas.drawCircle(x + 21, y + 9, 4, paint);
-                canvas.drawArc(new RectF(x + 2, y + 12, x + 18, y + 28), 185, 170, false, paint);
-                canvas.drawArc(new RectF(x + 13, y + 12, x + 29, y + 28), 185, 170, false, paint);
+                drawArcScratch(canvas, x + 2, y + 12, x + 18, y + 28, 185, 170, false);
+                drawArcScratch(canvas, x + 13, y + 12, x + 29, y + 28, 185, 170, false);
                 break;
 
             case "group.get_administrators":
                 canvas.drawCircle(x + 9, y + 13, 4, paint);
                 canvas.drawCircle(x + 21, y + 13, 4, paint);
-                canvas.drawArc(new RectF(x + 2, y + 15, x + 18, y + 29), 185, 170, false, paint);
-                canvas.drawArc(new RectF(x + 12, y + 15, x + 28, y + 29), 185, 170, false, paint);
+                drawArcScratch(canvas, x + 2, y + 15, x + 18, y + 29, 185, 170, false);
+                drawArcScratch(canvas, x + 12, y + 15, x + 28, y + 29, 185, 170, false);
                 path.moveTo(x + 8, y + 5); path.lineTo(x + 10, y + 1);
                 path.lineTo(x + 13, y + 5); path.lineTo(x + 15, y + 1);
                 path.lineTo(x + 18, y + 5); canvas.drawPath(path, paint);
@@ -1344,7 +1343,7 @@ public final class GraphCanvasView extends View {
     }
 
     private void drawGaugeIcon(Canvas canvas, float x, float y) {
-        canvas.drawArc(new RectF(x + 3, y + 5, x + 27, y + 28), 185, 170, false, paint);
+        drawArcScratch(canvas, x + 3, y + 5, x + 27, y + 28, 185, 170, false);
         canvas.drawLine(x + 15, y + 17, x + 22, y + 10, paint);
         canvas.drawCircle(x + 15, y + 17, 2, paint);
         canvas.drawLine(x + 7, y + 24, x + 23, y + 24, paint);
@@ -1352,7 +1351,7 @@ public final class GraphCanvasView extends View {
 
     private void drawPersonIcon(Canvas canvas, float x, float y) {
         canvas.drawCircle(x + 15, y + 9, 5, paint);
-        canvas.drawArc(new RectF(x + 4, y + 13, x + 26, y + 29), 185, 170, false, paint);
+        drawArcScratch(canvas, x + 4, y + 13, x + 26, y + 29, 185, 170, false);
     }
 
         private void drawFarsiText(Canvas canvas, String value, float x, float y,
