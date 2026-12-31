@@ -120,6 +120,8 @@ public final class TemplateCustomizationActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(6), dp(8), dp(6));
+        header.setBackground(NexoraVisuals.header(this, NexoraVisuals.GROUP_TEAL));
         TextView heading = text("محفظهٔ شخصی‌سازی", 18, colorText(), true);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
         Button save = button("ذخیره", true);
