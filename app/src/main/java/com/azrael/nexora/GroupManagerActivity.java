@@ -184,7 +184,8 @@ public final class GroupManagerActivity extends Activity {
     private void editModule(String[] m) {
         final String key=m[0]; final JSONObject old=item(key);
         LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(8),dp(8),dp(8),dp(8));
+        form.setPadding(dp(12),dp(11),dp(12),dp(11));
+        form.setBackground(NexoraVisuals.panelSurface(this,0xFF102030,ACCENT,15));
         TextView explanation=text(m[2],12,MUTED,false);
         explanation.setLineSpacing(dp(3),1f); form.addView(explanation);
         TextView example=text("نمونه: "+m[4],11,0xFFC1D2E0,false);
