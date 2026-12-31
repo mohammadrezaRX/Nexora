@@ -306,6 +306,7 @@ public final class MainActivity extends Activity {
         rootFrame.addView(drawer, drawerParams);
 
         setContentView(rootFrame);
+        NexoraMotion.revealChildren(page);
         getWindow().setStatusBarColor(colorBackground());
         getWindow().setNavigationBarColor(colorBackground());
         getWindow().getDecorView().setSystemUiVisibility(
@@ -530,16 +531,7 @@ public final class MainActivity extends Activity {
         item.addView(caption);
         item.setContentDescription(title);
         item.setOnClickListener(v -> action.run());
-        item.setOnTouchListener((view, event) -> {
-            int actionType = event.getActionMasked();
-            if (actionType == android.view.MotionEvent.ACTION_DOWN) {
-                view.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.82f).setDuration(75).start();
-            } else if (actionType == android.view.MotionEvent.ACTION_UP
-                    || actionType == android.view.MotionEvent.ACTION_CANCEL) {
-                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130).start();
-            }
-            return false;
-        });
+        NexoraMotion.press(item);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
         params.setMargins(dp(3), 0, dp(3), 0);
         bar.addView(item, params);
@@ -4741,16 +4733,7 @@ public final class MainActivity extends Activity {
         button.setBackground(surface);
         button.setElevation(dp(primary ? 2 : 0));
         button.setStateListAnimator(null);
-        button.setOnTouchListener((view, event) -> {
-            int action = event.getActionMasked();
-            if (action == android.view.MotionEvent.ACTION_DOWN) {
-                view.animate().scaleX(0.975f).scaleY(0.975f).alpha(0.88f).setDuration(75).start();
-            } else if (action == android.view.MotionEvent.ACTION_UP
-                    || action == android.view.MotionEvent.ACTION_CANCEL) {
-                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130).start();
-            }
-            return false;
-        });
+        NexoraMotion.press(button);
         return button;
     }
 
