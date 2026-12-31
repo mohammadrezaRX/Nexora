@@ -152,6 +152,7 @@ public final class TemplateCustomizationActivity extends Activity {
         status = text("این گراف شروع مستقل دارد. ورودی‌های فرم، شرط‌ها و خروجی‌های نهایی را اینجا بساز.", 11, colorMuted(), false);
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
+        canvas.setWorkspaceAccent(NexoraVisuals.GROUP_TEAL);
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             if (node == null) {
