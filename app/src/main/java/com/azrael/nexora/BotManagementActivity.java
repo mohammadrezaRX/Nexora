@@ -93,7 +93,7 @@ public final class BotManagementActivity extends Activity {
                         }
                     }).setNegativeButton("بستن", null).create();
             dialog.show();
-            NexoraMotion.animateDialog(dialog);
+            NexoraMotion.animateDialog(dialog, ACCENT);
         });
     }
 
@@ -250,7 +250,7 @@ public final class BotManagementActivity extends Activity {
                             ), this::loadBot))
                     .create();
             confirmationDialog.show();
-            NexoraMotion.animateDialog(confirmationDialog);
+            NexoraMotion.animateDialog(confirmationDialog, ACCENT);
         });
     }
 
@@ -280,7 +280,7 @@ public final class BotManagementActivity extends Activity {
                     json("role_key", keys[which], "enabled", !assigned[which]), this::loadBot))
             .setNegativeButton("لغو", null).create();
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void choosePermissionForRole(String roleKey) {
@@ -309,7 +309,7 @@ public final class BotManagementActivity extends Activity {
                         json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
                 .setNegativeButton("لغو", null).create();
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void chooseDirectPermission(String userId) {
@@ -338,7 +338,7 @@ public final class BotManagementActivity extends Activity {
                         json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
                 .setNegativeButton("لغو", null).create();
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private boolean contains(JSONArray values, String expected) {
@@ -357,7 +357,7 @@ public final class BotManagementActivity extends Activity {
                     else action.run(value);
                 }).create();
         dialog.show();
-        NexoraMotion.animateDialog(dialog);
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void mutate(String method, String path, JSONObject body, Runnable done) {
@@ -450,7 +450,7 @@ public final class BotManagementActivity extends Activity {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
-        view.setBackground(NexoraVisuals.panel(this, 0xFF142235, ACCENT, 14));
+        view.setBackground(NexoraVisuals.card(this, 0xFF142235, ACCENT, 14));
         view.setElevation(dp(3));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(8);
@@ -469,7 +469,7 @@ public final class BotManagementActivity extends Activity {
         input.setSingleLine(true); input.setText(value); input.setHint(hint);
         input.setTextColor(0xFFEAF7FF); input.setHintTextColor(0xFF7890A5);
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
-        GradientDrawable fieldSurface = NexoraVisuals.panel(this, 0xFF142235, ACCENT, 11);
+        GradientDrawable fieldSurface = NexoraVisuals.field(this, 0xFF142235, ACCENT, 11);
         input.setBackground(fieldSurface);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
