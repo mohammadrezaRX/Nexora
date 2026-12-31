@@ -160,7 +160,7 @@ public final class EditorModeActivity extends Activity {
         LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(0, -2, 1f);
         codeParams.setMarginStart(dp(8));
         top.addView(code, codeParams);
-        top.addView(text(enabled ? "آماده" : "در دست طراحی", 10, enabled ? CYAN : MUTED, true));
+        top.addView(text(enabled ? "آماده" : "در دست طراحی", 10, enabled ? accent : MUTED, true));
         card.addView(top);
 
         TextView heading = text(title, 20, TEXT, true);
