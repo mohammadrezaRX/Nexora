@@ -59,7 +59,17 @@ if (Test-Path $assetsDir) {
 }
 
 Write-Host "[3/6] Compile Java sources..."
-$sources = @(Get-ChildItem (Join-Path $root "app\src\main\java") -Filter "*.java" -Recurse | ForEach-Object { $_.FullName })
+$sourceRoots = @(
+    (Join-Path $root "app\src\main\java"),
+    (Join-Path $build "generated")
+)
+$sources = @()
+foreach ($sourceRoot in $sourceRoots) {
+    if (Test-Path $sourceRoot) {
+        $sources += @(Get-ChildItem $sourceRoot -Filter "*.java" -Recurse |
+            ForEach-Object { $_.FullName })
+    }
+}
 if ($sources.Count -eq 0) { throw "No Java source files found." }
 $previousJavaPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"

@@ -169,7 +169,8 @@ public final class NexoraVisuals {
 
         if (dialog instanceof AlertDialog) {
             AlertDialog alert = (AlertDialog) dialog;
-            TextView title = alert.findViewById(android.R.id.alertTitle);
+            int titleId = context.getResources().getIdentifier("alertTitle", "id", "android");
+            TextView title = titleId == 0 ? null : alert.findViewById(titleId);
             TextView message = alert.findViewById(android.R.id.message);
             if (title != null) {
                 title.setTextColor(0xFFF0F8FF);
