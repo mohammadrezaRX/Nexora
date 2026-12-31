@@ -115,7 +115,7 @@ public final class TemplateCustomizationActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(10), dp(8), dp(10), dp(8));
-        root.setBackgroundColor(colorBackground());
+        root.setBackground(NexoraVisuals.backdrop(this, NexoraVisuals.GROUP_TEAL));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -864,20 +864,16 @@ public final class TemplateCustomizationActivity extends Activity {
         button.setTextSize(12);
         button.setAllCaps(false);
         button.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        button.setTextColor(primary ? 0xFF06131D : colorText());
+        button.setTextColor(primary ? 0xFF09201F : colorText());
         button.setPadding(dp(8), dp(4), dp(8), dp(4));
-        button.setBackground(roundRect(primary ? 0xFF4CCBE7 : colorButton(),
-                primary ? 0xFF83EAF8 : colorBorder(), 12));
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, colorAccent())
+                : NexoraVisuals.panel(this, colorButton(), colorAccent(), 12));
         button.setMinHeight(dp(40));
         return button;
     }
 
     private GradientDrawable roundRect(int fill, int stroke, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(radius));
-        shape.setStroke(dp(1), stroke);
-        return shape;
+        return NexoraVisuals.panel(this, fill, colorAccent(), radius);
     }
 
     private int colorBackground() { return darkMode ? 0xFF080D17 : 0xFFF2F6FB; }
@@ -887,7 +883,7 @@ public final class TemplateCustomizationActivity extends Activity {
     private int colorBorder() { return darkMode ? 0xFF263F56 : 0xFFD7E2ED; }
     private int colorText() { return darkMode ? 0xFFEEF7FF : 0xFF17283B; }
     private int colorMuted() { return darkMode ? 0xFF91A9BD : 0xFF657D91; }
-    private int colorAccent() { return darkMode ? 0xFF6ADCF2 : 0xFF167FA5; }
+    private int colorAccent() { return darkMode ? NexoraVisuals.GROUP_TEAL : 0xFF167F75; }
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
