@@ -29,10 +29,11 @@ public final class NexoraMotion {
                 View child = group.getChildAt(i);
                 if (child == null || child.getVisibility() != View.VISIBLE || isControl(child)) continue;
                 child.animate().cancel();
+                float restingAlpha = child.getAlpha();
                 child.setAlpha(0f);
                 child.setTranslationY(dp(child, 11f));
                 child.animate()
-                        .alpha(1f)
+                        .alpha(restingAlpha)
                         .translationY(0f)
                         .setStartDelay(Math.min(sequence * 26L, 156L))
                         .setDuration(235L)
@@ -49,10 +50,11 @@ public final class NexoraMotion {
         view.post(() -> {
             if (!view.isAttachedToWindow() || view.getVisibility() != View.VISIBLE) return;
             view.animate().cancel();
+            float restingAlpha = view.getAlpha();
             view.setAlpha(0f);
             view.setTranslationY(dp(view, 8f));
             view.animate()
-                    .alpha(1f)
+                    .alpha(restingAlpha)
                     .translationY(0f)
                     .setDuration(190L)
                     .setInterpolator(ENTRY)
@@ -63,6 +65,7 @@ public final class NexoraMotion {
     /** Press feedback that never consumes touch events or interferes with click listeners. */
     public static void press(View view) {
         if (view == null) return;
+        final float restingAlpha = view.getAlpha();
         view.setOnTouchListener((target, event) -> {
             if (!target.isEnabled()) return false;
             int action = event.getActionMasked();
@@ -80,7 +83,7 @@ public final class NexoraMotion {
                 target.animate()
                         .scaleX(1f)
                         .scaleY(1f)
-                        .alpha(1f)
+                        .alpha(restingAlpha)
                         .setDuration(145L)
                         .setInterpolator(ENTRY)
                         .start();
