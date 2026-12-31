@@ -85,7 +85,7 @@ public final class BotManagementActivity extends Activity {
                 labels[i] = bot.optString("display_name", "ربات") + "  ·  " + bot.optString("status");
             }
             AlertDialog dialog = new AlertDialog.Builder(this).setTitle("انتخاب ربات")
-                    .setItems(labels, (dialog, which) -> {
+                    .setItems(labels, (d, which) -> {
                         JSONObject selected = bots.optJSONObject(which);
                         if (selected != null) {
                             botId = selected.optString("bot_id");
