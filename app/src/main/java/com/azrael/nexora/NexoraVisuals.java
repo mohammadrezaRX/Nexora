@@ -3,11 +3,16 @@ package com.azrael.nexora;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -38,6 +43,10 @@ public final class NexoraVisuals {
     public static final int PRO_VIOLET = 0xFFC58CF4;
     public static final int GROUP_TEAL = 0xFF52D6C7;
     public static final int MANAGEMENT_MINT = 0xFF66DDB2;
+
+    private static final Object TEXTURE_LOCK = new Object();
+    private static Bitmap cachedGrainTile;
+    private static Bitmap cachedCircuitTile;
 
     private NexoraVisuals() { }
 
@@ -359,6 +368,33 @@ public final class NexoraVisuals {
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
+
+    /** Decode the existing compact grain tile once and share it across backdrops. */
+    private static Bitmap grainTile(Context context) {
+        synchronized (TEXTURE_LOCK) {
+            if (cachedGrainTile == null || cachedGrainTile.isRecycled()) {
+                cachedGrainTile = BitmapFactory.decodeResource(
+                        context.getResources(), R.drawable.grain_tile);
+            }
+            return cachedGrainTile;
+        }
+    }
+
+    /** Rasterize the imported repeatable Hero Patterns vector once for efficient tiling. */
+    private static Bitmap circuitTile(Context context) {
+        synchronized (TEXTURE_LOCK) {
+            if (cachedCircuitTile == null || cachedCircuitTile.isRecycled()) {
+                Drawable drawable = context.getDrawable(R.drawable.nexora_circuit_pattern);
+                if (drawable == null) return null;
+                cachedCircuitTile = Bitmap.createBitmap(304, 304, Bitmap.Config.ARGB_8888);
+                Canvas tileCanvas = new Canvas(cachedCircuitTile);
+                drawable.setBounds(0, 0, 304, 304);
+                drawable.draw(tileCanvas);
+            }
+            return cachedCircuitTile;
+        }
+    }
+
     private static final class BackdropDrawable extends Drawable {
         private final Context context;
         private final int accent;
@@ -368,10 +404,22 @@ public final class NexoraVisuals {
         private Shader upperGlow;
         private Shader lowerGlow;
         private Shader sweep;
+        private final Shader grainTexture;
+        private final Shader circuitTexture;
+        private final ColorFilter circuitTint;
+        private int drawableAlpha = 255;
+        private ColorFilter drawableColorFilter;
 
         BackdropDrawable(Context context, int accent) {
             this.context = context.getApplicationContext();
             this.accent = accent;
+            Bitmap grain = grainTile(this.context);
+            Bitmap circuit = circuitTile(this.context);
+            grainTexture = grain == null ? null
+                    : new BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            circuitTexture = circuit == null ? null
+                    : new BitmapShader(circuit, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            circuitTint = new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN);
             paint.setDither(true);
         }
 
@@ -408,9 +456,32 @@ public final class NexoraVisuals {
             paint.setShader(upperGlow);
             canvas.drawRect(bounds, paint);
             paint.setShader(lowerGlow);
+            paint.setAlpha(drawableAlpha);
+            paint.setColorFilter(drawableColorFilter);
             canvas.drawRect(bounds, paint);
+
+            // Imported bitmap grain adds a restrained material finish without replacing gradients.
+            if (grainTexture != null) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(grainTexture);
+                paint.setColorFilter(drawableColorFilter);
+                paint.setAlpha(Math.round(drawableAlpha * 0.045f));
+                canvas.drawRect(bounds, paint);
+            }
+
+            // One Hero Patterns circuit tile is tinted with each workspace accent.
+            if (circuitTexture != null) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(circuitTexture);
+                paint.setColorFilter(circuitTint);
+                paint.setAlpha(Math.round(drawableAlpha * 0.075f));
+                canvas.drawRect(bounds, paint);
+            }
+
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, dp(context, 1.1f)));
+            paint.setAlpha(drawableAlpha);
+            paint.setColorFilter(drawableColorFilter);
             paint.setShader(sweep);
             float radius = Math.max(bounds.width(), bounds.height()) * 0.35f;
             float cx = bounds.left + bounds.width() * 0.84f;
@@ -418,12 +489,20 @@ public final class NexoraVisuals {
             ring.set(cx - radius, cy - radius, cx + radius, cy + radius);
             canvas.drawArc(ring, 205f, 112f, false, paint);
             paint.setShader(null);
+            paint.setColorFilter(drawableColorFilter);
+            paint.setAlpha(drawableAlpha);
             paint.setStyle(Paint.Style.FILL);
             canvas.restoreToCount(save);
         }
 
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public void setAlpha(int alpha) {
+            drawableAlpha = Math.max(0, Math.min(255, alpha));
+            invalidateSelf();
+        }
+        @Override public void setColorFilter(ColorFilter filter) {
+            drawableColorFilter = filter;
+            invalidateSelf();
+        }
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
