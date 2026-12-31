@@ -605,6 +605,7 @@ public final class TestLabActivity extends Activity {
                     }
                 }));
         dialog.show();
+        NexoraMotion.animateDialog(dialog);
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(shape(SURFACE, BORDER, 18));
