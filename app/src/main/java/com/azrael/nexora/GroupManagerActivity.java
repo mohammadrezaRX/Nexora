@@ -229,7 +229,7 @@ public final class GroupManagerActivity extends Activity {
             addField(form,fields,fieldKeys,old,"retention_days","گزارش‌ها چند روز نگهداری شوند؟","30",InputType.TYPE_CLASS_NUMBER);
             addCheck(form,checks,checkKeys,old,"log_activity","ثبت پیام‌ها و تخلف‌های شناسایی‌شده",true);
         }
-        new AlertDialog.Builder(this).setTitle("تنظیمات: "+m[1]).setView(form)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("تنظیمات: "+m[1]).setView(form)
             .setNegativeButton("انصراف",null).setPositiveButton("ذخیره",(d,w)->{
                 try {
                     JSONObject updated=new JSONObject(old.toString());
@@ -244,7 +244,9 @@ public final class GroupManagerActivity extends Activity {
                     if(error!=null) { Toast.makeText(this,error,Toast.LENGTH_LONG).show(); return; }
                     config.put(key,updated); persist(); buildScreen();
                 } catch(Exception e) { Toast.makeText(this,"ذخیره تنظیمات ناموفق بود.",Toast.LENGTH_SHORT).show(); }
-            }).show();
+            }).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog);
     }
 
     private void addField(LinearLayout parent,java.util.List<EditText> fields,java.util.List<String> keys,
@@ -310,7 +312,10 @@ public final class GroupManagerActivity extends Activity {
             if("flood".equals(m[0])&&enabled(m[0])) out.append(" — ").append(value.optString("max_messages","5")).append(" پیام در ").append(value.optString("window_seconds","10")).append(" ثانیه");
             out.append("\n");
         }
-        new AlertDialog.Builder(this).setTitle("پیش‌نمایش").setMessage(out.toString()).setPositiveButton("بستن",null).show();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("پیش‌نمایش")
+                .setMessage(out.toString()).setPositiveButton("بستن",null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog);
     }
 
     private void openGraph() {
