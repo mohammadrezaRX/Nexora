@@ -1134,6 +1134,7 @@ public final class MainActivity extends Activity {
             }
         }
         dialog.show();
+        NexoraMotion.animateDialog(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
@@ -1225,6 +1226,7 @@ public final class MainActivity extends Activity {
                 "این بلوک را حذف کن؛ اتصال‌های ورودیِ بدون ادامه باز می‌مانند.", 0xFFFF829C,
                 () -> { dialog.dismiss(); confirmDelete(node); });
         dialog.show();
+        NexoraMotion.animateDialog(dialog);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
                     gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
