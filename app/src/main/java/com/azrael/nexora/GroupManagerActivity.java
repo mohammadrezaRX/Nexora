@@ -120,6 +120,7 @@ public final class GroupManagerActivity extends Activity {
         content.addView(button("ویرایش منطق پیشرفته",false,v->openGraph()));
         content.addView(button("بازگشت",false,v->finish()));
         setContentView(scroll);
+        NexoraMotion.revealChildren(content);
     }
 
     private void addSummary() {
@@ -176,6 +177,7 @@ public final class GroupManagerActivity extends Activity {
             edit.setPadding(0,dp(5),0,0);
             LinearLayout.LayoutParams ep=params(-1,dp(38)); ep.topMargin=dp(5);
             card.addView(edit,ep); edit.setOnClickListener(v->editModule(m));
+            NexoraMotion.press(edit);
         }
     }
 
@@ -351,7 +353,7 @@ public final class GroupManagerActivity extends Activity {
     }
     private View button(String label,boolean primary,View.OnClickListener click) {
         TextView v=text(label+"   ›",13,primary?0xFF07131C:TEXT,true); v.setGravity(Gravity.CENTER);
-        v.setBackground(primary?NexoraVisuals.actionButton(this,ACCENT):NexoraVisuals.panel(this,CARD,ACCENT,12)); v.setOnClickListener(click);
+        v.setBackground(primary?NexoraVisuals.actionButton(this,ACCENT):NexoraVisuals.panel(this,CARD,ACCENT,12)); v.setOnClickListener(click); NexoraMotion.press(v);
         LinearLayout.LayoutParams p=params(-1,dp(46)); p.topMargin=dp(9); v.setLayoutParams(p); return v;
     }
     private TextView text(String value,int size,int color,boolean bold) {
