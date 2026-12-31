@@ -236,7 +236,7 @@ public final class BotManagementActivity extends Activity {
                 toast("شناسه ربات مطابقت ندارد؛ انتقال انجام نشد.");
                 return;
             }
-            new AlertDialog.Builder(this)
+            AlertDialog confirmationDialog = new AlertDialog.Builder(this)
                     .setTitle("انتقال مالکیت ربات")
                     .setMessage("مالکیت «" + (bot == null ? botId : bot.optString("display_name", botId))
                             + "» از «" + currentOwnerId + "» به «" + newOwnerId
@@ -248,7 +248,9 @@ public final class BotManagementActivity extends Activity {
                                     "new_owner_user_id", newOwnerId,
                                     "confirmation_bot_id", botId
                             ), this::loadBot))
-                    .show();
+                    .create();
+            confirmationDialog.show();
+            NexoraMotion.animateDialog(confirmationDialog);
         });
     }
 
