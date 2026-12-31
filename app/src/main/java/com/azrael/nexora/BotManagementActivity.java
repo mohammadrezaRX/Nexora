@@ -91,7 +91,9 @@ public final class BotManagementActivity extends Activity {
                             botId = selected.optString("bot_id");
                             loadBot();
                         }
-                    }).setNegativeButton("بستن", null).show();
+                    }).setNegativeButton("بستن", null).create();
+            dialog.show();
+            NexoraMotion.animateDialog(dialog);
         });
     }
 
@@ -271,10 +273,12 @@ public final class BotManagementActivity extends Activity {
             assigned[i] = contains(current, keys[i]);
             labels[i] = (assigned[i] ? "− لغو Role: " : "+ اختصاص Role: ") + keys[i];
         }
-        new AlertDialog.Builder(this).setTitle("Roleهای اکانت " + userId).setItems(labels, (d,which) ->
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Roleهای اکانت " + userId).setItems(labels, (d,which) ->
             mutate("POST", "/accounts/" + encode(userId) + "/roles",
                     json("role_key", keys[which], "enabled", !assigned[which]), this::loadBot))
-            .setNegativeButton("لغو", null).show();
+            .setNegativeButton("لغو", null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog);
     }
 
     private void choosePermissionForRole(String roleKey) {
@@ -298,10 +302,12 @@ public final class BotManagementActivity extends Activity {
             assigned[i] = contains(current, keys[i]);
             labels[i] = (assigned[i] ? "− حذف: " : "+ افزودن: ") + keys[i];
         }
-        new AlertDialog.Builder(this).setTitle("Permissionهای Role: " + roleKey).setItems(labels, (d,which) ->
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Permissionهای Role: " + roleKey).setItems(labels, (d,which) ->
                 mutate("POST", "/roles/" + encode(roleKey) + "/permissions",
                         json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
-                .setNegativeButton("لغو", null).show();
+                .setNegativeButton("لغو", null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog);
     }
 
     private void chooseDirectPermission(String userId) {
@@ -325,10 +331,12 @@ public final class BotManagementActivity extends Activity {
             assigned[i] = contains(current, keys[i]);
             labels[i] = (assigned[i] ? "− لغو مستقیم: " : "+ اعطای مستقیم: ") + keys[i];
         }
-        new AlertDialog.Builder(this).setTitle("Permissionهای مستقیم " + userId)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Permissionهای مستقیم " + userId)
                 .setItems(labels, (d,which) -> mutate("POST", "/accounts/" + encode(userId) + "/permissions",
                         json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
-                .setNegativeButton("لغو", null).show();
+                .setNegativeButton("لغو", null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog);
     }
 
     private boolean contains(JSONArray values, String expected) {
@@ -340,12 +348,14 @@ public final class BotManagementActivity extends Activity {
     private interface ValueAction { void run(String value); }
     private void prompt(String title, String hint, ValueAction action) {
         EditText input = field(hint, "");
-        new AlertDialog.Builder(this).setTitle(title).setView(input)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(input)
                 .setNegativeButton("لغو", null).setPositiveButton("ثبت", (d,w) -> {
                     String value = input.getText().toString().trim();
                     if (value.isEmpty()) toast("مقدار خالی است.");
                     else action.run(value);
-                }).show();
+                }).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog);
     }
 
     private void mutate(String method, String path, JSONObject body, Runnable done) {
