@@ -817,9 +817,10 @@ public final class MainActivity extends Activity {
         drawerScrim.animate().alpha(1f).setDuration(190).start();
         drawer.setVisibility(View.VISIBLE);
         drawer.setAlpha(0f);
+        drawer.setScaleX(0.985f);
         drawer.setTranslationX(-Math.max(dp(40), drawer.getLayoutParams().width * 0.24f));
-        drawer.animate().translationX(0f).alpha(1f).setDuration(230)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        drawer.animate().translationX(0f).scaleX(1f).alpha(1f).setDuration(245)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.45f)).start();
     }
 
     private void closeDrawer() {
@@ -829,10 +830,12 @@ public final class MainActivity extends Activity {
         }
         if (drawer != null && drawer.getVisibility() == View.VISIBLE) {
             drawer.animate().translationX(-Math.max(dp(40), drawer.getLayoutParams().width * 0.24f))
-                    .alpha(0f).setDuration(170)
+                    .scaleX(0.985f).alpha(0f).setDuration(185)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
                     .withEndAction(() -> {
                         drawer.setVisibility(View.GONE);
                         drawer.setTranslationX(0f);
+                        drawer.setScaleX(1f);
                         drawer.setAlpha(1f);
                     }).start();
         }
