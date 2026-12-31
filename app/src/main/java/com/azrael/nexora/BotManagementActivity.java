@@ -29,6 +29,7 @@ import java.util.concurrent.Executors;
 
 /** Live bot management UI. All changes go through the authenticated Management API. */
 public final class BotManagementActivity extends Activity {
+    private static final int ACCENT = 0xFF66DDB2;
     private static final String PREFS = "nexora_management";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -421,7 +422,7 @@ public final class BotManagementActivity extends Activity {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(18), dp(18), dp(18), dp(20));
-        view.setBackgroundColor(0xFF080D17);
+        view.setBackground(NexoraVisuals.backdrop(this, ACCENT));
         content = view;
         return view;
     }
@@ -435,7 +436,8 @@ public final class BotManagementActivity extends Activity {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
-        view.setBackgroundColor(0xFF142235);
+        view.setBackground(NexoraVisuals.panel(this, 0xFF142235, ACCENT, 14));
+        view.setElevation(dp(3));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(8);
         view.setLayoutParams(params);
@@ -453,7 +455,8 @@ public final class BotManagementActivity extends Activity {
         input.setSingleLine(true); input.setText(value); input.setHint(hint);
         input.setTextColor(0xFFEAF7FF); input.setHintTextColor(0xFF7890A5);
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
-        input.setBackgroundColor(0xFF142235);
+        GradientDrawable fieldSurface = NexoraVisuals.panel(this, 0xFF142235, ACCENT, 11);
+        input.setBackground(fieldSurface);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
         input.setLayoutParams(params);
@@ -462,8 +465,9 @@ public final class BotManagementActivity extends Activity {
     private Button button(String label, boolean primary) {
         Button button = new Button(this);
         button.setText(label); button.setTextSize(12); button.setAllCaps(false);
-        button.setTextColor(primary ? 0xFF06131D : 0xFFEAF7FF);
-        button.setBackgroundColor(primary ? 0xFF6ADCF2 : 0xFF20344A);
+        button.setTextColor(primary ? 0xFF092019 : 0xFFEAF7FF);
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, ACCENT)
+                : NexoraVisuals.panel(this, 0xFF20344A, ACCENT, 11));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(2), dp(4), dp(2), dp(4));
         button.setLayoutParams(params);
