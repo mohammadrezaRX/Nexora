@@ -638,11 +638,12 @@ public final class TemplateCustomizationActivity extends Activity {
                 }));
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(roundRect(colorSurface(), colorBorder(), 18));
+            NexoraVisuals.styleDialog(dialog, colorAccent());
             dialog.getWindow().setLayout(Math.min(
                     getResources().getDisplayMetrics().widthPixels - dp(28), dp(520)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        NexoraMotion.animateDialog(dialog, colorAccent());
     }
 
     private LinearLayout formContainer() {
@@ -705,6 +706,7 @@ public final class TemplateCustomizationActivity extends Activity {
                 this, android.R.layout.simple_spinner_item, options);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
+        spinner.setPopupBackgroundDrawable(NexoraVisuals.panel(this, colorSurface(), colorAccent(), 14));
         return spinner;
     }
 
