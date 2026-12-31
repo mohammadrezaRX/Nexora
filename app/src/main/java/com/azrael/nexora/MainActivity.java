@@ -282,7 +282,7 @@ public final class MainActivity extends Activity {
         status.setLineSpacing(dp(1), 1f);
         status.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         status.setPadding(dp(14), dp(5), dp(14), dp(5));
-        status.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        status.setBackground(NexoraVisuals.chip(this, colorAccent(), true));
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(40));
         statusParams.setMargins(dp(10), dp(5), dp(10), dp(5));
         page.addView(status, statusParams);
@@ -322,7 +322,7 @@ public final class MainActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(7), dp(12), dp(7));
-        header.setBackground(gradientRect(colorSurface(), colorCard(), 0, 0));
+        header.setBackground(NexoraVisuals.header(this, colorAccent()));
 
         ImageView brand = new ImageView(this);
         int brandResource = getResources().getIdentifier("logo", "drawable", getPackageName());
@@ -353,7 +353,7 @@ public final class MainActivity extends Activity {
         historyControls.setGravity(Gravity.CENTER);
         historyControls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         historyControls.setPadding(dp(3), dp(3), dp(3), dp(3));
-        historyControls.setBackground(roundRect(colorButton(), colorBorder(), 13));
+        historyControls.setBackground(NexoraVisuals.panelSurface(this, colorButton(), colorAccent(), 13));
 
         undoButton = compactButton("↶");
         undoButton.setTextSize(20);
@@ -385,7 +385,7 @@ public final class MainActivity extends Activity {
         controls.setOrientation(LinearLayout.VERTICAL);
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(dp(5), dp(5), dp(5), dp(5));
-        controls.setBackground(roundRect(colorSurface(), colorBorder(), 17));
+        controls.setBackground(NexoraVisuals.card(this, colorSurface(), colorAccent(), 17));
         controls.setElevation(dp(7));
 
         View plus = iconButton("ic_zoom_in", "بزرگ‌نمایی", () -> canvas.zoomIn());
@@ -410,7 +410,7 @@ public final class MainActivity extends Activity {
         groupActionsButton = compactButton("عملیات");
         groupActionsButton.setTextSize(8.5f);
         groupActionsButton.setContentDescription("تکثیر یا حذف گروه بلوک‌های انتخاب‌شده");
-        groupActionsButton.setBackground(roundRect(colorButton(), colorBorder(), 11));
+        groupActionsButton.setBackground(NexoraVisuals.chip(this, colorAccent(), true));
         LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(dp(48), dp(34));
         actionsParams.topMargin = dp(4);
         controls.addView(groupActionsButton, actionsParams);
@@ -478,7 +478,7 @@ public final class MainActivity extends Activity {
         icon.setColorFilter(colorAccent());
         icon.setPadding(dp(10), dp(10), dp(10), dp(10));
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icon.setBackground(roundRect(colorCard(), colorBorder(), 12));
+        icon.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 12));
         icon.setContentDescription(description);
         icon.setOnClickListener(v -> action.run());
         NexoraMotion.press(icon);
@@ -496,7 +496,7 @@ public final class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(7), dp(5), dp(7), dp(5));
-        bar.setBackground(gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+        bar.setBackground(NexoraVisuals.header(this, colorAccent()));
 
         addBottomAction(bar, "بلوک‌ها", () -> openDrawer());
         addBottomAction(bar, "ذخیره", () -> saveProject());
@@ -512,8 +512,8 @@ public final class MainActivity extends Activity {
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(3), dp(3), dp(3), dp(3));
         int selectedFill = darkMode ? 0x263AC7E4 : 0x1A157FA4;
-        item.setBackground(roundRect(primary ? selectedFill : colorSurface(),
-                primary ? colorAccent() : colorBorder(), 13));
+        item.setBackground(primary ? NexoraVisuals.chip(this, colorAccent(), true)
+                : NexoraVisuals.panelSurface(this, colorSurface(), colorAccent(), 13));
 
         ImageView icon = new ImageView(this);
         String drawableName = "ic_blocks";
@@ -541,7 +541,7 @@ public final class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(16), dp(16), dp(12));
-        panel.setBackground(gradientRect(colorSurface(), colorCard(), 24, colorBorder()));
+        panel.setBackground(NexoraVisuals.card(this, colorSurface(), colorAccent(), 24));
         panel.setElevation(dp(20));
 
         LinearLayout heading = new LinearLayout(this);
@@ -579,7 +579,7 @@ public final class MainActivity extends Activity {
         search.setTextColor(colorText());
         search.setHintTextColor(colorMuted());
         search.setPadding(dp(14), dp(7), dp(14), dp(7));
-        search.setBackground(roundRect(colorButton(), colorBorder(), 14));
+        search.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 14));
         search.setCompoundDrawablePadding(dp(8));
         int searchIcon = getResources().getIdentifier("ic_blocks", "drawable", getPackageName());
         if (searchIcon != 0) {
@@ -719,7 +719,7 @@ public final class MainActivity extends Activity {
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(10), dp(10), dp(10), dp(10));
         item.setMinimumHeight(dp(64));
-        item.setBackground(gradientRect(colorCard(), colorSurface(), 16, colorBorder()));
+        item.setBackground(NexoraVisuals.card(this, colorCard(), colorAccent(), 16));
         item.setElevation(dp(1));
         item.setClickable(true);
         item.setFocusable(true);
@@ -739,8 +739,7 @@ public final class MainActivity extends Activity {
             glyph.setGravity(Gravity.CENTER);
             iconTile = glyph;
         }
-        iconTile.setBackground(roundRect(
-                darkMode ? 0x243AC8E7 : 0x1A157FA4, colorBorder(), 12));
+        iconTile.setBackground(NexoraVisuals.chip(this, colorAccent(), true));
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
         iconParams.setMarginEnd(dp(11));
         item.addView(iconTile, iconParams);
@@ -1391,7 +1390,7 @@ public final class MainActivity extends Activity {
         ConditionForm form = new ConditionForm();
         LinearLayout section = formContainer();
         section.setPadding(dp(12), dp(8), dp(12), dp(8));
-        section.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        section.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 14));
         form.container = section;
 
         TextView heading = text(title, 14, colorText(), true);
@@ -2265,7 +2264,7 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(8), dp(6), dp(8), dp(6));
-        row.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        row.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 12));
         EditText left = addField(row, leftHint, leftValue);
         EditText right = addField(row, rightHint, rightValue);
         if (variableValue) addVariableInsertionRow(row, right);
@@ -2306,7 +2305,7 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(9), dp(7), dp(9), dp(7));
-        row.setBackground(gradientRect(colorCard(), colorSurface(), 12, colorBorder()));
+        row.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 12));
 
         EditText name = addField(row, "نام فیلد؛ مانند name یا price", fieldName);
         Spinner type = spinner(new String[] {"متن", "عدد", "درست / نادرست"});
@@ -2424,7 +2423,7 @@ public final class MainActivity extends Activity {
         LinearLayout browseContainer = new LinearLayout(this);
         browseContainer.setOrientation(LinearLayout.VERTICAL);
         browseContainer.setPadding(dp(10), dp(10), dp(10), dp(8));
-        browseContainer.setBackground(gradientRect(colorCard(), colorSurface(), 14, colorBorder()));
+        browseContainer.setBackground(NexoraVisuals.card(this, colorCard(), colorAccent(), 14));
         fields.addView(text("تنظیم نمایش فهرست", 12, colorText(), true));
         fields.addView(browseContainer);
 
@@ -2802,7 +2801,7 @@ public final class MainActivity extends Activity {
         row.view = new LinearLayout(this);
         row.view.setOrientation(LinearLayout.VERTICAL);
         row.view.setPadding(dp(8), dp(7), dp(8), dp(7));
-        row.view.setBackground(roundRect(colorCard(), colorBorder(), 14));
+        row.view.setBackground(NexoraVisuals.panelSurface(this, colorCard(), colorAccent(), 14));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -2865,7 +2864,7 @@ public final class MainActivity extends Activity {
         cell.view = new LinearLayout(this);
         cell.view.setOrientation(LinearLayout.VERTICAL);
         cell.view.setPadding(dp(5), dp(5), dp(5), dp(5));
-        cell.view.setBackground(roundRect(colorSurface(), colorBorder(), 11));
+        cell.view.setBackground(NexoraVisuals.panelSurface(this, colorSurface(), colorAccent(), 11));
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -2894,7 +2893,7 @@ public final class MainActivity extends Activity {
         cell.label.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
         cell.label.setGravity(Gravity.CENTER);
         cell.label.setPadding(dp(5), dp(3), dp(5), dp(3));
-        cell.label.setBackground(gradientRect(colorCard(), colorSurface(), 8, colorBorder()));
+        cell.label.setBackground(NexoraVisuals.field(this, colorCard(), colorAccent(), 8));
         cell.view.addView(cell.label, new LinearLayout.LayoutParams(-1, dp(38)));
 
         cell.id = new EditText(this);
