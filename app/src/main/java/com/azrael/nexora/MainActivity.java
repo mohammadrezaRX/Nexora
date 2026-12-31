@@ -481,6 +481,7 @@ public final class MainActivity extends Activity {
         icon.setBackground(roundRect(colorCard(), colorBorder(), 12));
         icon.setContentDescription(description);
         icon.setOnClickListener(v -> action.run());
+        NexoraMotion.press(icon);
         return icon;
     }
 
@@ -1107,14 +1108,7 @@ public final class MainActivity extends Activity {
                 row.setOnClickListener(v -> {
                     if (action != null) action.onChoose(index);
                 });
-                row.setOnTouchListener((v, event) -> {
-                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
-                        v.setAlpha(0.72f);
-                    else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
-                            || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
-                        v.setAlpha(1f);
-                    return false;
-                });
+                NexoraMotion.press(row);
             }
         }
         ScrollView scroll = new ScrollView(this);
@@ -1257,6 +1251,7 @@ public final class MainActivity extends Activity {
         params.bottomMargin = dp(7);
         parent.addView(row, params);
         row.setOnClickListener(v -> action.run());
+        NexoraMotion.press(row);
     }
 
     private void confirmDelete(GraphDocument.Node node) {
