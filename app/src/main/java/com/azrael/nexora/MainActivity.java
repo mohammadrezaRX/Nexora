@@ -228,6 +228,7 @@ public final class MainActivity extends Activity {
 
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
+        canvas.setWorkspaceAccent(NexoraVisuals.PRO_VIOLET);
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             if (node == null) {
