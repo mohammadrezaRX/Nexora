@@ -1135,8 +1135,7 @@ public final class MainActivity extends Activity {
         dialog.show();
         NexoraMotion.animateDialog(dialog, colorAccent());
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+            NexoraVisuals.styleDialog(dialog, colorAccent());
             dialog.getWindow().setLayout(Math.min(
                     getResources().getDisplayMetrics().widthPixels - dp(28), dp(480)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1227,8 +1226,7 @@ public final class MainActivity extends Activity {
         dialog.show();
         NexoraMotion.animateDialog(dialog, colorAccent());
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+            NexoraVisuals.styleDialog(dialog, colorAccent());
             dialog.getWindow().setLayout(Math.min(
                     getResources().getDisplayMetrics().widthPixels - dp(28), dp(480)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1242,7 +1240,7 @@ public final class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(gradientRect(colorCard(), colorSurface(), 14, colorBorder()));
+        row.setBackground(NexoraVisuals.card(this, colorCard(), accent, 14));
         TextView icon = text(glyph, 23, accent, true);
         icon.setGravity(Gravity.CENTER);
         row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -1674,8 +1672,7 @@ public final class MainActivity extends Activity {
             chooser.show();
             NexoraMotion.animateDialog(chooser, colorAccent());
             if (chooser.getWindow() != null)
-                chooser.getWindow().setBackgroundDrawable(
-                        gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+                NexoraVisuals.styleDialog(chooser, colorAccent());
         });
     }
 
@@ -3138,8 +3135,7 @@ public final class MainActivity extends Activity {
                     dialog.dismiss();
                 }));
         dialog.show();
-        if (dialog.getWindow() != null)
-            dialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 18, colorBorder()));
+        NexoraMotion.animateDialog(dialog, colorAccent());
     }
 
     private void addFileReceive() {
@@ -4207,7 +4203,7 @@ public final class MainActivity extends Activity {
             dialogSurface.setTranslationY(dp(9));
             dialogSurface.animate().alpha(1f).translationY(0f).setDuration(190)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-            dialog.getWindow().setBackgroundDrawable(gradientRect(colorSurface(), colorCard(), 22, colorBorder()));
+            NexoraVisuals.styleDialog(dialog, colorAccent());
             android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
             window.width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(520));
             window.dimAmount = 0.78f;
@@ -4218,6 +4214,7 @@ public final class MainActivity extends Activity {
                             | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
             dialog.getWindow().setElevation(dp(18));
         }
+        NexoraVisuals.styleDialog(dialog, colorAccent());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colorAccent());
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colorMuted());
     }
