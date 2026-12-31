@@ -139,7 +139,7 @@ public final class EditorModeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setBackground(NexoraVisuals.panel(this, CARD, accent, 18));
+        card.setBackground(NexoraVisuals.card(this, CARD, accent, 18));
         card.setElevation(dp(5));
         card.setAlpha(enabled ? 1f : 0.72f);
         card.setClickable(enabled);
