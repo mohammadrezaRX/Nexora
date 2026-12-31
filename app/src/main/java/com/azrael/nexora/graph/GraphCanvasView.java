@@ -151,6 +151,7 @@ public final class GraphCanvasView extends View {
     private boolean darkMode;
     private ValueAnimator selectionAnimator;
     private ValueAnimator edgeAnimator;
+    private ValueAnimator cameraAnimator;
     private float selectionPulse;
     private float edgePhase;
 
@@ -416,6 +417,7 @@ public final class GraphCanvasView extends View {
     @Override protected void onDetachedFromWindow() {
         if (selectionAnimator != null) selectionAnimator.cancel();
         if (edgeAnimator != null) edgeAnimator.cancel();
+        if (cameraAnimator != null) cameraAnimator.cancel();
         super.onDetachedFromWindow();
     }
 
@@ -441,6 +443,44 @@ public final class GraphCanvasView extends View {
         panX = focusX - worldX * density * zoom;
         panY = focusY - worldY * density * zoom;
         invalidate();
+    }
+
+    /** Smoothly frames the graph when an editor first opens. */
+    public void fitToContentAnimated() {
+        if (graph.nodes.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (GraphDocument.Node node : graph.nodes) {
+            minX = Math.min(minX, node.x);
+            minY = Math.min(minY, node.y);
+            maxX = Math.max(maxX, node.x + NODE_W);
+            maxY = Math.max(maxY, node.y + NODE_H);
+        }
+        float worldW = Math.max(1, maxX - minX);
+        float worldH = Math.max(1, maxY - minY);
+        float availableW = Math.max(dp(120), getWidth() - dp(56));
+        float availableH = Math.max(dp(120), getHeight() - dp(72));
+        final float targetZoom = clamp(Math.min(availableW / (worldW * density),
+                availableH / (worldH * density)), 0.18f, 1.4f);
+        final float targetPanX = (getWidth() - worldW * density * targetZoom) / 2f
+                - minX * density * targetZoom;
+        final float targetPanY = (getHeight() - worldH * density * targetZoom) / 2f
+                - minY * density * targetZoom;
+        if (cameraAnimator != null) cameraAnimator.cancel();
+        final float startZoom = zoom;
+        final float startPanX = panX;
+        final float startPanY = panY;
+        cameraAnimator = ValueAnimator.ofFloat(0f, 1f);
+        cameraAnimator.setDuration(380L);
+        cameraAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f));
+        cameraAnimator.addUpdateListener(animation -> {
+            float t = (float) animation.getAnimatedValue();
+            zoom = startZoom + (targetZoom - startZoom) * t;
+            panX = startPanX + (targetPanX - startPanX) * t;
+            panY = startPanY + (targetPanY - startPanY) * t;
+            invalidate();
+        });
+        cameraAnimator.start();
     }
 
     public void fitToContent() {
@@ -1631,6 +1671,10 @@ public final class GraphCanvasView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && cameraAnimator != null) {
+            cameraAnimator.cancel();
+            cameraAnimator = null;
+        }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)
             refreshNodeLookup();
         scaleDetector.onTouchEvent(event);
