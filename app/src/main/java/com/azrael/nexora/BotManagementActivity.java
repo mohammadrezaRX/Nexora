@@ -488,7 +488,8 @@ public final class BotManagementActivity extends Activity {
         button.setText(label); button.setTextSize(12); button.setAllCaps(false);
         button.setTextColor(primary ? 0xFF092019 : 0xFFEAF7FF);
         button.setBackground(primary ? NexoraVisuals.actionButton(this, ACCENT)
-                : NexoraVisuals.panel(this, 0xFF20344A, ACCENT, 11));
+                : NexoraVisuals.secondaryButton(this, 0xFF20344A, ACCENT));
+        button.setElevation(dp(primary ? 3 : 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(2), dp(4), dp(2), dp(4));
         button.setLayoutParams(params);

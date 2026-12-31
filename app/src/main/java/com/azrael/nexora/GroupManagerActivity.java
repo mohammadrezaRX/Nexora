@@ -359,7 +359,8 @@ public final class GroupManagerActivity extends Activity {
     }
     private View button(String label,boolean primary,View.OnClickListener click) {
         TextView v=text(label+"   ›",13,primary?0xFF07131C:TEXT,true); v.setGravity(Gravity.CENTER);
-        v.setBackground(primary?NexoraVisuals.actionButton(this,ACCENT):NexoraVisuals.panel(this,CARD,ACCENT,12)); v.setOnClickListener(click); NexoraMotion.press(v);
+        v.setBackground(primary?NexoraVisuals.actionButton(this,ACCENT):NexoraVisuals.secondaryButton(this,CARD,ACCENT));
+        v.setElevation(dp(primary?4:1)); v.setOnClickListener(click); NexoraMotion.press(v);
         LinearLayout.LayoutParams p=params(-1,dp(46)); p.topMargin=dp(9); v.setLayoutParams(p); return v;
     }
     private TextView text(String value,int size,int color,boolean bold) {

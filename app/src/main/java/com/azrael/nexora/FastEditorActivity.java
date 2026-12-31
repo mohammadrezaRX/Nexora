@@ -478,7 +478,8 @@ public final class FastEditorActivity extends Activity {
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setTextColor(primary ? 0xFF241A08 : TEXT);
         button.setBackground(primary ? NexoraVisuals.actionButton(this, AMBER)
-                : NexoraVisuals.panel(this, 0xFF1D3449, AMBER, 11));
+                : NexoraVisuals.secondaryButton(this, 0xFF1D3449, AMBER));
+        button.setElevation(dp(primary ? 3 : 1));
         button.setMinHeight(dp(42));
         button.setPadding(dp(9), 0, dp(9), 0);
         NexoraMotion.press(button);

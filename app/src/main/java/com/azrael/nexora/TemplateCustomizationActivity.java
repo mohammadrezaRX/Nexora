@@ -897,7 +897,8 @@ public final class TemplateCustomizationActivity extends Activity {
         button.setTextColor(primary ? 0xFF09201F : colorText());
         button.setPadding(dp(8), dp(4), dp(8), dp(4));
         button.setBackground(primary ? NexoraVisuals.actionButton(this, colorAccent())
-                : NexoraVisuals.panel(this, colorButton(), colorAccent(), 12));
+                : NexoraVisuals.secondaryButton(this, colorButton(), colorAccent()));
+        button.setElevation(dp(primary ? 3 : 1));
         button.setMinHeight(dp(40));
         NexoraMotion.press(button);
         return button;

@@ -4727,9 +4727,9 @@ public final class MainActivity extends Activity {
         button.setLetterSpacing(0.005f);
         button.setTextColor(primary ? 0xFF1B1025 : colorText());
         GradientDrawable surface = primary ? NexoraVisuals.actionButton(this, colorAccent())
-                : NexoraVisuals.panel(this, colorButton(), colorAccent(), 13);
+                : NexoraVisuals.secondaryButton(this, colorButton(), colorAccent());
         button.setBackground(surface);
-        button.setElevation(dp(primary ? 2 : 0));
+        button.setElevation(dp(primary ? 4 : 1));
         button.setStateListAnimator(null);
         NexoraMotion.press(button);
         return button;
@@ -4740,6 +4740,7 @@ public final class MainActivity extends Activity {
         button.setTextSize(16);
         button.setMinHeight(dp(38));
         button.setPadding(0, 0, 0, 0);
+        button.setBackground(NexoraVisuals.compactButton(this, colorButton(), colorAccent()));
         return button;
     }
 

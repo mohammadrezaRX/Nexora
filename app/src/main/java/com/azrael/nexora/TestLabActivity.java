@@ -880,7 +880,8 @@ public final class TestLabActivity extends Activity {
         button.setPadding(dp(8), dp(3), dp(8), dp(3));
         button.setTextColor(primary ? 0xFF07131F : TEXT);
         button.setBackground(primary ? NexoraVisuals.actionButton(this, accentColor)
-                : NexoraVisuals.panel(this, CARD, accentColor, 12));
+                : NexoraVisuals.secondaryButton(this, CARD, accentColor));
+        button.setElevation(dp(primary ? 3 : 1));
         button.setStateListAnimator(null);
         NexoraMotion.press(button);
         return button;

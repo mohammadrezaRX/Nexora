@@ -56,12 +56,12 @@ public final class NexoraVisuals {
 
     /** Reusable raised card with a restrained accent halo and layered edge. */
     public static Drawable card(Context context, int base, int accent, int radiusDp) {
-        return new GlowSurfaceDrawable(context, base, accent, radiusDp, 0x32);
+        return new GlowSurfaceDrawable(context, base, accent, radiusDp, 0x32, radiusDp >= 22);
     }
 
     /** Nested panel for compact sections and grouped editor controls. */
     public static Drawable panelSurface(Context context, int base, int accent, int radiusDp) {
-        return new GlowSurfaceDrawable(context, base, accent, radiusDp, 0x1E);
+        return new GlowSurfaceDrawable(context, base, accent, radiusDp, 0x1E, false);
     }
 
     /** A standard gradient panel, kept as GradientDrawable for existing callers. */
@@ -135,12 +135,40 @@ public final class NexoraVisuals {
         GradientDrawable shape = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[] {
-                        blend(accent, 0xFFFFFFFF, 0.24f),
-                        accent,
-                        blend(accent, 0xFF152236, 0.22f)
+                        blend(accent, 0xFFFFFFFF, 0.30f),
+                        blend(accent, 0xFFFFFFFF, 0.08f),
+                        blend(accent, 0xFF101B2B, 0.20f)
                 });
-        shape.setCornerRadius(dp(context, 12));
-        shape.setStroke(dp(context, 1), withAlpha(blend(accent, 0xFFFFFFFF, 0.42f), 0xD8));
+        // Primary actions are deliberately pill-shaped and visibly brighter than panels.
+        shape.setCornerRadius(dp(context, 19));
+        shape.setStroke(dp(context, 1), withAlpha(blend(accent, 0xFFFFFFFF, 0.56f), 0xEA));
+        return shape;
+    }
+
+    /** Secondary button: an outlined, softly tinted control, not another panel card. */
+    public static GradientDrawable secondaryButton(Context context, int base, int accent) {
+        GradientDrawable shape = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {
+                        blend(base, accent, 0.17f),
+                        blend(base, accent, 0.075f),
+                        blend(base, 0xFF050B13, 0.055f)
+                });
+        shape.setCornerRadius(dp(context, 20));
+        shape.setStroke(dp(context, 1), withAlpha(blend(accent, 0xFFFFFFFF, 0.12f), 0x86));
+        return shape;
+    }
+
+    /** Extra-rounded surface for tiny utility/compact actions. */
+    public static GradientDrawable compactButton(Context context, int base, int accent) {
+        GradientDrawable shape = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {
+                        blend(base, accent, 0.20f),
+                        blend(base, accent, 0.10f)
+                });
+        shape.setCornerRadius(dp(context, 24));
+        shape.setStroke(dp(context, 1), withAlpha(accent, 0x78));
         return shape;
     }
 
@@ -164,7 +192,7 @@ public final class NexoraVisuals {
         window.setAttributes(attributes);
 
         View decor = window.getDecorView();
-        decor.setBackground(new GlowSurfaceDrawable(context, 0xFF101D2D, accent, 21, 0x3A));
+        decor.setBackground(new GlowSurfaceDrawable(context, 0xFF101D2D, accent, 21, 0x3A, false));
         decor.setElevation(dp(context, 18));
 
         if (dialog instanceof AlertDialog) {
@@ -252,6 +280,7 @@ public final class NexoraVisuals {
         private final float density;
         private final int accent;
         private final int glowAlpha;
+        private final boolean drawSweepAccent;
         private final float radius;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF shape = new RectF();
@@ -262,10 +291,12 @@ public final class NexoraVisuals {
         private int drawableAlpha = 255;
         private ColorFilter colorFilter;
 
-        GlowSurfaceDrawable(Context context, int base, int accent, int radiusDp, int glowAlpha) {
+        GlowSurfaceDrawable(Context context, int base, int accent, int radiusDp,
+                            int glowAlpha, boolean drawSweepAccent) {
             density = context.getResources().getDisplayMetrics().density;
             this.accent = accent;
             this.glowAlpha = glowAlpha;
+            this.drawSweepAccent = drawSweepAccent;
             radius = radiusDp * density;
             paint.setDither(true);
             this.base = base;
@@ -299,13 +330,13 @@ public final class NexoraVisuals {
                             0x00080D17
                     },
                     new float[] {0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
-            edgeSweep = new SweepGradient(shape.centerX(), shape.centerY(),
+            edgeSweep = drawSweepAccent ? new SweepGradient(shape.centerX(), shape.centerY(),
                     new int[] {
                             withAlpha(accent, 0x35),
                             withAlpha(0xFFFFFFFF, 0x22),
                             withAlpha(accent, 0x86),
                             withAlpha(accent, 0x35)
-                    }, null);
+                    }, null) : null;
         }
 
         @Override public void draw(Canvas canvas) {
@@ -344,11 +375,15 @@ public final class NexoraVisuals {
                     shape.left + density + railWidth, shape.bottom - radius * 0.78f);
             if (rail.height() > 0) canvas.drawRoundRect(rail, railWidth, railWidth, paint);
 
-            paint.setShader(edgeSweep);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, density * 0.8f));
-            paint.setAlpha(drawableAlpha);
-            canvas.drawArc(shape, 204f, 94f, false, paint);
+            // The orbital highlight is reserved for a few large feature cards.
+            // Compact controls, nested panels and dialogs remain clean and distinct.
+            if (drawSweepAccent && edgeSweep != null) {
+                paint.setShader(edgeSweep);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1f, density * 0.8f));
+                paint.setAlpha(drawableAlpha);
+                canvas.drawArc(shape, 204f, 94f, false, paint);
+            }
 
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
