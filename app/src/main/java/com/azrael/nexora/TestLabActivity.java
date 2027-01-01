@@ -53,7 +53,7 @@ public final class TestLabActivity extends Activity {
     private static final int BORDER = 0xFF25465D;
     private static final int TEXT = 0xFFEAF8FF;
     private static final int MUTED = 0xFF8DA8BA;
-    private static final int ACCENT = 0xFF63E7FF;
+    private int accentColor = NexoraVisuals.BRAND_CYAN;
     private static final int USER_BUBBLE = 0xFF123047;
     private static final int BOT_BUBBLE = 0xFF142131;
 
@@ -86,6 +86,7 @@ public final class TestLabActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         fastMode = getIntent().getBooleanExtra(EXTRA_FAST_MODE, false);
+        accentColor = fastMode ? NexoraVisuals.FAST_AMBER : NexoraVisuals.PRO_VIOLET;
 
         try {
             snapshotFile = resolveSnapshotFile(getIntent().getStringExtra(EXTRA_NXB_PATH));
@@ -118,12 +119,12 @@ public final class TestLabActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setBackgroundColor(BG);
+        root.setBackground(NexoraVisuals.backdrop(this, accentColor));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(12), dp(8), dp(12), dp(8));
-        header.setBackgroundColor(SURFACE);
+        header.setBackground(NexoraVisuals.header(this, accentColor));
 
         Button back = makeButton("بازگشت", false);
         back.setOnClickListener(v -> finish());
@@ -173,7 +174,7 @@ public final class TestLabActivity extends Activity {
         LinearLayout composerBar = new LinearLayout(this);
         composerBar.setGravity(Gravity.CENTER_VERTICAL);
         composerBar.setPadding(dp(8), dp(7), dp(8), dp(7));
-        composerBar.setBackgroundColor(SURFACE);
+        composerBar.setBackground(NexoraVisuals.header(this, accentColor));
 
         composer = new EditText(this);
         composer.setSingleLine(false);
@@ -198,6 +199,7 @@ public final class TestLabActivity extends Activity {
         root.addView(composerBar, new LinearLayout.LayoutParams(-1, dp(64)));
 
         setContentView(root);
+        NexoraMotion.revealChildren(root);
         setComposerEnabled(false);
     }
 
@@ -393,7 +395,7 @@ public final class TestLabActivity extends Activity {
 
     private void renderTrace(JSONObject result) {
         String status = result.optString("status", "unknown");
-        int statusColor = "succeeded".equals(status) ? ACCENT : 0xFFFFB66D;
+        int statusColor = "succeeded".equals(status) ? accentColor : 0xFFFFB66D;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -452,7 +454,7 @@ public final class TestLabActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(11), dp(9), dp(11), dp(9));
         panel.setBackground(shape(SURFACE, BORDER, 13));
-        panel.addView(makeText("وضعیت متغیرها · پس از این اجرا", 11, ACCENT, true));
+        panel.addView(makeText("وضعیت متغیرها · پس از این اجرا", 11, accentColor, true));
 
         String[][] groups = {
                 {"execution", "اجرای جاری"},
@@ -485,7 +487,7 @@ public final class TestLabActivity extends Activity {
                 TextView name = makeText(key, 10, TEXT, true);
                 name.setTextDirection(View.TEXT_DIRECTION_LTR);
                 row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView val = makeText(value, 10, ACCENT, false);
+                TextView val = makeText(value, 10, accentColor, false);
                 val.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
                 val.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 row.addView(val, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -539,7 +541,8 @@ public final class TestLabActivity extends Activity {
     private void showConnectionSettings(boolean required) {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(16), dp(8), dp(16), dp(4));
+        fields.setPadding(dp(14), dp(11), dp(14), dp(11));
+        fields.setBackground(NexoraVisuals.panelSurface(this, SURFACE, accentColor, 15));
 
         TextView hostLabel = makeText("نشانی سرویس محلی", 12, TEXT, true);
         fields.addView(hostLabel);
@@ -551,7 +554,7 @@ public final class TestLabActivity extends Activity {
         hostInput.setHintTextColor(MUTED);
         hostInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         hostInput.setTextDirection(View.TEXT_DIRECTION_LTR);
-        hostInput.setBackground(shape(CARD, BORDER, 10));
+        hostInput.setBackground(NexoraVisuals.field(this, CARD, accentColor, 10));
         hostInput.setPadding(dp(10), dp(7), dp(10), dp(7));
         LinearLayout.LayoutParams hostParams = new LinearLayout.LayoutParams(-1, dp(46));
         hostParams.topMargin = dp(5);
@@ -567,7 +570,7 @@ public final class TestLabActivity extends Activity {
         tokenInput.setHintTextColor(MUTED);
         tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         tokenInput.setTextDirection(View.TEXT_DIRECTION_LTR);
-        tokenInput.setBackground(shape(CARD, BORDER, 10));
+        tokenInput.setBackground(NexoraVisuals.field(this, CARD, accentColor, 10));
         tokenInput.setPadding(dp(10), dp(7), dp(10), dp(7));
         fields.addView(tokenInput, new LinearLayout.LayoutParams(-1, dp(46)));
 
@@ -603,13 +606,14 @@ public final class TestLabActivity extends Activity {
                     }
                 }));
         dialog.show();
+        NexoraMotion.animateDialog(dialog, accentColor);
         Window window = dialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(shape(SURFACE, BORDER, 18));
+            NexoraVisuals.styleDialog(dialog, accentColor);
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28),
                     dp(480)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(accentColor);
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(MUTED);
     }
 
@@ -827,7 +831,7 @@ public final class TestLabActivity extends Activity {
         bubble.setBackground(shape(fromUser ? USER_BUBBLE : BOT_BUBBLE,
                 fromUser ? 0xFF28617A : BORDER, 15));
 
-        TextView who = makeText(sender, 10, fromUser ? ACCENT : MUTED, true);
+        TextView who = makeText(sender, 10, fromUser ? accentColor : MUTED, true);
         bubble.addView(who);
         TextView body = makeText(message, 13, TEXT, false);
         body.setPadding(0, dp(3), 0, 0);
@@ -840,6 +844,7 @@ public final class TestLabActivity extends Activity {
         params.gravity = fromUser ? Gravity.START : Gravity.END;
         params.setMargins(dp(3), dp(4), dp(3), dp(4));
         transcript.addView(bubble, params);
+        NexoraMotion.animateIn(bubble);
         scrollToBottom();
     }
 
@@ -851,6 +856,7 @@ public final class TestLabActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(4), dp(5), dp(4), dp(5));
         transcript.addView(system, params);
+        NexoraMotion.animateIn(system);
         scrollToBottom();
     }
 
@@ -873,18 +879,16 @@ public final class TestLabActivity extends Activity {
         button.setMinHeight(dp(40));
         button.setPadding(dp(8), dp(3), dp(8), dp(3));
         button.setTextColor(primary ? 0xFF07131F : TEXT);
-        button.setBackground(shape(primary ? ACCENT : CARD,
-                primary ? ACCENT : BORDER, 12));
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, accentColor)
+                : NexoraVisuals.secondaryButton(this, CARD, accentColor));
+        button.setElevation(dp(primary ? 3 : 1));
         button.setStateListAnimator(null);
+        NexoraMotion.press(button);
         return button;
     }
 
     private GradientDrawable shape(int fill, int stroke, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(fill);
-        drawable.setCornerRadius(dp(radius));
-        drawable.setStroke(dp(1), stroke);
-        return drawable;
+        return NexoraVisuals.panel(this, fill, accentColor, radius);
     }
 
     private int dp(float value) {

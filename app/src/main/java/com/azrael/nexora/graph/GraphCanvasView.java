@@ -63,6 +63,7 @@ public final class GraphCanvasView extends View {
     private static final String[] OUTPUT_SENT_UNCONFIGURED = {"sent", "unconfigured"};
     private static final String[] OUTPUT_NONE = new String[0];
 
+    private int workspaceAccent = 0xFFC58CF4;
     private GraphDocument graph;
     private final Map<String, GraphDocument.Node> nodeLookup = new HashMap<>();
     private long nodeLookupSignature = Long.MIN_VALUE;
@@ -150,6 +151,7 @@ public final class GraphCanvasView extends View {
     private boolean darkMode;
     private ValueAnimator selectionAnimator;
     private ValueAnimator edgeAnimator;
+    private ValueAnimator cameraAnimator;
     private float selectionPulse;
     private float edgePhase;
 
@@ -241,6 +243,15 @@ public final class GraphCanvasView extends View {
         darkMode = value;
         setBackgroundColor(darkMode ? 0xFF080D17 : 0xFFF2F6FB);
         invalidate();
+    }
+
+    public void setWorkspaceAccent(int color) {
+        workspaceAccent = color;
+        invalidate();
+    }
+
+    private int workspaceAccentWithAlpha(int alpha) {
+        return (workspaceAccent & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
     }
 
     public void setGraph(GraphDocument value) {
@@ -373,15 +384,11 @@ public final class GraphCanvasView extends View {
         selectionPulse = 0f;
         if (node != null) {
             selectionAnimator = ValueAnimator.ofFloat(0f, 1f);
-            selectionAnimator.setDuration(1250);
-            selectionAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            selectionAnimator.setRepeatMode(ValueAnimator.REVERSE);
+            selectionAnimator.setDuration(340);
+            selectionAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
             selectionAnimator.addUpdateListener(animation -> {
-                float next = (float) animation.getAnimatedValue();
-                if ((int) (next * 6f) != (int) (selectionPulse * 6f)) {
-                    selectionPulse = next;
-                    invalidate();
-                }
+                selectionPulse = (float) animation.getAnimatedValue();
+                invalidate();
             });
             selectionAnimator.start();
         }
@@ -393,9 +400,8 @@ public final class GraphCanvasView extends View {
         if (selected != null) setSelectedNode(selected);
         if (!graph.edges.isEmpty()) {
             edgeAnimator = ValueAnimator.ofFloat(0f, 18f);
-            edgeAnimator.setDuration(3600);
-            edgeAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            edgeAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+            edgeAnimator.setDuration(1050);
+            edgeAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.25f));
             edgeAnimator.addUpdateListener(animation -> {
                 float next = (float) animation.getAnimatedValue();
                 if ((int) next != (int) edgePhase) {
@@ -411,31 +417,75 @@ public final class GraphCanvasView extends View {
     @Override protected void onDetachedFromWindow() {
         if (selectionAnimator != null) selectionAnimator.cancel();
         if (edgeAnimator != null) edgeAnimator.cancel();
+        if (cameraAnimator != null) cameraAnimator.cancel();
         super.onDetachedFromWindow();
     }
 
     public void zoomIn() {
-        zoomAround(getWidth() / 2f, getHeight() / 2f, 1.18f);
+        zoomAroundAnimated(getWidth() / 2f, getHeight() / 2f, 1.18f);
     }
 
     public void zoomOut() {
-        zoomAround(getWidth() / 2f, getHeight() / 2f, 1f / 1.18f);
+        zoomAroundAnimated(getWidth() / 2f, getHeight() / 2f, 1f / 1.18f);
     }
 
     public void resetView() {
-        zoom = 0.88f;
-        panX = dp(18);
-        panY = dp(30);
-        invalidate();
+        animateCameraTo(0.88f, dp(18), dp(30), 245L,
+                new android.view.animation.DecelerateInterpolator(1.4f));
     }
 
-    private void zoomAround(float focusX, float focusY, float factor) {
+    private void zoomAroundAnimated(float focusX, float focusY, float factor) {
         float worldX = (focusX - panX) / (density * zoom);
         float worldY = (focusY - panY) / (density * zoom);
-        zoom = clamp(zoom * factor, 0.18f, 6.0f);
-        panX = focusX - worldX * density * zoom;
-        panY = focusY - worldY * density * zoom;
-        invalidate();
+        float targetZoom = clamp(zoom * factor, 0.18f, 6.0f);
+        float targetPanX = focusX - worldX * density * targetZoom;
+        float targetPanY = focusY - worldY * density * targetZoom;
+        animateCameraTo(targetZoom, targetPanX, targetPanY, 190L,
+                new android.view.animation.DecelerateInterpolator(1.55f));
+    }
+
+    private void animateCameraTo(float targetZoom, float targetPanX, float targetPanY,
+                                 long durationMs, android.view.animation.Interpolator interpolator) {
+        if (cameraAnimator != null) cameraAnimator.cancel();
+        final float startZoom = zoom;
+        final float startPanX = panX;
+        final float startPanY = panY;
+        cameraAnimator = ValueAnimator.ofFloat(0f, 1f);
+        cameraAnimator.setDuration(durationMs);
+        cameraAnimator.setInterpolator(interpolator);
+        cameraAnimator.addUpdateListener(animation -> {
+            float t = (float) animation.getAnimatedValue();
+            zoom = startZoom + (targetZoom - startZoom) * t;
+            panX = startPanX + (targetPanX - startPanX) * t;
+            panY = startPanY + (targetPanY - startPanY) * t;
+            invalidate();
+        });
+        cameraAnimator.start();
+    }
+
+    /** Smoothly frames the graph when an editor first opens. */
+    public void fitToContentAnimated() {
+        if (graph.nodes.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (GraphDocument.Node node : graph.nodes) {
+            minX = Math.min(minX, node.x);
+            minY = Math.min(minY, node.y);
+            maxX = Math.max(maxX, node.x + NODE_W);
+            maxY = Math.max(maxY, node.y + NODE_H);
+        }
+        float worldW = Math.max(1, maxX - minX);
+        float worldH = Math.max(1, maxY - minY);
+        float availableW = Math.max(dp(120), getWidth() - dp(56));
+        float availableH = Math.max(dp(120), getHeight() - dp(72));
+        final float targetZoom = clamp(Math.min(availableW / (worldW * density),
+                availableH / (worldH * density)), 0.18f, 1.4f);
+        final float targetPanX = (getWidth() - worldW * density * targetZoom) / 2f
+                - minX * density * targetZoom;
+        final float targetPanY = (getHeight() - worldH * density * targetZoom) / 2f
+                - minY * density * targetZoom;
+        animateCameraTo(targetZoom, targetPanX, targetPanY, 380L,
+                new android.view.animation.DecelerateInterpolator(1.35f));
     }
 
     public void fitToContent() {
@@ -581,8 +631,8 @@ public final class GraphCanvasView extends View {
                 (visibleLeft + visibleRight) * 0.52f,
                 (visibleTop + visibleBottom) * 0.34f,
                 Math.max(visibleRight - visibleLeft, visibleBottom - visibleTop) * 0.78f,
-                darkMode ? new int[] {0x1D295179, 0x00080D17}
-                        : new int[] {0x167A9AC5, 0x00F2F6FB},
+                darkMode ? new int[] {workspaceAccentWithAlpha(0x25), workspaceAccentWithAlpha(0x0B), 0x00080D17}
+                        : new int[] {workspaceAccentWithAlpha(0x18), workspaceAccentWithAlpha(0x08), 0x00F2F6FB},
                 null, android.graphics.Shader.TileMode.CLAMP));
         canvas.drawRect(visibleLeft, visibleTop, visibleRight, visibleBottom, paint);
         paint.setShader(null);
@@ -766,7 +816,8 @@ public final class GraphCanvasView extends View {
     }
     private void drawNode(Canvas canvas, GraphDocument.Node node) {
         int accent = colorFor(node.kind);
-        int fill = darkMode ? 0xFF122033 : 0xFFFBFCFF;
+        int fill = blendColor(darkMode ? 0xFF111B2A : 0xFFFBFCFF,
+                accent, darkMode ? 0.17f : 0.075f);
         int textColor = darkMode ? 0xFFF0F7FF : 0xFF18283C;
         nodeBoundsScratch.set(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
         RectF rect = nodeBoundsScratch;
@@ -782,7 +833,8 @@ public final class GraphCanvasView extends View {
         canvas.drawRoundRect(rect, 18, 18, paint);
         paint.setShader(null);
 
-        paint.setColor(darkMode ? 0x19FFFFFF : 0x28FFFFFF);
+        paint.setColor(withAlpha(blendColor(accent, 0xFFFFFFFF, 0.16f),
+                darkMode ? 0x32 : 0x1B));
         scratchRect.set(rect.left + 2, rect.top + 2, rect.right - 2, rect.top + 27);
         canvas.drawRoundRect(scratchRect, 16, 16, paint);
 
@@ -794,16 +846,17 @@ public final class GraphCanvasView extends View {
         paint.setStyle(Paint.Style.STROKE);
         boolean selectedInGroup = selectedNodeIds.contains(node.id);
         if (node == selected) {
-            paint.setColor((0x006ADCF2) | ((int) (0x1C + selectionPulse * 0x28) << 24));
+            paint.setColor(workspaceAccentWithAlpha((int) (0x1C + selectionPulse * 0x28)));
             paint.setStrokeWidth(8f + selectionPulse * 2.5f);
             canvas.drawRoundRect(rect, 18, 18, paint);
-            paint.setColor(0xFF9CEFFF);
+            paint.setColor(workspaceAccent);
             paint.setStrokeWidth(2f + selectionPulse * 0.8f);
         } else if (selectedInGroup) {
-            paint.setColor(0xFF6ADCF2);
+            paint.setColor(workspaceAccent);
             paint.setStrokeWidth(2.0f);
         } else {
-            paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
+            paint.setColor(unreachable ? 0xFFFFB36D
+                    : blendColor(darkMode ? accent : 0xFFB9C8D8, accent, darkMode ? 0.92f : 0.58f));
             paint.setStrokeWidth(unreachable ? 2.1f : 1.0f);
             if (unreachable) paint.setPathEffect(UNREACHABLE_DASH);
         }
@@ -811,7 +864,7 @@ public final class GraphCanvasView extends View {
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
 
-        paint.setColor(darkMode ? 0x263CDAF0 : 0x172563EB);
+        paint.setColor(withAlpha(accent, darkMode ? 0x3A : 0x24));
         scratchRect.set(rect.left + 13, rect.top + 12, rect.left + 43, rect.top + 42);
         canvas.drawRoundRect(scratchRect, 10, 10, paint);
         drawNodeIcon(canvas, node, rect.left + 13, rect.top + 12, accent);
@@ -886,163 +939,427 @@ public final class GraphCanvasView extends View {
         }
     }
 
+    /**
+     * Compact Lucide-style vector glyphs for every supported graph block.
+     * They are drawn directly on the canvas, so the icon library adds no runtime
+     * dependency, bitmap atlas, or per-node resource decoding.
+     */
     private void drawNodeIcon(Canvas canvas, GraphDocument.Node node, float x, float y, int accent) {
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(1.8f);
+        paint.setStrokeWidth(1.85f);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setColor(darkMode ? 0xFF8CEBFF : accent);
-        paint.setShadowLayer(dp(2), 0, 0, darkMode ? 0x557BEAFF : 0x332563EB);
+        paint.setColor(darkMode ? blendColor(accent, 0xFFFFFFFF, 0.16f) : accent);
+        // Avoid a permanent glow on every node; selection and workspace accents carry focus.
         Path path = iconPath;
         path.reset();
-        if ("message.send_keypad".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 5, y + 4, x + 25, y + 26, 4, 4);
-            canvas.drawLine(x + 15, y + 5, x + 15, y + 25, paint);
-            canvas.drawLine(x + 6, y + 15, x + 24, y + 15, paint);
-        } else if ("logic.condition".equals(node.kind)) {
-            path.moveTo(x + 15, y + 3); path.lineTo(x + 27, y + 15);
-            path.lineTo(x + 15, y + 27); path.lineTo(x + 3, y + 15); path.close();
-            canvas.drawPath(path, paint);
-            canvas.drawCircle(x + 15, y + 15, 2, paint);
-        } else if ("trigger.message".equals(node.kind)) {
-            canvas.drawCircle(x + 15, y + 15, 8, paint);
-            canvas.drawCircle(x + 15, y + 15, 2.5f, paint);
-            canvas.drawLine(x + 15, y + 1, x + 15, y + 4, paint);
-            canvas.drawLine(x + 15, y + 26, x + 15, y + 29, paint);
-            canvas.drawLine(x + 1, y + 15, x + 4, y + 15, paint);
-            canvas.drawLine(x + 26, y + 15, x + 29, y + 15, paint);
-        } else if ("data.set_variable".equals(node.kind)) {
-            // A named value: a compact card with a variable marker and value line.
-            drawRoundRectScratch(canvas, x + 4, y + 5, x + 26, y + 25, 5, 5);
-            canvas.drawCircle(x + 10, y + 12, 2.3f, paint);
-            canvas.drawLine(x + 15, y + 11, x + 22, y + 11, paint);
-            canvas.drawLine(x + 8, y + 19, x + 22, y + 19, paint);
-        } else if ("data.modify_variable".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 4, y + 4, x + 26, y + 26, 5, 5);
-            String op = node.config.optString("operation", "increment");
-            String symbol = "increment".equals(op) || "add".equals(op) || "set".equals(op) ? "+" :
-                    ("decrement".equals(op) || "subtract".equals(op) ? "−" :
-                    ("multiply".equals(op) ? "×" : ("divide".equals(op) ? "÷" : "−")));
-            paint.setStyle(Paint.Style.FILL);
-            paint.setTextSize(17f);
-            paint.setFakeBoldText(true);
-            canvas.drawText(symbol, x + 9f, y + 22f, paint);
-            paint.setFakeBoldText(false);
-            paint.setStyle(Paint.Style.STROKE);
-            canvas.drawLine(x + 18, y + 10, x + 23, y + 10, paint);
-            canvas.drawLine(x + 18, y + 15, x + 23, y + 15, paint);
-            canvas.drawLine(x + 18, y + 20, x + 23, y + 20, paint);
-        } else if ("data.set_conversation".equals(node.kind)) {
-            drawOvalScratch(canvas, x + 5, y + 4, x + 25, y + 11);
-            canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
-            canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
-            drawArcScratch(canvas, x + 5, y + 11, x + 25, y + 18, 0, 180, false);
-            drawArcScratch(canvas, x + 5, y + 18, x + 25, y + 26, 0, 180, false);
-        } else if ("data.delete_conversation".equals(node.kind)) {
-            drawOvalScratch(canvas, x + 4, y + 4, x + 22, y + 10);
-            canvas.drawLine(x + 4, y + 8, x + 4, y + 22, paint);
-            canvas.drawLine(x + 22, y + 8, x + 22, y + 22, paint);
-            drawArcScratch(canvas, x + 4, y + 17, x + 22, y + 25, 0, 180, false);
-            canvas.drawLine(x + 19, y + 14, x + 27, y + 22, paint);
-            canvas.drawLine(x + 27, y + 14, x + 19, y + 22, paint);
-        } else if (node.kind.startsWith("support.")) {
-            drawArcScratch(canvas, x + 4, y + 3, x + 26, y + 25, 205, 130, false);
-            drawRoundRectScratch(canvas, x + 3, y + 14, x + 8, y + 23, 2, 2);
-            drawRoundRectScratch(canvas, x + 22, y + 14, x + 27, y + 23, 2, 2);
-            canvas.drawLine(x + 8, y + 24, x + 18, y + 27, paint);
-        } else if ("message.remove_keypad".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 4, y + 5, x + 26, y + 25, 4, 4);
-            canvas.drawLine(x + 9, y + 15, x + 21, y + 15, paint);
-        } else if ("flow.repeat".equals(node.kind)) {
-            drawArcScratch(canvas, x + 5, y + 5, x + 25, y + 25, 42, 285, false);
-            path.moveTo(x + 21, y + 4); path.lineTo(x + 27, y + 7); path.lineTo(x + 21, y + 11);
-            canvas.drawPath(path, paint);
-        } else if ("flow.while".equals(node.kind)) {
-            path.moveTo(x + 15, y + 3); path.lineTo(x + 27, y + 15);
-            path.lineTo(x + 15, y + 27); path.lineTo(x + 3, y + 15); path.close();
-            canvas.drawPath(path, paint);
-            drawArcScratch(canvas, x + 9, y + 9, x + 21, y + 21, 205, 235, false);
-        } else if ("flow.once".equals(node.kind) || "flow.delay".equals(node.kind)) {
-            canvas.drawCircle(x + 15, y + 15, 11, paint);
-            canvas.drawLine(x + 15, y + 15, x + 15, y + 8, paint);
-            canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
-            if ("flow.once".equals(node.kind)) {
-                canvas.drawLine(x + 21, y + 4, x + 26, y + 8, paint);
-                canvas.drawLine(x + 26, y + 8, x + 22, y + 13, paint);
-            }
-        } else if (node.kind.startsWith("file.")) {
-            path.moveTo(x + 3, y + 9); path.lineTo(x + 12, y + 9);
-            path.lineTo(x + 15, y + 12); path.lineTo(x + 27, y + 12);
-            path.lineTo(x + 25, y + 25); path.lineTo(x + 5, y + 25); path.close();
-            canvas.drawPath(path, paint);
-            if ("file.receive".equals(node.kind)) {
-                canvas.drawLine(x + 15, y + 3, x + 15, y + 18, paint);
-                path.reset(); path.moveTo(x + 10, y + 13); path.lineTo(x + 15, y + 18); path.lineTo(x + 20, y + 13);
-                canvas.drawPath(path, paint);
-            } else if ("file.send".equals(node.kind)) {
-                canvas.drawLine(x + 15, y + 20, x + 15, y + 5, paint);
-                path.reset(); path.moveTo(x + 10, y + 10); path.lineTo(x + 15, y + 5); path.lineTo(x + 20, y + 10);
-                canvas.drawPath(path, paint);
-            } else if ("file.delete".equals(node.kind)) {
-                canvas.drawLine(x + 10, y + 15, x + 20, y + 23, paint);
-                canvas.drawLine(x + 20, y + 15, x + 10, y + 23, paint);
-            } else if ("file.exists".equals(node.kind)) {
-                canvas.drawLine(x + 10, y + 18, x + 14, y + 22, paint);
-                canvas.drawLine(x + 14, y + 22, x + 22, y + 14, paint);
-            } else if ("file.inspect".equals(node.kind)) {
-                canvas.drawCircle(x + 16, y + 16, 5, paint);
-                canvas.drawLine(x + 20, y + 20, x + 26, y + 26, paint);
-            } else if ("file.list".equals(node.kind)) {
-                canvas.drawLine(x + 9, y + 15, x + 22, y + 15, paint);
-                canvas.drawLine(x + 9, y + 19, x + 22, y + 19, paint);
-            } else if ("file.project".equals(node.kind)) {
-                canvas.drawLine(x + 9, y + 16, x + 23, y + 16, paint);
-                canvas.drawLine(x + 9, y + 20, x + 19, y + 20, paint);
-            }
-        } else if ("data.record".equals(node.kind) || "data.store".equals(node.kind)) {
-            drawOvalScratch(canvas, x + 5, y + 4, x + 25, y + 11);
-            canvas.drawLine(x + 5, y + 8, x + 5, y + 23, paint);
-            canvas.drawLine(x + 25, y + 8, x + 25, y + 23, paint);
-            drawArcScratch(canvas, x + 5, y + 18, x + 25, y + 26, 0, 180, false);
-            drawArcScratch(canvas, x + 5, y + 11, x + 25, y + 18, 0, 180, false);
-        } else if (node.kind.startsWith("time.")) {
-            canvas.drawCircle(x + 15, y + 15, 10, paint);
-            canvas.drawLine(x + 15, y + 8, x + 15, y + 15, paint);
-            canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
-            canvas.drawCircle(x + 15, y + 15, 1.4f, paint);
-        } else if ("value.generate".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 5, y + 5, x + 25, y + 25, 5, 5);
-            canvas.drawCircle(x + 10, y + 10, 1.6f, paint);
-            canvas.drawCircle(x + 20, y + 10, 1.6f, paint);
-            canvas.drawCircle(x + 15, y + 15, 1.6f, paint);
-            canvas.drawCircle(x + 10, y + 20, 1.6f, paint);
-            canvas.drawCircle(x + 20, y + 20, 1.6f, paint);
-        } else if ("flow.end".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 7, y + 7, x + 23, y + 23, 3, 3);
-        } else if ("input.capture".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
-            path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
-            canvas.drawPath(path, paint);
-            canvas.drawLine(x + 9, y + 11, x + 21, y + 11, paint);
-            canvas.drawLine(x + 9, y + 16, x + 18, y + 16, paint);
-        } else if ("message.send_text".equals(node.kind)) {
-            drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
-            path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28); path.lineTo(x + 14, y + 22);
-            canvas.drawPath(path, paint);
-            canvas.drawLine(x + 8, y + 11, x + 22, y + 11, paint);
-            canvas.drawLine(x + 8, y + 16, x + 18, y + 16, paint);
-        } else {
-            canvas.drawLine(x + 7, y + 8, x + 23, y + 8, paint);
-            canvas.drawLine(x + 7, y + 22, x + 23, y + 22, paint);
-            canvas.drawCircle(x + 7, y + 15, 2.5f, paint);
-            canvas.drawCircle(x + 23, y + 15, 2.5f, paint);
-            canvas.drawCircle(x + 15, y + 15, 2.5f, paint);
+
+        switch (node.kind) {
+            case "trigger.message":
+                canvas.drawCircle(x + 15, y + 15, 7.2f, paint);
+                canvas.drawCircle(x + 15, y + 15, 2.2f, paint);
+                canvas.drawLine(x + 15, y + 1, x + 15, y + 4, paint);
+                canvas.drawLine(x + 15, y + 26, x + 15, y + 29, paint);
+                canvas.drawLine(x + 1, y + 15, x + 4, y + 15, paint);
+                canvas.drawLine(x + 26, y + 15, x + 29, y + 15, paint);
+                break;
+
+            case "message.send_text":
+                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
+                path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28);
+                path.lineTo(x + 15, y + 22); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 8, y + 10, x + 22, y + 10, paint);
+                canvas.drawLine(x + 8, y + 15, x + 18, y + 15, paint);
+                break;
+
+            case "message.send_keypad":
+                drawRoundRectScratch(canvas, x + 6, y + 2, x + 24, y + 28, 4, 4);
+                canvas.drawLine(x + 10, y + 8, x + 20, y + 8, paint);
+                for (int row = 0; row < 3; row++)
+                    for (int col = 0; col < 2; col++)
+                        canvas.drawCircle(x + 11 + col * 7, y + 13 + row * 5, 1.1f, paint);
+                canvas.drawLine(x + 12, y + 25, x + 18, y + 25, paint);
+                break;
+
+            case "message.remove_keypad":
+                drawRoundRectScratch(canvas, x + 6, y + 2, x + 24, y + 28, 4, 4);
+                canvas.drawLine(x + 10, y + 8, x + 20, y + 8, paint);
+                canvas.drawLine(x + 10, y + 13, x + 20, y + 13, paint);
+                canvas.drawCircle(x + 12, y + 19, 1.1f, paint);
+                canvas.drawCircle(x + 17, y + 19, 1.1f, paint);
+                canvas.drawLine(x + 19, y + 24, x + 27, y + 24, paint);
+                break;
+
+            case "logic.condition":
+                path.moveTo(x + 15, y + 2); path.lineTo(x + 28, y + 15);
+                path.lineTo(x + 15, y + 28); path.lineTo(x + 2, y + 15);
+                path.close(); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 15, y + 8, x + 15, y + 16, paint);
+                canvas.drawCircle(x + 15, y + 21, 1, paint);
+                break;
+
+            case "template.customization":
+                canvas.drawLine(x + 4, y + 7, x + 26, y + 7, paint);
+                canvas.drawLine(x + 4, y + 15, x + 26, y + 15, paint);
+                canvas.drawLine(x + 4, y + 23, x + 26, y + 23, paint);
+                canvas.drawCircle(x + 11, y + 7, 2.7f, paint);
+                canvas.drawCircle(x + 20, y + 15, 2.7f, paint);
+                canvas.drawCircle(x + 9, y + 23, 2.7f, paint);
+                break;
+
+            case "template.form_field":
+                // Form field: label plus an editable input underline and caret.
+                canvas.drawCircle(x + 7, y + 8, 2, paint);
+                canvas.drawLine(x + 12, y + 8, x + 25, y + 8, paint);
+                canvas.drawLine(x + 5, y + 16, x + 25, y + 16, paint);
+                canvas.drawLine(x + 5, y + 23, x + 20, y + 23, paint);
+                canvas.drawLine(x + 23, y + 19, x + 23, y + 27, paint);
+                break;
+
+            case "template.output":
+                drawRoundRectScratch(canvas, x + 3, y + 4, x + 22, y + 26, 4, 4);
+                canvas.drawLine(x + 9, y + 11, x + 17, y + 11, paint);
+                canvas.drawLine(x + 9, y + 16, x + 17, y + 16, paint);
+                canvas.drawLine(x + 16, y + 21, x + 27, y + 21, paint);
+                path.moveTo(x + 22, y + 16); path.lineTo(x + 27, y + 21);
+                path.lineTo(x + 22, y + 26); canvas.drawPath(path, paint);
+                break;
+
+            case "data.set_variable":
+                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 26, 5, 5);
+                paint.setStyle(Paint.Style.FILL); paint.setTextSize(15);
+                paint.setFakeBoldText(true); canvas.drawText("x", x + 8, y + 20, paint);
+                paint.setFakeBoldText(false); paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(x + 17, y + 11, x + 23, y + 11, paint);
+                canvas.drawLine(x + 17, y + 17, x + 23, y + 17, paint);
+                break;
+
+            case "data.modify_variable":
+                // Arithmetic operation: a paired plus/minus control, distinct from assignment.
+                canvas.drawCircle(x + 10, y + 10, 6.2f, paint);
+                canvas.drawLine(x + 7, y + 10, x + 13, y + 10, paint);
+                canvas.drawLine(x + 10, y + 7, x + 10, y + 13, paint);
+                canvas.drawCircle(x + 21, y + 21, 6.2f, paint);
+                canvas.drawLine(x + 18, y + 21, x + 24, y + 21, paint);
+                break;
+
+            case "data.set_conversation":
+                drawDatabaseIcon(canvas, x, y);
+                canvas.drawLine(x + 22, y + 5, x + 28, y + 5, paint);
+                canvas.drawLine(x + 25, y + 2, x + 25, y + 8, paint);
+                break;
+
+            case "data.delete_conversation":
+                drawDatabaseIcon(canvas, x, y);
+                canvas.drawLine(x + 21, y + 3, x + 28, y + 10, paint);
+                canvas.drawLine(x + 28, y + 3, x + 21, y + 10, paint);
+                break;
+
+            case "data.record":
+                path.moveTo(x + 6, y + 3); path.lineTo(x + 20, y + 3);
+                path.lineTo(x + 25, y + 8); path.lineTo(x + 25, y + 27);
+                path.lineTo(x + 6, y + 27); path.close(); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 10, y + 13, x + 21, y + 13, paint);
+                canvas.drawLine(x + 10, y + 18, x + 18, y + 18, paint);
+                canvas.drawCircle(x + 10, y + 23, 1.5f, paint);
+                break;
+
+            case "data.store":
+                drawDatabaseIcon(canvas, x, y);
+                canvas.drawLine(x + 8, y + 15, x + 22, y + 15, paint);
+                break;
+
+            case "time.now":
+                drawClockIcon(canvas, x, y);
+                break;
+
+            case "time.format":
+                drawRoundRectScratch(canvas, x + 3, y + 5, x + 27, y + 26, 4, 4);
+                canvas.drawLine(x + 3, y + 11, x + 27, y + 11, paint);
+                canvas.drawLine(x + 9, y + 2, x + 9, y + 8, paint);
+                canvas.drawLine(x + 21, y + 2, x + 21, y + 8, paint);
+                canvas.drawLine(x + 8, y + 16, x + 12, y + 16, paint);
+                canvas.drawLine(x + 16, y + 16, x + 20, y + 16, paint);
+                canvas.drawLine(x + 8, y + 21, x + 12, y + 21, paint);
+                break;
+
+            case "time.diff":
+                canvas.drawCircle(x + 11, y + 15, 8, paint);
+                canvas.drawCircle(x + 22, y + 15, 5, paint);
+                canvas.drawLine(x + 11, y + 10, x + 11, y + 15, paint);
+                canvas.drawLine(x + 11, y + 15, x + 14, y + 17, paint);
+                canvas.drawLine(x + 18, y + 22, x + 27, y + 22, paint);
+                break;
+
+            case "value.generate":
+                drawRoundRectScratch(canvas, x + 3, y + 3, x + 27, y + 27, 5, 5);
+                canvas.drawCircle(x + 9, y + 9, 1.5f, paint);
+                canvas.drawCircle(x + 21, y + 9, 1.5f, paint);
+                canvas.drawCircle(x + 15, y + 15, 1.5f, paint);
+                canvas.drawCircle(x + 9, y + 21, 1.5f, paint);
+                canvas.drawCircle(x + 21, y + 21, 1.5f, paint);
+                break;
+
+            case "flow.delay":
+                path.moveTo(x + 6, y + 4); path.lineTo(x + 24, y + 4);
+                path.lineTo(x + 20, y + 12); path.lineTo(x + 10, y + 12);
+                path.close(); canvas.drawPath(path, paint);
+                path.reset(); path.moveTo(x + 10, y + 16); path.lineTo(x + 20, y + 16);
+                path.lineTo(x + 24, y + 26); path.lineTo(x + 6, y + 26);
+                path.close(); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 10, y + 13, x + 20, y + 13, paint);
+                break;
+
+            case "input.capture":
+                // Incoming answer: a reply bubble with a visible input caret.
+                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 23, 5, 5);
+                path.moveTo(x + 9, y + 23); path.lineTo(x + 6, y + 28);
+                path.lineTo(x + 16, y + 23); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 9, y + 10, x + 9, y + 18, paint);
+                canvas.drawLine(x + 9, y + 18, x + 22, y + 18, paint);
+                canvas.drawLine(x + 22, y + 10, x + 22, y + 18, paint);
+                canvas.drawLine(x + 16, y + 10, x + 16, y + 18, paint);
+                break;
+
+            case "flow.repeat":
+                drawArcScratch(canvas, x + 4, y + 4, x + 26, y + 26, 35, 290, false);
+                path.moveTo(x + 21, y + 3); path.lineTo(x + 28, y + 6);
+                path.lineTo(x + 22, y + 11); canvas.drawPath(path, paint);
+                break;
+
+            case "flow.while":
+                path.moveTo(x + 15, y + 2); path.lineTo(x + 28, y + 15);
+                path.lineTo(x + 15, y + 28); path.lineTo(x + 2, y + 15);
+                path.close(); canvas.drawPath(path, paint);
+                drawArcScratch(canvas, x + 8, y + 8, x + 22, y + 22, 35, 270, false);
+                break;
+
+            case "flow.once":
+                path.moveTo(x + 15, y + 2); path.lineTo(x + 26, y + 7);
+                path.lineTo(x + 24, y + 20); path.lineTo(x + 15, y + 28);
+                path.lineTo(x + 6, y + 20); path.lineTo(x + 4, y + 7);
+                path.close(); canvas.drawPath(path, paint);
+                path.reset(); path.moveTo(x + 9, y + 15); path.lineTo(x + 13, y + 19);
+                path.lineTo(x + 21, y + 10); canvas.drawPath(path, paint);
+                break;
+
+            case "flow.end":
+                drawRoundRectScratch(canvas, x + 5, y + 5, x + 25, y + 25, 4, 4);
+                canvas.drawLine(x + 10, y + 15, x + 20, y + 15, paint);
+                break;
+
+            case "file.receive":
+                drawFolderIcon(canvas, x, y);
+                canvas.drawLine(x + 15, y + 4, x + 15, y + 17, paint);
+                path.moveTo(x + 10, y + 13); path.lineTo(x + 15, y + 18);
+                path.lineTo(x + 20, y + 13); canvas.drawPath(path, paint);
+                break;
+
+            case "file.project":
+                drawFolderIcon(canvas, x, y);
+                canvas.drawLine(x + 10, y + 15, x + 13, y + 18, paint);
+                canvas.drawLine(x + 13, y + 18, x + 10, y + 21, paint);
+                canvas.drawLine(x + 18, y + 21, x + 22, y + 21, paint);
+                break;
+
+            case "file.send":
+                drawFolderIcon(canvas, x, y);
+                canvas.drawLine(x + 15, y + 19, x + 15, y + 6, paint);
+                path.moveTo(x + 10, y + 11); path.lineTo(x + 15, y + 6);
+                path.lineTo(x + 20, y + 11); canvas.drawPath(path, paint);
+                break;
+
+            case "file.inspect":
+                drawFileIcon(canvas, x, y);
+                canvas.drawCircle(x + 18, y + 19, 5, paint);
+                canvas.drawLine(x + 22, y + 23, x + 27, y + 28, paint);
+                break;
+
+            case "file.exists":
+                drawFileIcon(canvas, x, y);
+                path.moveTo(x + 10, y + 18); path.lineTo(x + 14, y + 22);
+                path.lineTo(x + 22, y + 13); canvas.drawPath(path, paint);
+                break;
+
+            case "file.delete":
+                drawFileIcon(canvas, x, y);
+                canvas.drawLine(x + 12, y + 15, x + 22, y + 25, paint);
+                canvas.drawLine(x + 22, y + 15, x + 12, y + 25, paint);
+                break;
+
+            case "file.list":
+                drawFileIcon(canvas, x, y);
+                canvas.drawCircle(x + 10, y + 12, 1, paint);
+                canvas.drawCircle(x + 10, y + 17, 1, paint);
+                canvas.drawCircle(x + 10, y + 22, 1, paint);
+                canvas.drawLine(x + 14, y + 12, x + 22, y + 12, paint);
+                canvas.drawLine(x + 14, y + 17, x + 22, y + 17, paint);
+                canvas.drawLine(x + 14, y + 22, x + 22, y + 22, paint);
+                break;
+
+            case "support.ticket_create":
+                drawTicketIcon(canvas, x, y);
+                canvas.drawLine(x + 18, y + 15, x + 26, y + 15, paint);
+                canvas.drawLine(x + 22, y + 11, x + 22, y + 19, paint);
+                break;
+
+            case "support.ticket_lookup":
+                drawTicketIcon(canvas, x, y);
+                canvas.drawCircle(x + 20, y + 18, 4, paint);
+                canvas.drawLine(x + 23, y + 21, x + 27, y + 25, paint);
+                break;
+
+            case "support.ticket_update":
+                drawTicketIcon(canvas, x, y);
+                drawArcScratch(canvas, x + 15, y + 8, x + 27, y + 22, 35, 260, false);
+                path.moveTo(x + 24, y + 7); path.lineTo(x + 28, y + 11);
+                path.lineTo(x + 22, y + 12); canvas.drawPath(path, paint);
+                break;
+
+            case "support.handoff":
+                drawArcScratch(canvas, x + 4, y + 3, x + 26, y + 26, 205, 130, false);
+                drawRoundRectScratch(canvas, x + 2, y + 14, x + 7, y + 23, 2, 2);
+                drawRoundRectScratch(canvas, x + 23, y + 14, x + 28, y + 23, 2, 2);
+                canvas.drawLine(x + 8, y + 24, x + 18, y + 27, paint);
+                break;
+
+            case "group.moderate_message":
+                drawShieldIcon(canvas, x, y);
+                path.moveTo(x + 9, y + 15); path.lineTo(x + 13, y + 19);
+                path.lineTo(x + 21, y + 10); canvas.drawPath(path, paint);
+                break;
+
+            case "group.slow_mode":
+                drawGaugeIcon(canvas, x, y);
+                break;
+
+            case "group.check_admin":
+                drawShieldIcon(canvas, x, y);
+                path.moveTo(x + 15, y + 6); path.lineTo(x + 17, y + 11);
+                path.lineTo(x + 23, y + 11); path.lineTo(x + 18, y + 15);
+                path.lineTo(x + 20, y + 21); path.lineTo(x + 15, y + 17);
+                path.lineTo(x + 10, y + 21); path.lineTo(x + 12, y + 15);
+                path.lineTo(x + 7, y + 11); path.lineTo(x + 13, y + 11);
+                path.close(); canvas.drawPath(path, paint);
+                break;
+
+            case "group.delete_message":
+                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
+                path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28);
+                path.lineTo(x + 15, y + 22); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 17, y + 9, x + 23, y + 15, paint);
+                canvas.drawLine(x + 23, y + 9, x + 17, y + 15, paint);
+                break;
+
+            case "group.ban_member":
+                drawPersonIcon(canvas, x, y);
+                canvas.drawLine(x + 3, y + 26, x + 27, y + 3, paint);
+                break;
+
+            case "group.unban_member":
+                drawPersonIcon(canvas, x, y);
+                path.moveTo(x + 17, y + 20); path.lineTo(x + 21, y + 24);
+                path.lineTo(x + 28, y + 16); canvas.drawPath(path, paint);
+                break;
+
+            case "group.get_member":
+                drawPersonIcon(canvas, x, y);
+                break;
+
+            case "group.member_count":
+                canvas.drawCircle(x + 10, y + 9, 4, paint);
+                canvas.drawCircle(x + 21, y + 9, 4, paint);
+                drawArcScratch(canvas, x + 2, y + 12, x + 18, y + 28, 185, 170, false);
+                drawArcScratch(canvas, x + 13, y + 12, x + 29, y + 28, 185, 170, false);
+                break;
+
+            case "group.get_administrators":
+                canvas.drawCircle(x + 9, y + 13, 4, paint);
+                canvas.drawCircle(x + 21, y + 13, 4, paint);
+                drawArcScratch(canvas, x + 2, y + 15, x + 18, y + 29, 185, 170, false);
+                drawArcScratch(canvas, x + 12, y + 15, x + 28, y + 29, 185, 170, false);
+                path.moveTo(x + 8, y + 5); path.lineTo(x + 10, y + 1);
+                path.lineTo(x + 13, y + 5); path.lineTo(x + 15, y + 1);
+                path.lineTo(x + 18, y + 5); canvas.drawPath(path, paint);
+                break;
+
+            default:
+                // Unknown extension blocks get a clear plug/connector glyph.
+                canvas.drawCircle(x + 15, y + 15, 7, paint);
+                canvas.drawLine(x + 15, y + 1, x + 15, y + 8, paint);
+                canvas.drawLine(x + 15, y + 22, x + 15, y + 29, paint);
+                canvas.drawLine(x + 1, y + 15, x + 8, y + 15, paint);
+                canvas.drawLine(x + 22, y + 15, x + 29, y + 15, paint);
+                break;
         }
+
         paint.clearShadowLayer();
         paint.setStyle(Paint.Style.FILL);
+        paint.setFakeBoldText(false);
     }
 
-    private void drawFarsiText(Canvas canvas, String value, float x, float y,
+    private void drawDatabaseIcon(Canvas canvas, float x, float y) {
+        drawOvalScratch(canvas, x + 4, y + 3, x + 24, y + 10);
+        canvas.drawLine(x + 4, y + 7, x + 4, y + 23, paint);
+        canvas.drawLine(x + 24, y + 7, x + 24, y + 23, paint);
+        drawArcScratch(canvas, x + 4, y + 16, x + 24, y + 24, 0, 180, false);
+        drawArcScratch(canvas, x + 4, y + 10, x + 24, y + 17, 0, 180, false);
+    }
+
+    private void drawClockIcon(Canvas canvas, float x, float y) {
+        canvas.drawCircle(x + 15, y + 15, 10, paint);
+        canvas.drawLine(x + 15, y + 8, x + 15, y + 15, paint);
+        canvas.drawLine(x + 15, y + 15, x + 21, y + 18, paint);
+        canvas.drawCircle(x + 15, y + 15, 1.2f, paint);
+    }
+
+    private void drawFolderIcon(Canvas canvas, float x, float y) {
+        Path path = iconPath;
+        path.reset();
+        path.moveTo(x + 3, y + 8); path.lineTo(x + 12, y + 8);
+        path.lineTo(x + 15, y + 11); path.lineTo(x + 27, y + 11);
+        path.lineTo(x + 25, y + 25); path.lineTo(x + 5, y + 25);
+        path.close(); canvas.drawPath(path, paint);
+    }
+
+    private void drawFileIcon(Canvas canvas, float x, float y) {
+        Path path = iconPath;
+        path.reset();
+        path.moveTo(x + 7, y + 3); path.lineTo(x + 19, y + 3);
+        path.lineTo(x + 25, y + 9); path.lineTo(x + 25, y + 27);
+        path.lineTo(x + 7, y + 27); path.close(); canvas.drawPath(path, paint);
+        canvas.drawLine(x + 19, y + 3, x + 19, y + 9, paint);
+        canvas.drawLine(x + 19, y + 9, x + 25, y + 9, paint);
+    }
+
+    private void drawTicketIcon(Canvas canvas, float x, float y) {
+        drawRoundRectScratch(canvas, x + 3, y + 6, x + 27, y + 24, 4, 4);
+        canvas.drawLine(x + 10, y + 7, x + 10, y + 23, paint);
+        canvas.drawCircle(x + 10, y + 15, 1.1f, paint);
+    }
+
+    private void drawShieldIcon(Canvas canvas, float x, float y) {
+        Path path = iconPath;
+        path.reset();
+        path.moveTo(x + 15, y + 2); path.lineTo(x + 26, y + 7);
+        path.lineTo(x + 24, y + 20); path.lineTo(x + 15, y + 28);
+        path.lineTo(x + 6, y + 20); path.lineTo(x + 4, y + 7);
+        path.close(); canvas.drawPath(path, paint);
+    }
+
+    private void drawGaugeIcon(Canvas canvas, float x, float y) {
+        drawArcScratch(canvas, x + 3, y + 5, x + 27, y + 28, 185, 170, false);
+        canvas.drawLine(x + 15, y + 17, x + 22, y + 10, paint);
+        canvas.drawCircle(x + 15, y + 17, 2, paint);
+        canvas.drawLine(x + 7, y + 24, x + 23, y + 24, paint);
+    }
+
+    private void drawPersonIcon(Canvas canvas, float x, float y) {
+        canvas.drawCircle(x + 15, y + 9, 5, paint);
+        drawArcScratch(canvas, x + 4, y + 13, x + 26, y + 29, 185, 170, false);
+    }
+
+        private void drawFarsiText(Canvas canvas, String value, float x, float y,
                                float width, float size, int color, boolean bold, int maxLines) {
         if (value == null || value.length() == 0) return;
         int layoutWidth = Math.max(1, (int) width);
@@ -1130,12 +1447,12 @@ public final class GraphCanvasView extends View {
     private void drawSelectionRectangle(Canvas canvas) {
         if (selectionRect == null) return;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(darkMode ? 0x263FCBE8 : 0x22318FBD);
+        paint.setColor(workspaceAccentWithAlpha(darkMode ? 0x26 : 0x22));
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.8f);
         paint.setPathEffect(SELECTION_DASH);
-        paint.setColor(darkMode ? 0xFF6ADCF2 : 0xFF167FA5);
+        paint.setColor(workspaceAccent);
         canvas.drawRoundRect(selectionRect, 6f, 6f, paint);
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
@@ -1152,7 +1469,7 @@ public final class GraphCanvasView extends View {
         connectionPreviewPath.reset();
         connectionPreviewPath.moveTo(sx, sy);
         connectionPreviewPath.cubicTo(sx, (sy + ey) / 2f, ex, (sy + ey) / 2f, ex, ey);
-        paint.setColor(0xFF638BFF);
+        paint.setColor(workspaceAccent);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f);
         canvas.drawPath(connectionPreviewPath, paint);
@@ -1167,54 +1484,70 @@ public final class GraphCanvasView extends View {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
+    private int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
+    private int blendColor(int from, int to, float amount) {
+        float t = Math.max(0f, Math.min(1f, amount));
+        int a = Math.round(((from >>> 24) & 255) * (1f - t) + ((to >>> 24) & 255) * t);
+        int r = Math.round(((from >>> 16) & 255) * (1f - t) + ((to >>> 16) & 255) * t);
+        int g = Math.round(((from >>> 8) & 255) * (1f - t) + ((to >>> 8) & 255) * t);
+        int b = Math.round((from & 255) * (1f - t) + (to & 255) * t);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
     private int colorFor(String kind) {
+        int semantic;
         switch (kind) {
-            case "trigger.message": return 0xFF63E7FF;
-            case "logic.condition": return 0xFFC28CFF;
-            case "template.customization": return 0xFF52D6C7;
-            case "template.form_field": return 0xFF63B8FF;
-            case "template.output": return 0xFF55E6B5;
-            case "message.send_text": return 0xFF55E6B5;
-            case "message.send_keypad": return 0xFF64B9FF;
-            case "message.remove_keypad": return 0xFF8DA8BA;
-            case "data.set_variable": return 0xFFFFB85C;
-            case "data.modify_variable": return 0xFFBC91FF;
-            case "data.set_conversation": return 0xFF72CDA7;
-            case "data.delete_conversation": return 0xFFFF829C;
-            case "data.record": return 0xFFFFB85C;
-            case "data.store": return 0xFFFFB85C;
-            case "time.now": return 0xFF67D9EC;
-            case "time.format": return 0xFF67D9EC;
-            case "time.diff": return 0xFF67D9EC;
-            case "value.generate": return 0xFFBC91FF;
-            case "flow.delay": return 0xFFA9B8CD;
-            case "input.capture": return 0xFF67D9EC;
-            case "flow.repeat": return 0xFF9B8CFF;
-            case "flow.while": return 0xFF9B8CFF;
-            case "flow.once": return 0xFF67D9EC;
-            case "flow.end": return 0xFFFF829C;
-            case "file.receive": return 0xFF70C7FF;
-            case "file.project": return 0xFF70C7FF;
-            case "file.send": return 0xFF70C7FF;
-            case "file.inspect": return 0xFF70C7FF;
-            case "file.exists": return 0xFF70C7FF;
-            case "file.delete": return 0xFFFF829C;
-            case "file.list": return 0xFF70C7FF;
-            case "support.ticket_create": return 0xFFFFB86B;
-            case "support.ticket_lookup": return 0xFF99A8FF;
-            case "support.ticket_update": return 0xFFFF9A78;
-            case "support.handoff": return 0xFFFF87BD;
-            case "group.moderate_message": return 0xFFFFB86B;
-            case "group.slow_mode": return 0xFFFFB86B;
-            case "group.check_admin": return 0xFFB18CFF;
-            case "group.delete_message": return 0xFFFF829C;
-            case "group.ban_member": return 0xFFFF9A78;
-            case "group.unban_member": return 0xFF72CDA7;
+            case "trigger.message": semantic = 0xFF63E7FF; break;
+            case "logic.condition": semantic = 0xFFC28CFF; break;
+            case "template.customization": semantic = 0xFF52D6C7; break;
+            case "template.form_field": semantic = 0xFF63B8FF; break;
+            case "template.output": semantic = 0xFF55E6B5; break;
+            case "message.send_text": semantic = 0xFF55E6B5; break;
+            case "message.send_keypad": semantic = 0xFF64B9FF; break;
+            case "message.remove_keypad": semantic = 0xFF8DA8BA; break;
+            case "data.set_variable": semantic = 0xFFFFB85C; break;
+            case "data.modify_variable": semantic = 0xFFBC91FF; break;
+            case "data.set_conversation": semantic = 0xFF72CDA7; break;
+            case "data.delete_conversation": semantic = 0xFFFF829C; break;
+            case "data.record":
+            case "data.store": semantic = 0xFFFFB85C; break;
+            case "time.now":
+            case "time.format":
+            case "time.diff": semantic = 0xFF67D9EC; break;
+            case "value.generate": semantic = 0xFFBC91FF; break;
+            case "flow.delay": semantic = 0xFFA9B8CD; break;
+            case "input.capture": semantic = 0xFF67D9EC; break;
+            case "flow.repeat":
+            case "flow.while": semantic = 0xFF9B8CFF; break;
+            case "flow.once": semantic = 0xFF67D9EC; break;
+            case "flow.end": semantic = 0xFFFF829C; break;
+            case "file.receive":
+            case "file.project":
+            case "file.send":
+            case "file.inspect":
+            case "file.exists":
+            case "file.list": semantic = 0xFF70C7FF; break;
+            case "file.delete": semantic = 0xFFFF829C; break;
+            case "support.ticket_create": semantic = 0xFFFFB86B; break;
+            case "support.ticket_lookup": semantic = 0xFF99A8FF; break;
+            case "support.ticket_update": semantic = 0xFFFF9A78; break;
+            case "support.handoff": semantic = 0xFFFF87BD; break;
+            case "group.moderate_message": semantic = 0xFFFFB86B; break;
+            case "group.slow_mode": semantic = 0xFFFFB86B; break;
+            case "group.check_admin": semantic = 0xFFB18CFF; break;
+            case "group.delete_message": semantic = 0xFFFF829C; break;
+            case "group.ban_member": semantic = 0xFFFF9A78; break;
+            case "group.unban_member": semantic = 0xFF72CDA7; break;
             case "group.get_member":
             case "group.member_count":
-            case "group.get_administrators": return 0xFF70C7FF;
-            default: return 0xFF63E7FF;
+            case "group.get_administrators": semantic = 0xFF70C7FF; break;
+            default: semantic = workspaceAccent; break;
         }
+        // Keep semantic distinctions, but pull every node toward its workspace palette.
+        return blendColor(semantic, workspaceAccent, 0.34f);
     }
 
     private String titleFor(GraphDocument.Node node) {
@@ -1626,6 +1959,10 @@ public final class GraphCanvasView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && cameraAnimator != null) {
+            cameraAnimator.cancel();
+            cameraAnimator = null;
+        }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)
             refreshNodeLookup();
         scaleDetector.onTouchEvent(event);
@@ -1661,7 +1998,6 @@ public final class GraphCanvasView extends View {
         }
 
         if (multiTouch || event.getPointerCount() > 1) {
-            int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_POINTER_UP) {
                 int remainingPointers = event.getPointerCount() - 1;
                 if (remainingPointers == 1) {

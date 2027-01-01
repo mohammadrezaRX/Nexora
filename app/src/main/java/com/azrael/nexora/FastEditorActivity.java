@@ -103,13 +103,13 @@ public final class FastEditorActivity extends Activity {
     private void buildScreen(String projectName, String welcome, String fallback) {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackground(NexoraVisuals.backdrop(this, AMBER));
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(16), dp(8), dp(16), dp(8));
-        header.setBackgroundColor(SURFACE);
+        header.setBackground(NexoraVisuals.header(this, AMBER));
         TextView title = text("ساخت سریع ربات", 16, TEXT, true);
         title.setLetterSpacing(0.08f);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1f));
@@ -191,7 +191,7 @@ public final class FastEditorActivity extends Activity {
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setPadding(dp(12), dp(9), dp(12), dp(9));
-        footer.setBackgroundColor(SURFACE);
+        footer.setBackground(NexoraVisuals.header(this, AMBER));
 
         Button test = smallButton("▶  آزمایش ربات", true);
         test.setOnClickListener(v -> openTestLab());
@@ -220,6 +220,7 @@ public final class FastEditorActivity extends Activity {
         root.addView(footer);
 
         setContentView(root);
+        NexoraMotion.revealChildren(root);
     }
 
     private void renderButtonCards() {
@@ -231,7 +232,8 @@ public final class FastEditorActivity extends Activity {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(12), dp(11), dp(12), dp(12));
-            card.setBackground(panel(CARD, BORDER, 14));
+            card.setBackground(NexoraVisuals.card(this, CARD, AMBER, 14));
+            card.setElevation(dp(3));
 
             LinearLayout header = new LinearLayout(this);
             header.setGravity(Gravity.CENTER_VERTICAL);
@@ -270,6 +272,7 @@ public final class FastEditorActivity extends Activity {
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
             if (i > 0) cardParams.topMargin = dp(9);
             buttonContainer.addView(card, cardParams);
+            NexoraMotion.animateIn(card);
         }
         if (buttonCount != null) buttonCount.setText(buttons.size() + " / ۲۰");
     }
@@ -453,7 +456,7 @@ public final class FastEditorActivity extends Activity {
         edit.setTextColor(TEXT);
         edit.setTextSize(13);
         edit.setPadding(dp(12), dp(9), dp(12), dp(9));
-        edit.setBackground(panel(SURFACE, BORDER, 11));
+        edit.setBackground(NexoraVisuals.field(this, SURFACE, AMBER, 11));
         edit.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         edit.setGravity(Gravity.RIGHT | (multiline ? Gravity.TOP : Gravity.CENTER_VERTICAL));
         if (multiline) {
@@ -473,10 +476,13 @@ public final class FastEditorActivity extends Activity {
         button.setTextSize(12);
         button.setAllCaps(false);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setTextColor(primary ? 0xFF06131D : TEXT);
-        button.setBackground(panel(primary ? CYAN : 0xFF1D3449, primary ? CYAN : BORDER, 11));
+        button.setTextColor(primary ? 0xFF241A08 : TEXT);
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, AMBER)
+                : NexoraVisuals.secondaryButton(this, 0xFF1D3449, AMBER));
+        button.setElevation(dp(primary ? 3 : 1));
         button.setMinHeight(dp(42));
         button.setPadding(dp(9), 0, dp(9), 0);
+        NexoraMotion.press(button);
         return button;
     }
 
@@ -496,11 +502,7 @@ public final class FastEditorActivity extends Activity {
     }
 
     private GradientDrawable panel(int color, int stroke, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
-        if (stroke != 0) shape.setStroke(dp(1), stroke);
-        return shape;
+        return NexoraVisuals.panel(this, color, AMBER, radius);
     }
 
     private void addGap(LinearLayout parent, int height) {
@@ -513,7 +515,9 @@ public final class FastEditorActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
         params.topMargin = dp(19);
         params.bottomMargin = dp(17);
-        gap.setBackgroundColor(BORDER);
+        GradientDrawable divider = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {0x00FFC45C, 0x665C492B, 0x00FFC45C});
+        gap.setBackground(divider);
         parent.addView(gap, params);
     }
 

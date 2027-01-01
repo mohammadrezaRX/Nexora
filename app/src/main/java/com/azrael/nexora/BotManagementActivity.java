@@ -3,6 +3,7 @@ package com.azrael.nexora;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -29,6 +30,7 @@ import java.util.concurrent.Executors;
 
 /** Live bot management UI. All changes go through the authenticated Management API. */
 public final class BotManagementActivity extends Activity {
+    private static final int ACCENT = 0xFF66DDB2;
     private static final String PREFS = "nexora_management";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -82,14 +84,16 @@ public final class BotManagementActivity extends Activity {
                 JSONObject bot = bots.optJSONObject(i);
                 labels[i] = bot.optString("display_name", "ربات") + "  ·  " + bot.optString("status");
             }
-            new AlertDialog.Builder(this).setTitle("انتخاب ربات")
-                    .setItems(labels, (dialog, which) -> {
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("انتخاب ربات")
+                    .setItems(labels, (d, which) -> {
                         JSONObject selected = bots.optJSONObject(which);
                         if (selected != null) {
                             botId = selected.optString("bot_id");
                             loadBot();
                         }
-                    }).setNegativeButton("بستن", null).show();
+                    }).setNegativeButton("بستن", null).create();
+            dialog.show();
+            NexoraMotion.animateDialog(dialog, ACCENT);
         });
     }
 
@@ -162,9 +166,8 @@ public final class BotManagementActivity extends Activity {
             toggle.setOnClickListener(v -> mutate("PATCH", "/accounts/" + encode(userId),
                     json("is_active", !active), this::loadBot));
             assign.setOnClickListener(v -> chooseRole(userId));
-            remove.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("این اکانت و تخصیص‌های آن حذف شود؟")
-                    .setNegativeButton("لغو", null).setPositiveButton("حذف", (d,w) ->
-                            mutate("DELETE", "/accounts/" + encode(userId), null, this::loadBot)).show());
+            remove.setOnClickListener(v -> confirmAction("این اکانت و تخصیص‌های آن حذف شود؟", "حذف",
+                    () -> mutate("DELETE", "/accounts/" + encode(userId), null, this::loadBot)));
         }
 
         addText(root, "Permissionها", 18, true);
@@ -181,10 +184,9 @@ public final class BotManagementActivity extends Activity {
             Button delete = button("حذف Permission", false);
             row.addView(delete);
             String key = item.optString("permission_key");
-            delete.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setMessage("Permission حذف شود؟ تخصیص‌های وابسته نیز حذف می‌شوند.")
-                    .setNegativeButton("لغو", null).setPositiveButton("حذف", (d,w) ->
-                            mutate("DELETE", "/permissions/" + encode(key), null, this::loadBot)).show());
+            delete.setOnClickListener(v -> confirmAction(
+                    "Permission حذف شود؟ تخصیص‌های وابسته نیز حذف می‌شوند.", "حذف",
+                    () -> mutate("DELETE", "/permissions/" + encode(key), null, this::loadBot)));
             root.addView(row);
         }
 
@@ -205,9 +207,8 @@ public final class BotManagementActivity extends Activity {
             row.addView(permission);
             row.addView(delete);
             permission.setOnClickListener(v -> choosePermissionForRole(key));
-            delete.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Role حذف شود؟")
-                    .setNegativeButton("لغو", null).setPositiveButton("حذف", (d,w) ->
-                            mutate("DELETE", "/roles/" + encode(key), null, this::loadBot)).show());
+            delete.setOnClickListener(v -> confirmAction("Role حذف شود؟", "حذف",
+                    () -> mutate("DELETE", "/roles/" + encode(key), null, this::loadBot)));
             root.addView(row);
         }
         Button back = button("بازگشت به اتصال", false);
@@ -232,7 +233,7 @@ public final class BotManagementActivity extends Activity {
                 toast("شناسه ربات مطابقت ندارد؛ انتقال انجام نشد.");
                 return;
             }
-            new AlertDialog.Builder(this)
+            AlertDialog confirmationDialog = new AlertDialog.Builder(this)
                     .setTitle("انتقال مالکیت ربات")
                     .setMessage("مالکیت «" + (bot == null ? botId : bot.optString("display_name", botId))
                             + "» از «" + currentOwnerId + "» به «" + newOwnerId
@@ -244,7 +245,9 @@ public final class BotManagementActivity extends Activity {
                                     "new_owner_user_id", newOwnerId,
                                     "confirmation_bot_id", botId
                             ), this::loadBot))
-                    .show();
+                    .create();
+            confirmationDialog.show();
+            NexoraMotion.animateDialog(confirmationDialog, ACCENT);
         });
     }
 
@@ -269,10 +272,12 @@ public final class BotManagementActivity extends Activity {
             assigned[i] = contains(current, keys[i]);
             labels[i] = (assigned[i] ? "− لغو Role: " : "+ اختصاص Role: ") + keys[i];
         }
-        new AlertDialog.Builder(this).setTitle("Roleهای اکانت " + userId).setItems(labels, (d,which) ->
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Roleهای اکانت " + userId).setItems(labels, (d,which) ->
             mutate("POST", "/accounts/" + encode(userId) + "/roles",
                     json("role_key", keys[which], "enabled", !assigned[which]), this::loadBot))
-            .setNegativeButton("لغو", null).show();
+            .setNegativeButton("لغو", null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void choosePermissionForRole(String roleKey) {
@@ -296,10 +301,12 @@ public final class BotManagementActivity extends Activity {
             assigned[i] = contains(current, keys[i]);
             labels[i] = (assigned[i] ? "− حذف: " : "+ افزودن: ") + keys[i];
         }
-        new AlertDialog.Builder(this).setTitle("Permissionهای Role: " + roleKey).setItems(labels, (d,which) ->
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Permissionهای Role: " + roleKey).setItems(labels, (d,which) ->
                 mutate("POST", "/roles/" + encode(roleKey) + "/permissions",
                         json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
-                .setNegativeButton("لغو", null).show();
+                .setNegativeButton("لغو", null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void chooseDirectPermission(String userId) {
@@ -323,10 +330,12 @@ public final class BotManagementActivity extends Activity {
             assigned[i] = contains(current, keys[i]);
             labels[i] = (assigned[i] ? "− لغو مستقیم: " : "+ اعطای مستقیم: ") + keys[i];
         }
-        new AlertDialog.Builder(this).setTitle("Permissionهای مستقیم " + userId)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Permissionهای مستقیم " + userId)
                 .setItems(labels, (d,which) -> mutate("POST", "/accounts/" + encode(userId) + "/permissions",
                         json("permission_key", keys[which], "enabled", !assigned[which]), this::loadBot))
-                .setNegativeButton("لغو", null).show();
+                .setNegativeButton("لغو", null).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private boolean contains(JSONArray values, String expected) {
@@ -335,15 +344,27 @@ public final class BotManagementActivity extends Activity {
         return false;
     }
 
+    private void confirmAction(String message, String positiveLabel, Runnable action) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setMessage(message)
+                .setNegativeButton("لغو", null)
+                .setPositiveButton(positiveLabel, (d, which) -> action.run())
+                .create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog, ACCENT);
+    }
+
     private interface ValueAction { void run(String value); }
     private void prompt(String title, String hint, ValueAction action) {
         EditText input = field(hint, "");
-        new AlertDialog.Builder(this).setTitle(title).setView(input)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(input)
                 .setNegativeButton("لغو", null).setPositiveButton("ثبت", (d,w) -> {
                     String value = input.getText().toString().trim();
                     if (value.isEmpty()) toast("مقدار خالی است.");
                     else action.run(value);
-                }).show();
+                }).create();
+        dialog.show();
+        NexoraMotion.animateDialog(dialog, ACCENT);
     }
 
     private void mutate(String method, String path, JSONObject body, Runnable done) {
@@ -421,7 +442,7 @@ public final class BotManagementActivity extends Activity {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(18), dp(18), dp(18), dp(20));
-        view.setBackgroundColor(0xFF080D17);
+        view.setBackground(NexoraVisuals.backdrop(this, ACCENT));
         content = view;
         return view;
     }
@@ -430,12 +451,14 @@ public final class BotManagementActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.addView(view);
         setContentView(scroll);
+        NexoraMotion.revealChildren(view);
     }
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
-        view.setBackgroundColor(0xFF142235);
+        view.setBackground(NexoraVisuals.card(this, 0xFF142235, ACCENT, 14));
+        view.setElevation(dp(3));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(8);
         view.setLayoutParams(params);
@@ -453,7 +476,8 @@ public final class BotManagementActivity extends Activity {
         input.setSingleLine(true); input.setText(value); input.setHint(hint);
         input.setTextColor(0xFFEAF7FF); input.setHintTextColor(0xFF7890A5);
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
-        input.setBackgroundColor(0xFF142235);
+        GradientDrawable fieldSurface = NexoraVisuals.field(this, 0xFF142235, ACCENT, 11);
+        input.setBackground(fieldSurface);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
         input.setLayoutParams(params);
@@ -462,11 +486,14 @@ public final class BotManagementActivity extends Activity {
     private Button button(String label, boolean primary) {
         Button button = new Button(this);
         button.setText(label); button.setTextSize(12); button.setAllCaps(false);
-        button.setTextColor(primary ? 0xFF06131D : 0xFFEAF7FF);
-        button.setBackgroundColor(primary ? 0xFF6ADCF2 : 0xFF20344A);
+        button.setTextColor(primary ? 0xFF092019 : 0xFFEAF7FF);
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, ACCENT)
+                : NexoraVisuals.secondaryButton(this, 0xFF20344A, ACCENT));
+        button.setElevation(dp(primary ? 3 : 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(dp(2), dp(4), dp(2), dp(4));
         button.setLayoutParams(params);
+        NexoraMotion.press(button);
         return button;
     }
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }

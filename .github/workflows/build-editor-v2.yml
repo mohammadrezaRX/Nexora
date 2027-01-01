@@ -2,7 +2,7 @@ name: Nexora Editor V2 APK Build
 
 on:
   push:
-    branches: [editor-v2, foundation-primitives-editor, access-control-editor, management-ownership, template-customization-workflow]
+    branches: [editor-v2, foundation-primitives-editor, access-control-editor, management-ownership, template-customization-workflow, design/visual-identity-2]
   workflow_dispatch:
 
 permissions:

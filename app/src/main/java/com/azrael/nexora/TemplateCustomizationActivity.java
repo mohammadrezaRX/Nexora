@@ -115,11 +115,13 @@ public final class TemplateCustomizationActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(10), dp(8), dp(10), dp(8));
-        root.setBackgroundColor(colorBackground());
+        root.setBackground(NexoraVisuals.backdrop(this, NexoraVisuals.GROUP_TEAL));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(6), dp(8), dp(6));
+        header.setBackground(NexoraVisuals.header(this, NexoraVisuals.GROUP_TEAL));
         TextView heading = text("محفظهٔ شخصی‌سازی", 18, colorText(), true);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
         Button save = button("ذخیره", true);
@@ -150,6 +152,7 @@ public final class TemplateCustomizationActivity extends Activity {
         status = text("این گراف شروع مستقل دارد. ورودی‌های فرم، شرط‌ها و خروجی‌های نهایی را اینجا بساز.", 11, colorMuted(), false);
         canvas = new GraphCanvasView(this, graph);
         canvas.setDarkMode(darkMode);
+        canvas.setWorkspaceAccent(NexoraVisuals.GROUP_TEAL);
         canvas.setUnreachableNodeIds(graph.unreachableNodeIds());
         canvas.setSelectionListener(node -> {
             if (node == null) {
@@ -202,11 +205,12 @@ public final class TemplateCustomizationActivity extends Activity {
         root.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
 
         setContentView(root);
+        NexoraMotion.revealChildren(root);
         getWindow().setStatusBarColor(colorBackground());
         getWindow().setNavigationBarColor(colorBackground());
         getWindow().getDecorView().setSystemUiVisibility(
                 darkMode ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        canvas.post(() -> canvas.fitToContent());
+        canvas.post(() -> canvas.fitToContentAnimated());
         refreshDiagnostics("ویرایشگر داخلی آماده است.");
     }
 
@@ -535,7 +539,7 @@ public final class TemplateCustomizationActivity extends Activity {
         options.add("حذف");
         options.add("لغو");
         String[] items = options.toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle(label(node.kind)).setItems(items, (dialog, which) -> {
+        AlertDialog optionsDialog = new AlertDialog.Builder(this).setTitle(label(node.kind)).setItems(items, (dialog, which) -> {
             String selected = items[which];
             if ("لغو".equals(selected)) return;
             if ("حذف".equals(selected)) {
@@ -552,7 +556,9 @@ public final class TemplateCustomizationActivity extends Activity {
             } else if ("data.set_variable".equals(node.kind)) {
                 editLocalVariable(node);
             }
-        }).show();
+        }).create();
+        optionsDialog.show();
+        NexoraMotion.animateDialog(optionsDialog, colorAccent());
     }
 
     private void editLocalVariable(GraphDocument.Node node) {
@@ -632,17 +638,19 @@ public final class TemplateCustomizationActivity extends Activity {
                 }));
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(roundRect(colorSurface(), colorBorder(), 18));
+            NexoraVisuals.styleDialog(dialog, colorAccent());
             dialog.getWindow().setLayout(Math.min(
                     getResources().getDisplayMetrics().widthPixels - dp(28), dp(520)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        NexoraMotion.animateDialog(dialog, colorAccent());
     }
 
     private LinearLayout formContainer() {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(8), dp(8), dp(8), dp(8));
+        fields.setPadding(dp(12), dp(11), dp(12), dp(11));
+        fields.setBackground(NexoraVisuals.panelSurface(this, colorSurface(), colorAccent(), 15));
         return fields;
     }
 
@@ -661,7 +669,7 @@ public final class TemplateCustomizationActivity extends Activity {
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
         input.setPadding(dp(11), dp(7), dp(11), dp(7));
-        input.setBackground(roundRect(colorButton(), colorBorder(), 10));
+        input.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 10));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(44));
         params.bottomMargin = dp(6);
         input.setLayoutParams(params);
@@ -685,7 +693,7 @@ public final class TemplateCustomizationActivity extends Activity {
         input.setTextColor(colorText());
         input.setHintTextColor(colorMuted());
         input.setPadding(dp(11), dp(8), dp(11), dp(8));
-        input.setBackground(roundRect(colorButton(), colorBorder(), 10));
+        input.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 10));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(7);
         parent.addView(input, params);
@@ -694,10 +702,30 @@ public final class TemplateCustomizationActivity extends Activity {
 
     private Spinner spinner(String[] options) {
         Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, options);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_spinner_item, options) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                TextView value = (TextView) super.getView(position, convertView, parent);
+                value.setTextColor(colorText());
+                value.setTextSize(13);
+                value.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                value.setPadding(dp(12), dp(4), dp(12), dp(4));
+                return value;
+            }
+            @Override public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView value = (TextView) super.getDropDownView(position, convertView, parent);
+                value.setTextColor(colorText());
+                value.setTextSize(13);
+                value.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+                value.setMinHeight(dp(44));
+                value.setPadding(dp(14), dp(9), dp(14), dp(9));
+                value.setBackground(NexoraVisuals.listItem(TemplateCustomizationActivity.this, colorAccent()));
+                return value;
+            }
+        };
         spinner.setAdapter(adapter);
+        spinner.setBackground(NexoraVisuals.field(this, colorButton(), colorAccent(), 11));
+        spinner.setPopupBackgroundDrawable(NexoraVisuals.card(this, colorSurface(), colorAccent(), 14));
         return spinner;
     }
 
@@ -812,14 +840,16 @@ public final class TemplateCustomizationActivity extends Activity {
     }
 
     private void confirmDiscard() {
-        new AlertDialog.Builder(this)
+        AlertDialog confirmationDialog = new AlertDialog.Builder(this)
                 .setTitle("بستن ویرایشگر")
                 .setMessage("تغییرات ذخیره‌نشده کنار گذاشته شوند؟")
                 .setNegativeButton("ادامه ویرایش", null)
                 .setPositiveButton("بستن بدون ذخیره", (dialog, which) -> {
                     setResult(RESULT_CANCELED);
                     finish();
-                }).show();
+                }).create();
+        confirmationDialog.show();
+        NexoraMotion.animateDialog(confirmationDialog, colorAccent());
     }
 
     private String label(String kind) {
@@ -864,20 +894,18 @@ public final class TemplateCustomizationActivity extends Activity {
         button.setTextSize(12);
         button.setAllCaps(false);
         button.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        button.setTextColor(primary ? 0xFF06131D : colorText());
+        button.setTextColor(primary ? 0xFF09201F : colorText());
         button.setPadding(dp(8), dp(4), dp(8), dp(4));
-        button.setBackground(roundRect(primary ? 0xFF4CCBE7 : colorButton(),
-                primary ? 0xFF83EAF8 : colorBorder(), 12));
+        button.setBackground(primary ? NexoraVisuals.actionButton(this, colorAccent())
+                : NexoraVisuals.secondaryButton(this, colorButton(), colorAccent()));
+        button.setElevation(dp(primary ? 3 : 1));
         button.setMinHeight(dp(40));
+        NexoraMotion.press(button);
         return button;
     }
 
     private GradientDrawable roundRect(int fill, int stroke, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(radius));
-        shape.setStroke(dp(1), stroke);
-        return shape;
+        return NexoraVisuals.panel(this, fill, colorAccent(), radius);
     }
 
     private int colorBackground() { return darkMode ? 0xFF080D17 : 0xFFF2F6FB; }
@@ -887,7 +915,7 @@ public final class TemplateCustomizationActivity extends Activity {
     private int colorBorder() { return darkMode ? 0xFF263F56 : 0xFFD7E2ED; }
     private int colorText() { return darkMode ? 0xFFEEF7FF : 0xFF17283B; }
     private int colorMuted() { return darkMode ? 0xFF91A9BD : 0xFF657D91; }
-    private int colorAccent() { return darkMode ? 0xFF6ADCF2 : 0xFF167FA5; }
+    private int colorAccent() { return darkMode ? NexoraVisuals.GROUP_TEAL : 0xFF167F75; }
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
