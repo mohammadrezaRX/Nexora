@@ -510,10 +510,11 @@ public final class MainActivity extends Activity {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(3), dp(3), dp(3), dp(3));
-        int selectedFill = darkMode ? 0x263AC7E4 : 0x1A157FA4;
-        item.setBackground(primary ? NexoraVisuals.chip(this, colorAccent(), true)
-                : NexoraVisuals.panelSurface(this, colorSurface(), colorAccent(), 13));
+        item.setPadding(dp(4), dp(4), dp(4), dp(4));
+        // Keep one silhouette across the whole rail; hierarchy comes from tint, not shape.
+        item.setBackground(primary
+                ? NexoraVisuals.actionButton(this, colorAccent())
+                : NexoraVisuals.compactButton(this, colorSurface(), colorAccent()));
 
         ImageView icon = new ImageView(this);
         String drawableName = "ic_blocks";
@@ -660,9 +661,7 @@ public final class MainActivity extends Activity {
                 () -> addOnce());
         addDrawerItem(items, "مکث کوتاه", "اجرای این مسیر را چند لحظه متوقف می‌کند.",
                 () -> addDelay());
-        addDrawerSection(items, "پایان مسیر");
-        addDrawerItem(items, "پایان مسیر", "فقط در انتهای شاخه‌های واقعی قرار بده؛ بدنهٔ حلقه پایان جداگانه ندارد.",
-                () -> addEnd());
+        // Branches finish naturally at an unconnected output; no explicit stop block is needed.
 
         scroll.addView(items);
         scroll.setVerticalScrollBarEnabled(false);

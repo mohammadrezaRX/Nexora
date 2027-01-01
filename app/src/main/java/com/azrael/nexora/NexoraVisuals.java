@@ -113,7 +113,7 @@ public final class NexoraVisuals {
                         withAlpha(accent, active ? 0x30 : 0x1D),
                         withAlpha(accent, active ? 0x16 : 0x0D)
                 });
-        shape.setCornerRadius(dp(context, 24));
+        shape.setCornerRadius(dp(context, 18));
         shape.setStroke(dp(context, 1), withAlpha(accent, active ? 0x9A : 0x52));
         return shape;
     }
@@ -140,7 +140,7 @@ public final class NexoraVisuals {
                         blend(accent, 0xFF101B2B, 0.20f)
                 });
         // Primary actions are deliberately pill-shaped and visibly brighter than panels.
-        shape.setCornerRadius(dp(context, 19));
+        shape.setCornerRadius(dp(context, 18));
         shape.setStroke(dp(context, 1), withAlpha(blend(accent, 0xFFFFFFFF, 0.56f), 0xEA));
         return shape;
     }
@@ -154,7 +154,7 @@ public final class NexoraVisuals {
                         blend(base, accent, 0.075f),
                         blend(base, 0xFF050B13, 0.055f)
                 });
-        shape.setCornerRadius(dp(context, 20));
+        shape.setCornerRadius(dp(context, 18));
         shape.setStroke(dp(context, 1), withAlpha(blend(accent, 0xFFFFFFFF, 0.12f), 0x86));
         return shape;
     }

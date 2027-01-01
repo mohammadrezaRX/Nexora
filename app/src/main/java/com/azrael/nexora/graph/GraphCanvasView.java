@@ -816,7 +816,8 @@ public final class GraphCanvasView extends View {
     }
     private void drawNode(Canvas canvas, GraphDocument.Node node) {
         int accent = colorFor(node.kind);
-        int fill = darkMode ? 0xFF122033 : 0xFFFBFCFF;
+        int fill = blendColor(darkMode ? 0xFF111B2A : 0xFFFBFCFF,
+                accent, darkMode ? 0.17f : 0.075f);
         int textColor = darkMode ? 0xFFF0F7FF : 0xFF18283C;
         nodeBoundsScratch.set(node.x, node.y, node.x + NODE_W, node.y + NODE_H);
         RectF rect = nodeBoundsScratch;
@@ -854,7 +855,8 @@ public final class GraphCanvasView extends View {
             paint.setColor(workspaceAccent);
             paint.setStrokeWidth(2.0f);
         } else {
-            paint.setColor(unreachable ? 0xFFFFB36D : (darkMode ? accent : 0xFFD0DCE9));
+            paint.setColor(unreachable ? 0xFFFFB36D
+                    : blendColor(darkMode ? accent : 0xFFB9C8D8, accent, darkMode ? 0.92f : 0.58f));
             paint.setStrokeWidth(unreachable ? 2.1f : 1.0f);
             if (unreachable) paint.setPathEffect(UNREACHABLE_DASH);
         }
@@ -948,7 +950,7 @@ public final class GraphCanvasView extends View {
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setColor(darkMode ? blendColor(accent, 0xFFFFFFFF, 0.16f) : accent);
-        paint.setShadowLayer(dp(1.3f), 0, 0, withAlpha(accent, 0x55));
+        // Avoid a permanent glow on every node; selection and workspace accents carry focus.
         Path path = iconPath;
         path.reset();
 
@@ -1006,10 +1008,12 @@ public final class GraphCanvasView extends View {
                 break;
 
             case "template.form_field":
-                drawRoundRectScratch(canvas, x + 3, y + 5, x + 27, y + 25, 4, 4);
-                canvas.drawLine(x + 8, y + 11, x + 22, y + 11, paint);
-                canvas.drawLine(x + 8, y + 16, x + 18, y + 16, paint);
-                canvas.drawLine(x + 8, y + 21, x + 13, y + 21, paint);
+                // Form field: label plus an editable input underline and caret.
+                canvas.drawCircle(x + 7, y + 8, 2, paint);
+                canvas.drawLine(x + 12, y + 8, x + 25, y + 8, paint);
+                canvas.drawLine(x + 5, y + 16, x + 25, y + 16, paint);
+                canvas.drawLine(x + 5, y + 23, x + 20, y + 23, paint);
+                canvas.drawLine(x + 23, y + 19, x + 23, y + 27, paint);
                 break;
 
             case "template.output":
@@ -1031,13 +1035,12 @@ public final class GraphCanvasView extends View {
                 break;
 
             case "data.modify_variable":
-                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 26, 5, 5);
-                paint.setStyle(Paint.Style.FILL); paint.setTextSize(16);
-                paint.setFakeBoldText(true); canvas.drawText("±", x + 6, y + 21, paint);
-                paint.setFakeBoldText(false); paint.setStyle(Paint.Style.STROKE);
-                canvas.drawLine(x + 18, y + 10, x + 23, y + 10, paint);
-                canvas.drawLine(x + 18, y + 16, x + 23, y + 16, paint);
-                canvas.drawLine(x + 18, y + 22, x + 23, y + 22, paint);
+                // Arithmetic operation: a paired plus/minus control, distinct from assignment.
+                canvas.drawCircle(x + 10, y + 10, 6.2f, paint);
+                canvas.drawLine(x + 7, y + 10, x + 13, y + 10, paint);
+                canvas.drawLine(x + 10, y + 7, x + 10, y + 13, paint);
+                canvas.drawCircle(x + 21, y + 21, 6.2f, paint);
+                canvas.drawLine(x + 18, y + 21, x + 24, y + 21, paint);
                 break;
 
             case "data.set_conversation":
@@ -1108,12 +1111,14 @@ public final class GraphCanvasView extends View {
                 break;
 
             case "input.capture":
-                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 22, 5, 5);
-                path.moveTo(x + 8, y + 22); path.lineTo(x + 6, y + 28);
-                path.lineTo(x + 15, y + 22); canvas.drawPath(path, paint);
-                canvas.drawLine(x + 8, y + 11, x + 22, y + 11, paint);
-                canvas.drawLine(x + 8, y + 16, x + 17, y + 16, paint);
-                canvas.drawLine(x + 22, y + 16, x + 25, y + 16, paint);
+                // Incoming answer: a reply bubble with a visible input caret.
+                drawRoundRectScratch(canvas, x + 3, y + 4, x + 27, y + 23, 5, 5);
+                path.moveTo(x + 9, y + 23); path.lineTo(x + 6, y + 28);
+                path.lineTo(x + 16, y + 23); canvas.drawPath(path, paint);
+                canvas.drawLine(x + 9, y + 10, x + 9, y + 18, paint);
+                canvas.drawLine(x + 9, y + 18, x + 22, y + 18, paint);
+                canvas.drawLine(x + 22, y + 10, x + 22, y + 18, paint);
+                canvas.drawLine(x + 16, y + 10, x + 16, y + 18, paint);
                 break;
 
             case "flow.repeat":
